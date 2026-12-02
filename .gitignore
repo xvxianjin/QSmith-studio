@@ -5,8 +5,6 @@
 # 1. 忽略本地环境变量文件（内含敏感 API Keys 和 Tokens，绝对不能公开）
 .env
 .env.*
-# 仅保留项目根目录中不含真实密钥的配置模板
-!/.env.example
 *.env.local
 
 # 2. 忽略本地 SQLite 数据库文件、日志文件及临时测试数据库备份
@@ -53,6 +51,7 @@ __pycache__/
 .pytest/
 scratch/
 /.工作区/
+/过程记录/
 
 # 6. 忽略操作系统临时文件与 IDE 配置文件
 .DS_Store
@@ -149,8 +148,3 @@ tests/artifacts/*
 /tests/test_question_exchange.py
 /scripts/migrate_word_math_private_chars.py
 /tests/test_migrate_word_math_private_chars.py
-
-# 本机生成材料和已退役的平行开发文档
-/.archify/
-/过程记录/
-/开发文档/

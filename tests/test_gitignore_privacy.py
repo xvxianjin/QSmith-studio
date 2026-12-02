@@ -53,19 +53,19 @@ def ignored_paths(tmp_path):
     return match
 
 
-def test_only_root_environment_template_can_be_published(ignored_paths):
+def test_no_environment_file_can_be_published(ignored_paths):
     private = [
         ".env",
         ".env.local",
         ".env.production",
+        ".env.example",
         "service/.env",
         "service/.env.example",
         "service/.env.production",
         "service/development.env.local",
     ]
-    result = ignored_paths([*private, ".env.example"])
+    result = ignored_paths(private)
     assert all(result.get(path, False) for path in private)
-    assert not result.get(".env.example", False)
 
 
 @pytest.mark.parametrize("extension", ["db", "sqlite", "sqlite3"])

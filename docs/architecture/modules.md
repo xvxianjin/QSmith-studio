@@ -55,6 +55,6 @@
 | `scripts/migrate_fillin.py`、`migrate_choice_parentheses.py` | 填空与选择题的定向数据清洗 |
 | `scripts/build_release.py` | 源码专用 Release 构建器，不进入便携包 |
 | `启动题库系统.bat`、`启动题库系统.command` | Windows、macOS 一键启动器 |
-| `requirements.txt`、`requirements-dev.txt`、`.env.example` | 运行依赖、开发依赖与环境变量模板 |
+| `requirements.txt`、`requirements-dev.txt` | 运行依赖与开发依赖 |
 
 路径、版本和资源的事实来源见[单一来源](sources-of-truth.md)；本页不复制具体参数或测试命令。

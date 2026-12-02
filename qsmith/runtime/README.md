@@ -149,7 +149,7 @@ python -m scripts.governance.check readmes
 <!-- S5 id=36 source=AGENTS.md L77 owner=runtime action=检 type=脚本化 -->
 ### L77 · 脚本化
 
-- **常用容量集中配置（2026-10-25）**：`qsmith.processing_limits`在主入口加载.env后解析并冻结有界整数；默认图片10MiB/3000万像素、规范化20MiB、文档30MiB、TeX/Markdown5MiB、PDF80页、文档2工作线程+4排队、分类4图/每图4MiB保持。常用上限与范围以LIMIT_SPECS为源，`.env.example`列配置项；无效值告警并回默认，不回显原输入。`/api/settings.processing_limits`及首页数值启动数据向前端提供同一有效容量，预检与错误文案随之变化；修改容量须重启，不自动扩大ZIP解压/原生渲染等独立安全预算。PDF_OCR_CONCURRENCY的1–12实际到达普通PDF工作线程和page_slot总门，辅助核验最多4并共享总名额，页面PNG/详情或区域保守权重仍受96MiB并发文件预算；取消及真实HTTP未结束的占用继续计数，不突破现有调用预算。专项`tests/test_processing_limits.py`与`tests/test_processing_limits_runtime.py`使用隔离普通云PDF真实上传线程验证6路峰值和总门，默认4路不变。
+- **常用容量集中配置（2026-10-25）**：`qsmith.processing_limits`在主入口加载.env后解析并冻结有界整数；默认图片10MiB/3000万像素、规范化20MiB、文档30MiB、TeX/Markdown5MiB、PDF80页、文档2工作线程+4排队、分类4图/每图4MiB保持。上限与范围以LIMIT_SPECS为源，`editable_limit_options`把7项可编辑值提供给设置页，其余项只在`docs/user/quickstart.md`说明；无效值告警并回默认，不回显原输入。`/api/settings.processing_limits`及首页数值启动数据向前端提供同一有效容量，预检与错误文案随之变化；修改容量须重启，不自动扩大ZIP解压/原生渲染等独立安全预算。PDF_OCR_CONCURRENCY的1–12实际到达普通PDF工作线程和page_slot总门，辅助核验最多4并共享总名额，页面PNG/详情或区域保守权重仍受96MiB并发文件预算；取消及真实HTTP未结束的占用继续计数，不突破现有调用预算。专项`tests/test_processing_limits.py`与`tests/test_processing_limits_runtime.py`使用隔离普通云PDF真实上传线程验证6路峰值和总门，默认4路不变。
 
 <!-- S5 id=181 source=AGENTS.md L234 owner=runtime action=检 type=脚本化 -->
 ### L234 · 脚本化

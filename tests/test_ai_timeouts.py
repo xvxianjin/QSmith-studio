@@ -11,7 +11,7 @@ import pytest
 from qsmith.runtime.ai_timeouts import (
     AI_REQUEST_TIMEOUT_ENV, DOCUMENT_AI_TIMEOUT_ENV,
     DEFAULT_AI_REQUEST_TIMEOUT_SECONDS, DEFAULT_DOCUMENT_AI_TIMEOUT_SECONDS,
-    resolve_ai_timeouts,
+    editable_timeout_options, resolve_ai_timeouts, timeout_override_updates,
 )
 
 
@@ -22,6 +22,20 @@ def test_default_policy_extends_both_request_classes_without_shared_override():
     assert not captured
     with pytest.raises(FrozenInstanceError):
         policy.request_seconds = 60
+
+
+def test_editable_timeout_options_and_override_validation():
+    options = {item['field']: item for item in editable_timeout_options()}
+    assert options['ai_request_seconds']['env'] == AI_REQUEST_TIMEOUT_ENV
+    assert options['document_ai_seconds']['env'] == DOCUMENT_AI_TIMEOUT_ENV
+    assert (options['ai_request_seconds']['minimum'], options['ai_request_seconds']['maximum']) == (60, 7200)
+    assert timeout_override_updates({'ai_request_seconds': 1200}) == {AI_REQUEST_TIMEOUT_ENV: '1200'}
+    with pytest.raises(ValueError, match=AI_REQUEST_TIMEOUT_ENV):
+        timeout_override_updates({'ai_request_seconds': 59})
+    with pytest.raises(ValueError):
+        timeout_override_updates({'ai_request_seconds': 'PRIVATE_TOKEN_OR_PATH'})
+    with pytest.raises(ValueError):
+        timeout_override_updates({'unknown_field': 60})
 
 
 @pytest.mark.parametrize("name,default", [
@@ -89,12 +103,10 @@ print(json.dumps([AI_REQUEST_TIMEOUT_SECONDS, CLASSIFICATION_TIMEOUT_SECONDS,
 
 def test_startup_warning_redacts_an_accidentally_sensitive_override():
     sensitive = "private-token-or-path-must-not-be-logged"
-    environment = {"PYTHONDONTWRITEBYTECODE": "1", "PYTHONUTF8": "1",
-                   AI_REQUEST_TIMEOUT_ENV: sensitive}
+    environment = {"PYTHONDONTWRITEBYTECODE": "1", AI_REQUEST_TIMEOUT_ENV: sensitive}
     result = subprocess.run([sys.executable, "-B", "-c",
         "from qsmith.runtime.ai_timeouts import AI_REQUEST_TIMEOUT_SECONDS; print(AI_REQUEST_TIMEOUT_SECONDS)"],
-        cwd=Path(__file__).parents[1], env=environment, capture_output=True,
-        text=True, encoding="utf-8", timeout=30)
+        cwd=Path(__file__).parents[1], env=environment, capture_output=True, text=True, timeout=30)
     assert result.returncode == 0 and result.stdout.strip() == "900"
     assert AI_REQUEST_TIMEOUT_ENV in result.stderr and "default 900" in result.stderr
     assert sensitive not in result.stdout + result.stderr

@@ -25,7 +25,7 @@
 
 ## 配置
 
-`.env.example` 是可跟踪的配置模板，列出常用的 `QSMITH_*` 项、取值范围和默认值。实际 `.env` 由用户在本机维护，不进入 Git。处理时限、容量和端口的说明引用模板中的键名，不在多处重复默认值。
+配置项分两层：网页“设置 → 高级设置”可修改的容量、并发与超时，由 `qsmith/runtime/processing_limits.py` 和 `qsmith/runtime/ai_timeouts.py` 提供可选值与范围；其余维护者参数只写在 `docs/user/quickstart.md` 的表格里。实际 `.env` 由用户在本机维护，所有 `.env` 文件（含模板）都不进入 Git；默认值以代码中的 `LIMIT_SPECS`、`TIMEOUT_FIELDS` 为准，不在多处重复。
 
 ## 文档
 

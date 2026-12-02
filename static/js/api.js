@@ -1776,6 +1776,7 @@
                     const mineruFigures = document.getElementById('settingsMineruPdfFigures');
                     if (mineruFigures) mineruFigures.checked = settings.mineru_pdf_figures === true;
                     renderEditableLimits(settings.editable_limits);
+                    renderEditableTimeouts(settings.editable_timeouts);
 
                     // 1. AI 智能解题模型
                     const solveCfg = parseModelConfig(settings.prefer_solve_model, 'deepseek', 'deepseek-flash');
@@ -1995,8 +1996,10 @@
             }
 
             let limitValues = {};
+            let timeoutValues = {};
             try {
                 limitValues = collectEditableLimits();
+                timeoutValues = collectEditableTimeouts();
             } catch (err) {
                 showToast(err.message, 'error');
                 return;
@@ -2033,6 +2036,7 @@
             if (quality) formData.append('classify_quality', quality.value);
             formData.append('prefer_draw_model', preferDrawModel);
             formData.append('limits', JSON.stringify(limitValues));
+            formData.append('timeouts', JSON.stringify(timeoutValues));
             
             // Chain both saves: metadata JSON and ENV settings parameters
             let metaPayload = null;
@@ -2102,8 +2106,13 @@
             document_queue: '文档排队数'
         };
 
-        function renderEditableLimits(options) {
-            const root = document.getElementById('settingsLimitRows');
+        const EDITABLE_TIMEOUT_LABELS = {
+            ai_request_seconds: '普通 AI 请求超时',
+            document_ai_seconds: '文档 AI 请求超时'
+        };
+
+        function renderNumberRows(rootId, options, labels) {
+            const root = document.getElementById(rootId);
             if (!root) return;
             root.innerHTML = '';
             (options || []).forEach(option => {
@@ -2111,7 +2120,7 @@
                 wrap.className = 'space-y-1';
                 const title = document.createElement('span');
                 title.className = 'block text-[11px] font-semibold text-slate-500';
-                title.textContent = EDITABLE_LIMIT_LABELS[option.field] || option.field;
+                title.textContent = labels[option.field] || option.field;
                 const row = document.createElement('div');
                 row.className = 'flex items-center gap-1';
                 const input = document.createElement('input');
@@ -2137,20 +2146,36 @@
             });
         }
 
-        function collectEditableLimits() {
+        function renderEditableLimits(options) {
+            renderNumberRows('settingsLimitRows', options, EDITABLE_LIMIT_LABELS);
+        }
+
+        function renderEditableTimeouts(options) {
+            renderNumberRows('settingsTimeoutRows', options, EDITABLE_TIMEOUT_LABELS);
+        }
+
+        function collectNumberRows(selector, labels) {
             const values = {};
             if (typeof document.querySelectorAll !== 'function') return values;
-            document.querySelectorAll('#settingsLimitRows [data-limit-field]').forEach(input => {
+            document.querySelectorAll(selector).forEach(input => {
                 const field = input.dataset.limitField;
                 const raw = String(input.value ?? '').trim();
                 const minimum = Number(input.dataset.limitMinimum);
                 const maximum = Number(input.dataset.limitMaximum);
                 if (!/^\d+$/.test(raw) || Number(raw) < minimum || Number(raw) > maximum) {
-                    throw new Error(`${EDITABLE_LIMIT_LABELS[field] || field} 必须是 ${minimum} 到 ${maximum} 之间的整数`);
+                    throw new Error(`${labels[field] || field} 必须是 ${minimum} 到 ${maximum} 之间的整数`);
                 }
                 values[field] = Number(raw);
             });
             return values;
+        }
+
+        function collectEditableLimits() {
+            return collectNumberRows('#settingsLimitRows [data-limit-field]', EDITABLE_LIMIT_LABELS);
+        }
+
+        function collectEditableTimeouts() {
+            return collectNumberRows('#settingsTimeoutRows [data-limit-field]', EDITABLE_TIMEOUT_LABELS);
         }
 
         // Load Categories from Database to Autocomplete Selects

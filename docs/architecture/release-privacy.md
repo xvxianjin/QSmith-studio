@@ -20,7 +20,7 @@
 - 完整备份、构建产物、Release 临时目录和 ZIP。
 - 本机批处理工具、`scripts/resources/` 协议资料、旧迁移脚本和各自专用测试，按 `.gitignore` 的精确路径保留在本机。
 
-`.gitignore` 不用宽泛的 JSON 或图片规则屏蔽正常运行资源与产品 fixtures。只有根目录脱敏的 `.env.example` 可以跟踪，嵌套环境文件继续忽略。
+`.gitignore` 不用宽泛的 JSON 或图片规则屏蔽正常运行资源与产品 fixtures。`.env`、`.env.*` 及任何模板文件都由 Git 忽略；用户配置通过设置页写入本地 `.env`，不进入版本库。
 
 发布前用下面两条命令复核：
 

@@ -32,11 +32,11 @@ jobs:
         run: python -m pip install --disable-pip-version-check -r requirements-dev.txt
       - name: Verify dependency consistency
         run: python -m pip check
+      - name: Run test suite
+        run: python -m pytest tests/
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Run test suite
-        run: python -m pytest tests/
       - name: Parse browser JavaScript
         shell: bash
         run: |
@@ -79,7 +79,7 @@ jobs:
                   continue
               if any(part in {".git", ".system_generated", "uploads", "data_backup", "venv", "static_副本"} for part in relative.parts):
                   continue
-              if source.name.startswith(".env") and name != ".env.example":
+              if source.name.startswith(".env"):
                   continue
               destination = target / relative
               destination.parent.mkdir(parents=True, exist_ok=True)
@@ -106,7 +106,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15-intel, windows-2022]
+        os: [macos-15, windows-2022]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -125,7 +125,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15-intel, windows-2022]
+        os: [macos-15, windows-2022]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

@@ -9,7 +9,8 @@ def _headers(main):
 
 
 def test_settings_exposes_editable_limits(client):
-    options = {item['field']: item for item in client.get('/api/settings').json()['editable_limits']}
+    payload = client.get('/api/settings').json()
+    options = {item['field']: item for item in payload['editable_limits']}
     assert set(options) == {
         'pdf_ocr_workers', 'document_upload_bytes', 'pdf_pages', 'image_upload_bytes',
         'image_pixels', 'document_workers', 'document_queue',
@@ -18,6 +19,9 @@ def test_settings_exposes_editable_limits(client):
     assert (options['pdf_ocr_workers']['minimum'], options['pdf_ocr_workers']['maximum']) == (1, 12)
     assert options['document_upload_bytes']['unit'] == 'MiB'
     assert options['image_pixels']['unit'] == 'MP'
+    timeouts = {item['field']: item for item in payload['editable_timeouts']}
+    assert timeouts['ai_request_seconds']['env'] == 'QSMITH_AI_REQUEST_TIMEOUT_SECONDS'
+    assert (timeouts['ai_request_seconds']['minimum'], timeouts['ai_request_seconds']['maximum']) == (60, 7200)
 
 
 def test_limits_are_written_to_env_without_live_mutation(client, monkeypatch, tmp_path):
@@ -59,4 +63,28 @@ def test_invalid_limits_are_rejected_before_writing(client, monkeypatch, tmp_pat
 
     assert reply.status_code == 400
     assert message in reply.json()['message']
+    assert path.read_bytes() == before
+
+
+def test_timeouts_are_written_to_env_and_bounded(client, monkeypatch, tmp_path):
+    import qsmith.app as main
+    path = tmp_path / '.env'
+    path.write_text('KEEP=1\n')
+    monkeypatch.setattr(main, 'ENV_FILE', path)
+
+    reply = client.post('/api/settings/save', headers=_headers(main),
+                        data={'timeouts': json.dumps({'ai_request_seconds': 1200,
+                                                      'document_ai_seconds': 3600})})
+    assert reply.status_code == 200, reply.text
+    assert reply.json()['restart_required'] is True
+    text = path.read_text()
+    assert 'QSMITH_AI_REQUEST_TIMEOUT_SECONDS=1200\n' in text
+    assert 'QSMITH_DOCUMENT_AI_TIMEOUT_SECONDS=3600\n' in text
+    assert 'KEEP=1\n' in text
+
+    before = path.read_bytes()
+    rejected = client.post('/api/settings/save', headers=_headers(main),
+                           data={'timeouts': json.dumps({'ai_request_seconds': 30})})
+    assert rejected.status_code == 400
+    assert 'QSMITH_AI_REQUEST_TIMEOUT_SECONDS' in rejected.json()['message']
     assert path.read_bytes() == before

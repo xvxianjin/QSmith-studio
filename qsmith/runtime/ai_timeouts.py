@@ -61,3 +61,48 @@ def resolve_ai_timeouts(environ: Mapping[str, str] | None = None) -> AITimeoutPo
 _POLICY = resolve_ai_timeouts()
 AI_REQUEST_TIMEOUT_SECONDS = _POLICY.request_seconds
 DOCUMENT_AI_TIMEOUT_SECONDS = _POLICY.document_seconds
+
+# Timeouts exposed by the web settings form; saves require a restart because
+# the policy above is frozen at import.
+TIMEOUT_FIELDS = {
+    "ai_request_seconds": AI_REQUEST_TIMEOUT_ENV,
+    "document_ai_seconds": DOCUMENT_AI_TIMEOUT_ENV,
+}
+
+
+def editable_timeout_options():
+    values = {
+        "ai_request_seconds": AI_REQUEST_TIMEOUT_SECONDS,
+        "document_ai_seconds": DOCUMENT_AI_TIMEOUT_SECONDS,
+    }
+    return [{
+        "field": field,
+        "env": name,
+        "value": values[field],
+        "minimum": MIN_AI_TIMEOUT_SECONDS,
+        "maximum": MAX_AI_TIMEOUT_SECONDS,
+        "step": 1,
+        "unit": "秒",
+    } for field, name in TIMEOUT_FIELDS.items()]
+
+
+def timeout_override_updates(values):
+    """Validate web-form timeout values; return {env_name: stored_text}."""
+    if not isinstance(values, Mapping):
+        raise ValueError("timeouts 必须是以配置项为键的对象")
+    unknown = set(values) - set(TIMEOUT_FIELDS)
+    if unknown:
+        raise ValueError("timeouts 包含不支持的配置项")
+    updates = {}
+    for field, name in TIMEOUT_FIELDS.items():
+        if field not in values:
+            continue
+        raw = values[field]
+        text = str(raw).strip() if isinstance(raw, (int, str)) and not isinstance(raw, bool) else ""
+        if (not text or len(text) > len(str(MAX_AI_TIMEOUT_SECONDS)) or not text.isascii()
+                or not text.isdecimal()
+                or not MIN_AI_TIMEOUT_SECONDS <= int(text) <= MAX_AI_TIMEOUT_SECONDS):
+            raise ValueError(
+                f"{name} 必须是 {MIN_AI_TIMEOUT_SECONDS} 到 {MAX_AI_TIMEOUT_SECONDS} 之间的整数")
+        updates[name] = str(int(text))
+    return updates

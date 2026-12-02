@@ -96,7 +96,6 @@ https://learn.microsoft.com/en-us/visualstudio/releases/2026/redistribution
 
 ROOT_FILE_ALLOWLIST = (
     "main.py",
-    ".env.example",
     "覆盖升级说明.txt",
     "requirements.txt",
     "README.md",
@@ -114,7 +113,7 @@ STATIC_ALLOWLIST = (
     "js",
     "lib",
 )
-HIDDEN_FILE_ALLOWLIST = {".env.example", ".gitkeep", ".rels"}
+HIDDEN_FILE_ALLOWLIST = {".gitkeep", ".rels"}
 COURSE_RUNTIME_FILES = frozenset({
     "qsmith/app/__init__.py",
     "qsmith/app/agent_api.py",
@@ -361,7 +360,6 @@ OVERLAY_PROTECTED_PATHS = (
 )
 OVERLAY_MANAGED_ROOTS = (
     "main.py",
-    ".env.example",
     "覆盖升级说明.txt",
     "requirements.txt",
     "README.md",
