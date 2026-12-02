@@ -1,0 +1,36 @@
+# 路径、版本与资源单一来源
+
+同一事实只在一个地方维护。文档可以引用，但不能复制出第二份会各自漂移的定义。
+
+## 路径
+
+所有持久化文件和捆绑资源路径都从 `qsmith.paths` 获取，并以 `PROJECT_ROOT` 为锚点。禁止新增依赖当前工作目录的 `./data_backup`、`os.getcwd()`，或“脚本所在目录就是数据库目录”的隐式假设。这样从任意目录启动服务和 CLI，访问的仍是同一份数据。
+
+模块搬迁时，`qsmith/paths.py` 和 `qsmith/__init__.py` 保留在顶层，不随领域子包下沉。
+
+## 版本
+
+全局版本号只定义在 `qsmith/__init__.py` 的 `__version__`。README、文档和发布说明引用版本时要和它核对，但不要另建一份版本常量。
+
+修改版本号必须有明确需求。Git Tag、GitHub Release、Release 草稿和附件上传由用户管理，AI 代理不创建、不移动、不删除、不推送 Tag，也不创建或上传 Release。
+
+## 课程与教材资源
+
+- 学科与课程的稳定身份在 `qsmith/resources/courses.json`，由 `qsmith.courses` 按完整的 `subject/course_id/curriculum_id/revision` 校验。
+- 六套数学教材名称和内容只从 `curriculums.py` 及其 JSON 资源读取，不复制第二套数学目录。
+- 物理目录、省份组和知识点资源都在 `qsmith/resources/` 下；物理路径保持不动。
+- 课程的 revision 是捆绑资源的内容摘要，进程内固定，不表示本机自定义教材版本。
+
+这层的具体字段和校验规则以 `qsmith/curriculum/README.md` 与 `contract.md` 为准。文档只解释资源位置和边界，不重抄目录数据。
+
+## 配置
+
+`.env.example` 是可跟踪的配置模板，列出常用的 `QSMITH_*` 项、取值范围和默认值。实际 `.env` 由用户在本机维护，不进入 Git。处理时限、容量和端口的说明引用模板中的键名，不在多处重复默认值。
+
+## 文档
+
+- 根 `AGENTS.md` 只维护跨模块边界、隐私与发布授权、路径单一来源、按需读取顺序和模块文档指针。
+- 模块内部规则只写在 `qsmith/<模块>/README.md` 或 `contract.md`；同一规则不另建平行说明。
+- 根 `README.md` / `README_EN.md` 只做项目介绍、最短启动和导航。
+- 用户操作在 `docs/user/`，架构边界在 `docs/architecture/`，AI 只读取题在 `docs/AI_DATABASE_GUIDE.md`。
+- 便携包覆盖升级、Python 环境迁移和数据库回退的流程与顺序只写在[覆盖升级说明.txt](../../覆盖升级说明.txt)；`docs/user/cli.md` 只列命令，不复述流程。源码 Git 更新只列必要命令，不复制 txt 的覆盖步骤。

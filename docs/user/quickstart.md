@@ -1,0 +1,69 @@
+# 快速开始与依赖
+
+当前 QSmith Studio 按源码方式运行，可直接使用 Python 启动，也可使用仓库中的 Windows/macOS 启动脚本。便携包的安装步骤待正式发布后补充。
+
+## 源码运行
+
+当前仓库尚未发布 QSmith Studio 正式便携包。不要从上游 Release 下载文件冒充本项目安装包；便携包流程待本项目正式发布后再补充。
+
+要求 Python 3.10 及以上。
+
+```bash
+git clone https://github.com/xvxianjin/physice-question-bank.git
+cd physice-question-bank
+python -m pip install -r requirements.txt
+```
+
+参与开发或运行测试时改装开发依赖：
+
+```bash
+python -m pip install -r requirements-dev.txt
+```
+
+启动服务：
+
+```bash
+python -m uvicorn main:app --reload
+```
+
+浏览器打开 `http://127.0.0.1:8000`。也可以双击 `启动题库系统.bat`（Windows）或 `启动题库系统.command`（macOS）。依赖版本已锁定；升级依赖后要重跑测试和 `python -m pip check`。
+
+## 启动器与端口
+
+V3.0.3 起的启动器默认使用 `8000`，并优先复用本目录已经运行的题库。更新后如果旧服务还在，启动器会打开旧服务，或提示你先在原网页正常关闭，不会直接再开一份。
+
+端口被其他应用占用时，启动器会建议一个可用端口，只有明确输入 `y` 才切换并记住，下次优先使用记住的地址。需要固定端口时设置环境变量 `QSMITH_PORT`；旧配置名 `MATHBANK_PORT` 仍可读取，直接用 Uvicorn 启动仍要写 `--port`。
+
+浏览器草稿、选题篮和未保存的卷面按地址分别保存。换端口不会自动搬迁这些数据，原内容还在原浏览器、原地址；切换前先保存需要保留的工作。
+
+## 运行依赖
+
+### LaTeX（按需）
+
+只做题目录入、公式预览、题库检索、AI 解答和 LaTeX 源码包导出，不需要装 LaTeX。要用 TikZ 几何图编译预览或一键导出高清 PDF 试卷，才需要本地的 `xelatex` / `pdflatex`：
+
+- macOS：推荐 [MacTeX](https://www.tug.org/mactex/)（安装包约 5 GB），国内可用[清华大学镜像](https://mirrors.tuna.tsinghua.edu.cn/CTAN/systems/mac/mactex/)。
+- Windows：推荐 [TeX Live](https://www.tug.org/texlive/)（ISO 镜像约 5 GB），国内可用[清华大学镜像](https://mirrors.tuna.tsinghua.edu.cn/CTAN/systems/texlive/Images/)；也可以选 MiKTeX。
+
+安装后确认终端能直接调用 `pdflatex` 和 `xelatex`，也就是已经加入 `PATH`。没有本地 LaTeX 时，TikZ 源码和 LaTeX 源码仍可保存、导出，只是后台编译 PDF 会受限。
+
+### Word 导入
+
+导入 `.docx` 不需要安装 Microsoft Word 或 MathType。程序会转换常见 OMML 公式，并用 `olefile` 和 MTEF v5 记录树解析 MathType 结构；普通数字 `32`、拉丁字母 `p` 不会被旧字符规则误判。超链接、修订文字、Symbol 字符、表格和原图会递归保留。拆卷报告会分别列出结构转换、内嵌 LaTeX、有限兼容和需人工核对的数量。
+
+### Word 可编辑公式导出
+
+导出带可编辑公式的 Word 时，优先使用本机已有的 Pandoc。首次导出若没检测到，经你确认后会从官方 GitHub Release 下载安装，SourceForge 作为备用线路；安装包通过固定 SHA-256 校验后继续导出。整个过程不需要管理员权限，也不需要手动改 `PATH`。
+
+### 处理时限与容量
+
+普通 AI 请求默认等待 15 分钟（900 秒），文档识图、拆卷和来源核验默认 30 分钟（1800 秒），本地 PDF 每遍编译、Word 转换和原 Word 渲染各允许 5 分钟。可以在 `.env` 里设置：
+
+- `QSMITH_AI_REQUEST_TIMEOUT_SECONDS`：普通 AI 等待，`60`–`7200` 秒。
+- `QSMITH_DOCUMENT_AI_TIMEOUT_SECONDS`：文档 AI 等待，`60`–`7200` 秒。
+
+修改后重启生效。超时后结果未知的远端请求不会自动重发。
+
+上传大小、图片像素、文档队列和分类图片容量由 `.env.example` 里的有界 `QSMITH_*` 项配置，修改后也要重启。旧版 `MATHBANK_*` 配置仍作为兼容回退，但同名 `QSMITH_*` 存在时优先使用新键。默认 PDF 上限 30 MiB、80 页。`QSMITH_PDF_OCR_CONCURRENCY` 取 `1`–`12`，控制普通 PDF 请求的总并发门，并与辅助核验共享名额；独立解压、渲染和图像证据的安全预算不受它影响。
+
+配置模型和密钥见[模型与 API 配置](ai-models.md)。

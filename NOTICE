@@ -1,0 +1,17 @@
+QSmith Studio project notice
+
+This repository is independently maintained from:
+https://github.com/JudgePeach/math-question-bank
+
+The upstream project and its original contributors retain the copyright and
+license notices that apply to their work. This repository is distributed under
+the GNU Affero General Public License, version 3; see LICENSE.
+
+The current maintainer has changed the product identity to QSmith Studio and
+has made substantial changes to the application structure, supported courses,
+user interface, compatibility layer and documentation. QSmith Studio is not
+endorsed by the upstream project or its author.
+
+Historical protocol identifiers, source attribution markers and third-party
+notices are retained where changing them would break compatibility or legal
+attribution.
