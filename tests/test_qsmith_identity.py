@@ -8,7 +8,7 @@ from qsmith.runtime.update_source import get_update_source
 
 def test_qsmith_is_the_canonical_package_and_keeps_project_identity():
     assert Path(__import__("qsmith").__file__).parent.name == "qsmith"
-    assert PROJECT_REPOSITORY == "xvxianjin/physice-question-bank"
+    assert PROJECT_REPOSITORY == "xvxianjin/QSmith-studio"
     assert UPSTREAM_REPO == "JudgePeach/math-question-bank"
     assert __version__ == "3.1.0"
     assert COURSES_FILE == PROJECT_ROOT / "qsmith" / "resources" / "courses.json"

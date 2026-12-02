@@ -27,8 +27,8 @@
 
 - 开源协议：[GNU AGPLv3](../../LICENSE)。
 - 项目来源与修改声明：[NOTICE](../../NOTICE)。
-- 当前源码仓库：[xvxianjin/physice-question-bank](https://github.com/xvxianjin/physice-question-bank)。
-- 问题反馈与功能建议：使用仓库的 [Issues](https://github.com/xvxianjin/physice-question-bank/issues)；提问时请附版本、启动方式和可复现步骤，不要上传真实题库、密钥或未脱敏试卷。
+- 当前源码仓库：[xvxianjin/QSmith-studio](https://github.com/xvxianjin/QSmith-studio)。
+- 问题反馈与功能建议：使用仓库的 [Issues](https://github.com/xvxianjin/QSmith-studio/issues)；提问时请附版本、启动方式和可复现步骤，不要上传真实题库、密钥或未脱敏试卷。
 - 本项目独立维护，不代表上游作者或上游社区；使用帮助以本目录文档为准。
 
 欢迎使用 QQ 扫描下方二维码，加入 QSmith Studio 交流群。

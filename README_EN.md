@@ -35,8 +35,8 @@ QSmith Studio has not published an official portable package in this repository 
 Python 3.10 or newer is required:
 
 ```bash
-git clone https://github.com/xvxianjin/physice-question-bank.git
-cd physice-question-bank
+git clone https://github.com/xvxianjin/QSmith-studio.git
+cd QSmith-studio
 python -m pip install -r requirements.txt
 python -m uvicorn main:app --reload
 ```
