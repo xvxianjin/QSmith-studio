@@ -53,6 +53,23 @@ def test_classification_profiles_and_explicit_mode_validation():
     assert 'PRIVATE_TOKEN_OR_PATH' not in str(captured[0].message)
 
 
+def test_editable_limit_options_cover_web_settings_and_validate_overrides():
+    from qsmith.runtime.processing_limits import (
+        EDITABLE_LIMIT_FIELDS, editable_limit_options, limit_override_updates)
+    options = {item['field']: item for item in editable_limit_options()}
+    assert set(options) == set(EDITABLE_LIMIT_FIELDS)
+    assert options['pdf_ocr_workers']['env'] == 'QSMITH_PDF_OCR_CONCURRENCY'
+    assert options['document_upload_bytes']['unit'] == 'MiB'
+    assert limit_override_updates({'pdf_pages': '120'}) == {'QSMITH_MAX_PDF_PAGES': '120'}
+    assert limit_override_updates({'document_upload_bytes': 64}) == {
+        'QSMITH_MAX_DOCUMENT_MIB': str(64 * 1024 * 1024)}
+    with pytest.raises(ValueError, match='QSMITH_PDF_OCR_CONCURRENCY'):
+        limit_override_updates({'pdf_ocr_workers': 13})
+    with pytest.raises(ValueError) as captured:
+        limit_override_updates({'pdf_pages': 'PRIVATE_TOKEN_OR_PATH'})
+    assert 'PRIVATE_TOKEN_OR_PATH' not in str(captured.value)
+
+
 @pytest.mark.parametrize('mode,name,default', [('quick','MATHBANK_CLASSIFY_QUICK_MAX_TOKENS',4096),
                                             ('precise','MATHBANK_CLASSIFY_PRECISE_MAX_TOKENS',8192)])
 def test_profile_output_budget_is_bounded(mode, name, default):

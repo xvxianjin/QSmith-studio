@@ -978,6 +978,7 @@
                                     <p class="text-slate-400 italic">在左侧框中输入，此处将实时展示最终排版效果...</p>
                                 </div>
                             </div>
+
                         </div>
                     </div>
                 </div>
@@ -1652,7 +1653,7 @@
                             <div class="space-y-1">
                                 <label class="block text-xs font-semibold text-slate-500 flex items-center justify-between">
                                     <span>SiliconFlow API Key (硅基流动云端)</span>
-                                    <a href="https://cloud.siliconflow.cn/i/KCv2Z7Ul" target="_blank" class="text-brand-500 hover:underline text-[10px]">获取 API Key</a>
+                                    <a href="https://cloud.siliconflow.cn/i/hkgjSWrg" target="_blank" class="text-brand-500 hover:underline text-[10px]">获取 API Key</a>
                                 </label>
                                 <input type="password" id="settingsSiliconflowKey" placeholder="输入您的 SILICONFLOW_API_KEY"
                                        class="glass-input w-full px-3.5 py-2.5 rounded-xl text-xs font-mono">
@@ -1819,6 +1820,13 @@
                             </div>
                         </div>
                     </div>
+
+                            <!-- Advanced capacity and concurrency (writes .env, restart required) -->
+                            <details class="rounded-xl border border-slate-200/70 dark:border-slate-700/70 p-3">
+                                <summary class="cursor-pointer text-[11px] font-bold text-slate-600 dark:text-slate-200">高级设置：容量与 PDF 识图并发</summary>
+                                <p class="mt-1 text-[10px] leading-relaxed text-slate-500 dark:text-slate-400">保存后写入本地 <code>.env</code>，重启服务生效；超出范围的输入会被拒绝。</p>
+                                <div id="settingsLimitRows" class="mt-2 grid grid-cols-2 gap-2"></div>
+                            </details>
 
                     <!-- API Safety Note (Full Width Below Grid) -->
                     <div class="p-3 bg-amber-50/80 dark:bg-amber-950/40 border border-amber-200/60 dark:border-amber-900/60 text-[10px] text-amber-800 dark:text-amber-300 rounded-xl flex items-start space-x-2 leading-relaxed">

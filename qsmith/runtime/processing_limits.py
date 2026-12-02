@@ -45,6 +45,20 @@ LIMIT_SPECS = {
     "pdf_ocr_workers": ("QSMITH_PDF_OCR_CONCURRENCY", 4, 1, 12, 1),
 }
 
+# Limits exposed by the web settings form.  Every entry is written to .env and
+# only takes effect after a restart; the frozen LIMITS above stay untouched.
+EDITABLE_LIMIT_FIELDS = (
+    "pdf_ocr_workers",
+    "document_upload_bytes",
+    "pdf_pages",
+    "image_upload_bytes",
+    "image_pixels",
+    "document_workers",
+    "document_queue",
+)
+
+_UNIT_LABELS = {MIB: "MiB", 1_000_000: "MP", 1: ""}
+
 
 def bounded_integer(environment, name, default, minimum, maximum):
     raw = env_value(name, environment)
@@ -72,3 +86,37 @@ CLASSIFY_IMAGE_BYTES = LIMITS.classify_image_bytes
 
 def public_processing_limits():
     return asdict(LIMITS)
+
+
+def editable_limit_options():
+    """Return the bounded settings-form values without exposing raw env text."""
+    return [{
+        "field": field,
+        "env": LIMIT_SPECS[field][0],
+        "value": getattr(LIMITS, field) // LIMIT_SPECS[field][4],
+        "minimum": LIMIT_SPECS[field][2],
+        "maximum": LIMIT_SPECS[field][3],
+        "step": 1,
+        "unit": _UNIT_LABELS.get(LIMIT_SPECS[field][4], ""),
+    } for field in EDITABLE_LIMIT_FIELDS]
+
+
+def limit_override_updates(values):
+    """Validate web-form limit values; return {env_name: stored_text}."""
+    if not isinstance(values, Mapping):
+        raise ValueError("limits 必须是以配置项为键的对象")
+    unknown = set(values) - set(EDITABLE_LIMIT_FIELDS)
+    if unknown:
+        raise ValueError("limits 包含不支持的配置项")
+    updates = {}
+    for field in EDITABLE_LIMIT_FIELDS:
+        if field not in values:
+            continue
+        name, _default, minimum, maximum, unit = LIMIT_SPECS[field]
+        raw = values[field]
+        text = str(raw).strip() if isinstance(raw, (int, str)) and not isinstance(raw, bool) else ""
+        if (not text or len(text) > len(str(maximum)) or not text.isascii()
+                or not text.isdecimal() or not minimum <= int(text) <= maximum):
+            raise ValueError(f"{name} 必须是 {minimum} 到 {maximum} 之间的整数")
+        updates[name] = str(int(text) * unit)
+    return updates

@@ -1775,6 +1775,7 @@
                     if (mineruToken) mineruToken.value = settings.mineru_api_token || '';
                     const mineruFigures = document.getElementById('settingsMineruPdfFigures');
                     if (mineruFigures) mineruFigures.checked = settings.mineru_pdf_figures === true;
+                    renderEditableLimits(settings.editable_limits);
 
                     // 1. AI 智能解题模型
                     const solveCfg = parseModelConfig(settings.prefer_solve_model, 'deepseek', 'deepseek-flash');
@@ -1993,6 +1994,14 @@
                 return;
             }
 
+            let limitValues = {};
+            try {
+                limitValues = collectEditableLimits();
+            } catch (err) {
+                showToast(err.message, 'error');
+                return;
+            }
+
             const formData = new FormData();
             formData.append('deepseek_key', key);
             formData.append('siliconflow_key', siliconflowKey);
@@ -2023,6 +2032,7 @@
             const quality = document.getElementById('classifyQuality');
             if (quality) formData.append('classify_quality', quality.value);
             formData.append('prefer_draw_model', preferDrawModel);
+            formData.append('limits', JSON.stringify(limitValues));
             
             // Chain both saves: metadata JSON and ENV settings parameters
             let metaPayload = null;
@@ -2064,9 +2074,13 @@
             .then(data => {
                 if (data.status === 'success') {
                     const summary = curriculumSwitchSummary;
-                    showToast(summary
-                        ? `配置已保存：恢复 ${summary.restored_existing} 道原有定位，新建 ${summary.created} 道定位（${summary.chapter} 道待细分，${summary.unclassified} 道待定位）。`
-                        : '所有配置（含自定义维度）保存成功！');
+                    if (data.restart_required) {
+                        showToast('配置已保存；容量与并发设置需要重启服务后生效。', 'info');
+                    } else {
+                        showToast(summary
+                            ? `配置已保存：恢复 ${summary.restored_existing} 道原有定位，新建 ${summary.created} 道定位（${summary.chapter} 道待细分，${summary.unclassified} 道待定位）。`
+                            : '所有配置（含自定义维度）保存成功！');
+                    }
                     closeSettingsModal();
                     fetchConfigStatus();
                 } else {
@@ -2076,6 +2090,67 @@
             .catch(err => {
                 showToast((metadataSaved ? '维度配置已保存；接口设置保存失败: ' : '保存配置出错: ') + (err.message || err), 'error');
             });
+        }
+
+        const EDITABLE_LIMIT_LABELS = {
+            pdf_ocr_workers: 'PDF 识图并发',
+            document_upload_bytes: '文档大小上限',
+            pdf_pages: 'PDF 页数上限',
+            image_upload_bytes: '图片大小上限',
+            image_pixels: '图片像素上限',
+            document_workers: '文档处理线程',
+            document_queue: '文档排队数'
+        };
+
+        function renderEditableLimits(options) {
+            const root = document.getElementById('settingsLimitRows');
+            if (!root) return;
+            root.innerHTML = '';
+            (options || []).forEach(option => {
+                const wrap = document.createElement('label');
+                wrap.className = 'space-y-1';
+                const title = document.createElement('span');
+                title.className = 'block text-[11px] font-semibold text-slate-500';
+                title.textContent = EDITABLE_LIMIT_LABELS[option.field] || option.field;
+                const row = document.createElement('div');
+                row.className = 'flex items-center gap-1';
+                const input = document.createElement('input');
+                input.type = 'number';
+                input.className = 'glass-input w-full px-2 py-1.5 rounded-lg text-xs';
+                input.min = option.minimum;
+                input.max = option.maximum;
+                input.step = option.step || 1;
+                input.value = option.value;
+                input.dataset.limitField = option.field;
+                input.dataset.limitMinimum = option.minimum;
+                input.dataset.limitMaximum = option.maximum;
+                input.setAttribute('aria-label', title.textContent);
+                row.appendChild(input);
+                if (option.unit) {
+                    const unit = document.createElement('span');
+                    unit.className = 'text-[10px] text-slate-400 shrink-0';
+                    unit.textContent = option.unit;
+                    row.appendChild(unit);
+                }
+                wrap.append(title, row);
+                root.appendChild(wrap);
+            });
+        }
+
+        function collectEditableLimits() {
+            const values = {};
+            if (typeof document.querySelectorAll !== 'function') return values;
+            document.querySelectorAll('#settingsLimitRows [data-limit-field]').forEach(input => {
+                const field = input.dataset.limitField;
+                const raw = String(input.value ?? '').trim();
+                const minimum = Number(input.dataset.limitMinimum);
+                const maximum = Number(input.dataset.limitMaximum);
+                if (!/^\d+$/.test(raw) || Number(raw) < minimum || Number(raw) > maximum) {
+                    throw new Error(`${EDITABLE_LIMIT_LABELS[field] || field} 必须是 ${minimum} 到 ${maximum} 之间的整数`);
+                }
+                values[field] = Number(raw);
+            });
+            return values;
         }
 
         // Load Categories from Database to Autocomplete Selects

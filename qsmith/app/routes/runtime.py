@@ -149,7 +149,7 @@ def get_settings():
     masked_magpie = ''
     if magpie_key:
         masked_magpie = magpie_key[:4] + '••••' + magpie_key[-4:] if len(magpie_key) > 8 else '••••••••'
-    return {'deepseek_key': masked_ds, 'mineru_api_token': '••••••••' if mineru_api_token() else '', 'mineru_pdf_figures': mineru_pdf_figures_enabled(), 'mineru_homepage': MINERU_HOMEPAGE, 'mineru_api_docs': MINERU_API_DOCS, 'siliconflow_key': masked_sf, 'ali_bailian_key': masked_ali, 'zhongzhan_gpt_key': masked_zz_gpt, 'zhongzhan_gpt_base_url': zz_gpt_base, 'zhongzhan_gpt_ocr_model': zz_gpt_ocr_model, 'zhongzhan_claude_key': masked_zz_claude, 'zhongzhan_claude_base_url': zz_claude_base, 'zhongzhan_claude_ocr_model': zz_claude_ocr_model, 'magpie_key': masked_magpie, 'magpie_base_url': magpie_base, 'magpie_ocr_model': magpie_ocr_model, 'prefer_engine': prefer_engine, 'deepseek_model': ds_model, 'siliconflow_model': sf_model, 'ali_bailian_model': ali_model, 'prefer_solve_model': prefer_solve_model, 'prefer_parse_model': prefer_parse_model, 'prefer_classify_model': prefer_classify_model, 'prefer_draw_model': prefer_draw_model, 'request_timeouts': {'ai_seconds': _core.AI_REQUEST_TIMEOUT_SECONDS, 'document_seconds': _core.DOCUMENT_AI_TIMEOUT_SECONDS}, 'processing_limits': _core.public_processing_limits(), 'classification_policy': _core.public_classification_policy()}
+    return {'deepseek_key': masked_ds, 'mineru_api_token': '••••••••' if mineru_api_token() else '', 'mineru_pdf_figures': mineru_pdf_figures_enabled(), 'mineru_homepage': MINERU_HOMEPAGE, 'mineru_api_docs': MINERU_API_DOCS, 'siliconflow_key': masked_sf, 'ali_bailian_key': masked_ali, 'zhongzhan_gpt_key': masked_zz_gpt, 'zhongzhan_gpt_base_url': zz_gpt_base, 'zhongzhan_gpt_ocr_model': zz_gpt_ocr_model, 'zhongzhan_claude_key': masked_zz_claude, 'zhongzhan_claude_base_url': zz_claude_base, 'zhongzhan_claude_ocr_model': zz_claude_ocr_model, 'magpie_key': masked_magpie, 'magpie_base_url': magpie_base, 'magpie_ocr_model': magpie_ocr_model, 'prefer_engine': prefer_engine, 'deepseek_model': ds_model, 'siliconflow_model': sf_model, 'ali_bailian_model': ali_model, 'prefer_solve_model': prefer_solve_model, 'prefer_parse_model': prefer_parse_model, 'prefer_classify_model': prefer_classify_model, 'prefer_draw_model': prefer_draw_model, 'request_timeouts': {'ai_seconds': _core.AI_REQUEST_TIMEOUT_SECONDS, 'document_seconds': _core.DOCUMENT_AI_TIMEOUT_SECONDS}, 'processing_limits': _core.public_processing_limits(), 'editable_limits': _core.editable_limit_options(), 'classification_policy': _core.public_classification_policy()}
 
 _PROVIDER_MODEL_CODES = frozenset({
     'magpie', 'deepseek', 'siliconflow', 'bailian',
@@ -235,7 +235,7 @@ def post_provider_models(provider_code: str, api_key: str | None=_core.Form(None
 
 
 @router.post('/api/settings/save')
-def save_settings(deepseek_key: str=_core.Form(''), siliconflow_key: str=_core.Form(''), ali_bailian_key: str=_core.Form(''), zhongzhan_gpt_key: str=_core.Form(''), zhongzhan_gpt_base_url: str=_core.Form(''), zhongzhan_gpt_ocr_model: str=_core.Form(''), zhongzhan_claude_key: str=_core.Form(''), zhongzhan_claude_base_url: str=_core.Form(''), zhongzhan_claude_ocr_model: str=_core.Form(''), magpie_key: str=_core.Form(''), magpie_base_url: str=_core.Form('http://127.0.0.1:3425/v1'), magpie_ocr_model: str=_core.Form('auto/gpt-6-astra'), prefer_engine: str=_core.Form('siliconflow'), deepseek_model: str | None=_core.Form(None), siliconflow_model: str=_core.Form('Qwen/Qwen3-VL-8B-Instruct'), ali_bailian_model: str=_core.Form('qwen3.7-flash'), prefer_solve_model: str=_core.Form('deepseek-v4-pro'), prefer_parse_model: str=_core.Form('deepseek-flash'), prefer_classify_model: str=_core.Form('deepseek-flash'), prefer_draw_model: str=_core.Form('Qwen/Qwen3-VL-32B-Instruct'), classify_quality: _core.Optional[str]=_core.Form(None), mineru_api_token_value: _core.Optional[str]=_core.Form(None, alias='mineru_api_token'), mineru_pdf_figures: _core.Optional[bool]=_core.Form(None)):
+def save_settings(deepseek_key: str=_core.Form(''), siliconflow_key: str=_core.Form(''), ali_bailian_key: str=_core.Form(''), zhongzhan_gpt_key: str=_core.Form(''), zhongzhan_gpt_base_url: str=_core.Form(''), zhongzhan_gpt_ocr_model: str=_core.Form(''), zhongzhan_claude_key: str=_core.Form(''), zhongzhan_claude_base_url: str=_core.Form(''), zhongzhan_claude_ocr_model: str=_core.Form(''), magpie_key: str=_core.Form(''), magpie_base_url: str=_core.Form('http://127.0.0.1:3425/v1'), magpie_ocr_model: str=_core.Form('auto/gpt-6-astra'), prefer_engine: str=_core.Form('siliconflow'), deepseek_model: str | None=_core.Form(None), siliconflow_model: str=_core.Form('Qwen/Qwen3-VL-8B-Instruct'), ali_bailian_model: str=_core.Form('qwen3.7-flash'), prefer_solve_model: str=_core.Form('deepseek-v4-pro'), prefer_parse_model: str=_core.Form('deepseek-flash'), prefer_classify_model: str=_core.Form('deepseek-flash'), prefer_draw_model: str=_core.Form('Qwen/Qwen3-VL-32B-Instruct'), classify_quality: _core.Optional[str]=_core.Form(None), mineru_api_token_value: _core.Optional[str]=_core.Form(None, alias='mineru_api_token'), mineru_pdf_figures: _core.Optional[bool]=_core.Form(None), limits: _core.Optional[str]=_core.Form(None)):
     from qsmith.ingestion.pdf.mineru_api import MineruAPIError, mineru_api_token, mineru_pdf_figures_enabled, validate_mineru_api_token
     mineru_updates = {}
     try:
@@ -249,6 +249,12 @@ def save_settings(deepseek_key: str=_core.Form(''), siliconflow_key: str=_core.F
             mineru_updates = {'MINERU_API_TOKEN': token, 'MINERU_PDF_FIGURES': str(enabled).lower()}
     except MineruAPIError as exc:
         return _core.JSONResponse(content={'status': 'error', 'message': str(exc)}, status_code=400)
+    limit_updates = {}
+    if limits is not None:
+        try:
+            limit_updates = _core.limit_override_updates(_core.json.loads(limits))
+        except (ValueError, TypeError) as exc:
+            return _core.JSONResponse(content={'status': 'error', 'message': f'容量与并发设置无效: {exc}'}, status_code=400)
     try:
         selected_quality = _core.resolve_classification_policy(mode=classify_quality if isinstance(classify_quality, str) else None).mode
     except ValueError as exc:
@@ -281,6 +287,8 @@ def save_settings(deepseek_key: str=_core.Form(''), siliconflow_key: str=_core.F
         for line in env_lines:
             line_strip = line.strip()
             if line_strip.removeprefix('export ').partition('=')[0].strip() in mineru_updates:
+                continue
+            if line_strip.removeprefix('export ').partition('=')[0].strip() in limit_updates:
                 continue
             if line_strip.startswith('PIX2TEXT_API_KEY=') or line_strip.startswith('PIX2TEXT_SERVER_TYPE='):
                 continue
@@ -395,6 +403,10 @@ def save_settings(deepseek_key: str=_core.Form(''), siliconflow_key: str=_core.F
             if new_lines and (not new_lines[-1].endswith('\n')):
                 new_lines[-1] += '\n'
             new_lines.extend((f'{key}={value}\n' for key, value in mineru_updates.items()))
+        if limit_updates:
+            if new_lines and (not new_lines[-1].endswith('\n')):
+                new_lines[-1] += '\n'
+            new_lines.extend((f'{key}={value}\n' for key, value in limit_updates.items()))
         _core.write_private_text_atomic(_core.ENV_FILE, ''.join(new_lines))
         _core.os.environ.update(mineru_updates)
         _core.os.environ.pop('PIX2TEXT_API_KEY', None)
@@ -420,7 +432,9 @@ def save_settings(deepseek_key: str=_core.Form(''), siliconflow_key: str=_core.F
         _core.os.environ['PREFER_CLASSIFY_MODEL'] = prefer_classify_model
         _core.os.environ['QSMITH_CLASSIFY_MODE'] = selected_quality
         _core.os.environ['PREFER_DRAW_MODEL'] = prefer_draw_model
-        return {'status': 'success', 'message': 'API 与首选大模型配置已成功保存并即时生效！'}
+        message = ('API 与首选大模型配置已保存；容量与并发设置需要重启服务后生效。'
+                   if limit_updates else 'API 与首选大模型配置已成功保存并即时生效！')
+        return {'status': 'success', 'message': message, 'restart_required': bool(limit_updates)}
     except Exception as e:
         return _core.JSONResponse(content={'status': 'error', 'message': f'保存配置失败: {str(e)}'}, status_code=500)
 
