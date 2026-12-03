@@ -1666,6 +1666,11 @@ def test_import_center_reuses_existing_pipeline_in_a_dedicated_workspace():
     for element_id in (
         "importWorkspaceSection",
         "importWorkspaceTitle",
+        "importWorkspaceHeader",
+        "importWorkspaceSteps",
+        "importTopToggle",
+        "importTopToggleLabel",
+        "importTopToggleIcon",
         "importPaneToggle",
         "importPaneToggleLabel",
         "importWorkspaceContent",
@@ -1717,9 +1722,13 @@ def test_import_center_reuses_existing_pipeline_in_a_dedicated_workspace():
     assert "function closeImportModal()" in import_source
     assert "function toggleImportInputPane()" in import_source
     assert "function setImportInputPaneCollapsed(collapsed, options = {})" in import_source
+    assert "function toggleImportTop()" in import_source
+    assert "function setImportTopCollapsed(collapsed)" in import_source
+    assert "toggleImportTop()" in index_source
     assert "setImportInputPaneCollapsed(!content.classList.contains('is-import-config-collapsed'));" in import_source
     assert "setImportInputPaneCollapsed(true);" not in import_source
     assert "is-import-config-collapsed" in import_source
+    assert "is-import-top-collapsed" in import_source
     assert "workspace-context-heading import-workspace-header" not in index_source
     assert "Import center workspace" in css_source
     assert ".import-workspace-section" in css_source
@@ -1727,6 +1736,7 @@ def test_import_center_reuses_existing_pipeline_in_a_dedicated_workspace():
     assert "#importReviewPane.import-result-pane" in css_source
     assert ".import-pane-toggle" in css_source
     assert ".is-import-config-collapsed #importInputPane.import-source-pane" in css_source
+    assert ".import-workspace-section.is-import-top-collapsed .import-workspace-steps" in css_source
 
     workspace = elements["importWorkspaceSection"]
     assert "role" not in workspace
@@ -3096,7 +3106,6 @@ global.document = { createElement() { return {click() { downloads++; }}; } };
 global.fetch = async () => new Response(new Blob(['zip']), {
     headers: {'X-Word-Native-Formulas': '8', 'X-Word-Failed-Formulas': '3'}
 });
-function rememberPaperExportPreflight() {}
 """ + download + r"""
 (async () => {
     await generateAndDownloadWord({title: '样题'});

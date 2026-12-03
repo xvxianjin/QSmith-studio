@@ -5182,6 +5182,25 @@ body.question-editor-open {
     background: rgba(255, 255, 255, 0.92);
 }
 
+.import-workspace-section.is-import-top-collapsed .import-workspace-header {
+    min-height: 52px;
+    padding-top: 0.4rem;
+    padding-bottom: 0.4rem;
+}
+
+.import-workspace-section.is-import-top-collapsed .import-workspace-heading-icon,
+.import-workspace-section.is-import-top-collapsed .import-workspace-heading p {
+    display: none;
+}
+
+.import-workspace-section.is-import-top-collapsed #importWorkspaceTitle {
+    font-size: 0.95rem;
+}
+
+.import-workspace-section.is-import-top-collapsed .import-workspace-steps {
+    display: none;
+}
+
 .import-workspace-heading {
     min-width: 0;
     display: flex;
@@ -5501,6 +5520,11 @@ body.question-editor-open {
     .import-workspace-header {
         min-height: 60px;
         padding: 0.55rem 0.75rem !important;
+    }
+
+    .import-workspace-section.is-import-top-collapsed .import-workspace-header {
+        min-height: 48px;
+        padding: 0.35rem 0.75rem !important;
     }
 
     .import-workspace-heading-icon,

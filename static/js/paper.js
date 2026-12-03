@@ -2463,7 +2463,6 @@
 
         // Render math in A4 sheet
         const sheet = document.getElementById('a4PaperPreviewSheet');
-        renderPaperExportPreflightHistory();
         applyPaperPreviewZoom(sheet);
         if (sheet && typeof renderMathInElement === 'function') {
             try {
@@ -3583,76 +3582,6 @@
         });
     }
 
-    const PAPER_PREFLIGHT_HISTORY_KEY = 'qsmith_paper_export_preflights';
-
-    function readPaperPreflightHistory() {
-        try {
-            const items = JSON.parse(localStorage.getItem(PAPER_PREFLIGHT_HISTORY_KEY) || '[]');
-            return Array.isArray(items) ? items.filter(item => item && /^[a-f0-9]{32}$/.test(item.id)).slice(0, 5) : [];
-        } catch (error) { return []; }
-    }
-
-    function rememberPaperExportPreflight(response, payload = null) {
-        const report = payload && payload.preflight;
-        const headerId = response && response.headers && response.headers.get('X-Export-Preflight-ID');
-        const id = report && report.id || headerId;
-        if (typeof id !== 'string' || !/^[a-f0-9]{32}$/.test(id)) return '';
-        const record = { id, status: report && report.status || 'passed', recorded_at: new Date().toISOString() };
-        const history = [record, ...readPaperPreflightHistory().filter(item => item.id !== id)].slice(0, 5);
-        try { localStorage.setItem(PAPER_PREFLIGHT_HISTORY_KEY, JSON.stringify(history)); } catch (error) {}
-        renderPaperExportPreflightHistory();
-        return id;
-    }
-
-    function renderPaperExportPreflightHistory() {
-        const actions = document.querySelector('#a4PaperPreviewSheet .paper-preview-actions');
-        if (!actions) return;
-        const old = document.getElementById('paperExportPreflightStatus');
-        if (old) old.remove();
-        const history = readPaperPreflightHistory();
-        if (!history.length) return;
-        const panel = document.createElement('div');
-        panel.id = 'paperExportPreflightStatus';
-        panel.className = 'mt-2 rounded-xl border border-slate-200 bg-white p-3 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300';
-        const title = document.createElement('div');
-        title.textContent = '最近导出预检（保留最近 5 次）';
-        title.className = 'mb-1 font-semibold';
-        panel.appendChild(title);
-        history.forEach(item => {
-            const button = document.createElement('button');
-            button.type = 'button';
-            button.className = 'block py-1 text-left underline';
-            button.textContent = `查看预检 ${item.id} · ${item.status}`;
-            button.addEventListener('click', async () => {
-                button.disabled = true;
-                let detail = panel.querySelector('pre');
-                if (!detail) {
-                    detail = document.createElement('pre');
-                    detail.className = 'mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-all';
-                    detail.setAttribute('aria-live', 'polite');
-                    panel.appendChild(detail);
-                }
-                detail.textContent = '正在读取预检报告…';
-                try {
-                    const response = await fetch(`/api/paper/export/preflight/${item.id}`);
-                    const data = await response.json();
-                    if (!response.ok) throw new Error(data.message || '预检报告读取失败');
-                    detail.textContent = JSON.stringify(data.preflight, null, 2);
-                } catch (error) {
-                    detail.textContent = error.message || '预检报告读取失败';
-                } finally { button.disabled = false; }
-            });
-            panel.appendChild(button);
-        });
-        actions.appendChild(panel);
-    }
-
-    function paperExportErrorMessage(response, payload, fallback) {
-        const id = rememberPaperExportPreflight(response, payload);
-        const message = payload && payload.message || fallback;
-        return id ? `${message}（预检：${id}，可在卷面上方回读）` : message;
-    }
-
     // Export PDF, Word, TeX, and Save Handlers
     window.exportPaperPdf = async function (target = 'paper') {
         const cart = window.PaperStore.cart;
@@ -3706,7 +3635,6 @@
 
             if (res.ok && res.headers.get('content-type')?.includes('application/pdf')) {
                 document.getElementById('paperCompileErrorPanel')?.remove();
-                rememberPaperExportPreflight(res);
                 const blob = await res.blob();
                 const url = URL.createObjectURL(blob);
                 if (tab && !tab.closed) {
@@ -3718,7 +3646,7 @@
                 let errData = {};
                 try {
                     errData = await res.json();
-                    errLog = paperExportErrorMessage(res, errData, errLog);
+                    errLog = errData.message || errLog;
                 } catch (e) {}
                 if (tab && !tab.closed) {
                     setPdfTabErrorState(tab, `${targetName} PDF 编译失败`, errData.diagnostic, errLog);
@@ -4132,13 +4060,12 @@
                 let message = 'Word 导出失败';
                 try {
                     const data = await res.json();
-                    message = paperExportErrorMessage(res, data, message);
+                    message = data.message || message;
                 } catch (e) {}
                 if (window.showToast) window.showToast(message, 'error');
                 return;
             }
 
-            rememberPaperExportPreflight(res);
             const blob = await res.blob();
             const rawTitle = (payload.title || '试卷').trim();
             const safeTitle = rawTitle.replace(/[/\\?%*:|"<>]/g, '_') || '试卷';
@@ -4260,7 +4187,6 @@
 
             if (res.ok) {
                 document.getElementById('paperCompileErrorPanel')?.remove();
-                rememberPaperExportPreflight(res);
                 const blob = await res.blob();
                 const rawTitle = (window.PaperStore.meta.title || '试卷').trim();
                 const safeTitle = rawTitle.replace(/[/\\?%*:|"<>]/g, '_') || '试卷';
@@ -4295,7 +4221,7 @@
             } else {
                 const errData = await res.json();
                 showPaperExportDiagnostic(errData.diagnostic, errData.message);
-                if (window.showToast) window.showToast(paperExportErrorMessage(res, errData, '导出失败'), 'error');
+                if (window.showToast) window.showToast(errData.message || '导出失败', 'error');
             }
         } catch (e) {
             if (window.showToast) window.showToast('LaTeX 打包请求异常', 'error');

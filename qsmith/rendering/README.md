@@ -178,7 +178,7 @@ python -B -m pytest -p no:cacheprovider -q tests/test_paper.py tests/test_export
 <!-- S5 id=354 source=AGENTS.md L415 owner=rendering action=检 type=脚本化 -->
 ### L415 · 脚本化
 
-- **导出图片预检与回溯**：PDF、LaTeX源码ZIP及全套归档在构建最终TeX后逐题交叉核查实际图片引用与受控文件；缺失、不可读或不安全资源明确阻断，不能用占位图当完整正式卷。实际需要且可安全恢复的保留区资源沿用既有恢复链，未用参考图不触发恢复；编译/打包边界再次检查且复制失败不得吞掉。预检在 `.system_generated/export_preflights/` 原子保留最近100份JSON（2MiB上限），记录题ID、字段、路径、源码/题目/资源哈希及状态，不含完整题文或凭据；成功响应 `X-Export-Preflight-ID`、ZIP内 `export-preflight.json`，失败响应保留报告ID，`GET /api/paper/export/preflight/{id}` 可回读。网页仅保留最近5个报告ID并可展开核对，不把资产通过等同于PDF编译成功。专项 `tests/test_export_preflight.py`。
+- **导出图片预检与回溯**：PDF、LaTeX源码ZIP及全套归档在构建最终TeX后逐题交叉核查实际图片引用与受控文件；缺失、不可读或不安全资源明确阻断，不能用占位图当完整正式卷。实际需要且可安全恢复的保留区资源沿用既有恢复链，未用参考图不触发恢复；编译/打包边界再次检查且复制失败不得吞掉。预检在 `.system_generated/export_preflights/` 原子保留最近100份JSON（2MiB上限），记录题ID、字段、路径、源码/题目/资源哈希及状态，不含完整题文或凭据；成功响应 `X-Export-Preflight-ID`、ZIP内 `export-preflight.json`，失败响应保留报告ID，`GET /api/paper/export/preflight/{id}` 可回读。组卷网页不再保存或展示本地预检历史，不把资产通过等同于PDF编译成功。专项 `tests/test_export_preflight.py`。
 
 <!-- S5 id=357 source=AGENTS.md L418 owner=rendering action=检 type=脚本化 -->
 ### L418 · 脚本化

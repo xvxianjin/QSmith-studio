@@ -121,6 +121,10 @@ for (const id of ['parsedCountBadge', 'selectedCountBadge', 'selectAllCheckbox',
   'classifyAllParsedBtnText', 'classifyAllParsedBtn', 'parsedImportRangeInput']) create(id);
 const importWorkspaceContent = create('importWorkspaceContent');
 const importInputPane = create('importInputPane', importWorkspaceContent);
+create('importWorkspaceSection');
+create('importTopToggle');
+create('importTopToggleLabel');
+create('importTopToggleIcon');
 create('importPaneToggle');
 create('importPaneToggleLabel');
 const document = {
@@ -199,6 +203,25 @@ const scenarios = {
     assert.equal(pane['aria-hidden'], 'false');
     assert.equal(toggle['aria-expanded'], 'true');
     assert.equal(label.textContent, '收起设置');
+  },
+  async import_center_top_collapses_without_losing_expand_control() {
+    const section = document.getElementById('importWorkspaceSection');
+    const toggle = document.getElementById('importTopToggle');
+    const label = document.getElementById('importTopToggleLabel');
+    const icon = document.getElementById('importTopToggleIcon');
+    setImportTopCollapsed(true);
+    assert.equal(section.classList.contains('is-import-top-collapsed'), true);
+    assert.equal(toggle['aria-expanded'], 'false');
+    assert.equal(toggle['aria-label'], '展开导入中心顶部');
+    assert.equal(toggle.title, '展开导入中心顶部（放大查看拆解结果）');
+    assert.equal(label.textContent, '展开顶部');
+    assert.equal(icon.className, 'fa-solid fa-chevron-down');
+    toggleImportTop();
+    assert.equal(section.classList.contains('is-import-top-collapsed'), false);
+    assert.equal(toggle['aria-expanded'], 'true');
+    assert.equal(toggle['aria-label'], '收起导入中心顶部');
+    assert.equal(label.textContent, '收起顶部');
+    assert.equal(icon.className, 'fa-solid fa-chevron-up');
   },
   async pending_is_optional_and_save_still_prechecks() {
     const q=pendingQuestion(); const before=JSON.stringify(q.source_review);
@@ -420,6 +443,7 @@ scenarios[process.argv[1]]().catch(error => { console.error(error); process.exit
     "generated_answers_reopen_saved_cards_and_persist_session", "generated_answers_on_new_cards_persist_without_saved_baseline",
     "source_clear_reopens_saved_card_and_persists_session",
     "configuration_pane_collapses_without_losing_expand_control",
+    "import_center_top_collapses_without_losing_expand_control",
     "requested_queue_keeps_concurrency_and_snapshot_protection",
     "ranges_select_only_requested_pending_cards", "unmatched_report_and_new_import",
     "local_source_images_only",

@@ -3796,6 +3796,28 @@
             setImportInputPaneCollapsed(!content.classList.contains('is-import-config-collapsed'));
         }
 
+        function setImportTopCollapsed(collapsed) {
+            const section = document.getElementById('importWorkspaceSection');
+            const toggle = document.getElementById('importTopToggle');
+            if (!section || !toggle) return;
+            const nextCollapsed = collapsed === true;
+            section.classList.toggle('is-import-top-collapsed', nextCollapsed);
+            toggle.setAttribute('aria-expanded', String(!nextCollapsed));
+            const actionLabel = nextCollapsed ? '展开导入中心顶部' : '收起导入中心顶部';
+            toggle.setAttribute('aria-label', actionLabel);
+            toggle.setAttribute('title', `${actionLabel}（放大查看拆解结果）`);
+            const label = document.getElementById('importTopToggleLabel');
+            if (label) label.textContent = nextCollapsed ? '展开顶部' : '收起顶部';
+            const icon = document.getElementById('importTopToggleIcon');
+            if (icon) icon.className = `fa-solid ${nextCollapsed ? 'fa-chevron-down' : 'fa-chevron-up'}`;
+        }
+
+        function toggleImportTop() {
+            const section = document.getElementById('importWorkspaceSection');
+            if (!section) return;
+            setImportTopCollapsed(!section.classList.contains('is-import-top-collapsed'));
+        }
+
         function blockImportResetWhileSaving() {
             if (parsedQuestionSaveInFlight.size === 0 && !parsedBatchSaveInFlight) return false;
             const activeCount = Math.max(parsedQuestionSaveInFlight.size, parsedBatchSaveInFlight ? 1 : 0);

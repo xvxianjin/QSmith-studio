@@ -2350,7 +2350,7 @@
     <section id="importWorkspaceSection" aria-labelledby="importWorkspaceTitle" class="import-workspace-section hidden w-full h-full overflow-hidden">
         <div class="import-workspace-shell flex w-full flex-col overflow-hidden">
             <!-- Workspace Header -->
-            <div class="import-workspace-header flex justify-between items-center border-b border-slate-200/50 px-6 py-4 shrink-0">
+            <div id="importWorkspaceHeader" class="import-workspace-header flex justify-between items-center border-b border-slate-200/50 px-6 py-4 shrink-0">
                 <div class="import-workspace-heading">
                     <span class="import-workspace-heading-icon" aria-hidden="true"><i class="fa-solid fa-file-import"></i></span>
                     <div>
@@ -2358,16 +2358,25 @@
                         <p>PDF、Word、LaTeX 与 Markdown 试卷的拆解、审查和批量入库</p>
                     </div>
                 </div>
-                <button id="importPaneToggle" type="button" onclick="toggleImportInputPane()"
-                        aria-controls="importInputPane" aria-expanded="true"
-                        class="import-pane-toggle inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-200/80 bg-white/80 px-3 py-2 text-xs font-semibold text-slate-600 shadow-sm hover:border-brand-500/30 hover:bg-brand-50 hover:text-brand-700"
-                        title="收起导入设置（放大查看拆解结果）">
-                    <i class="fa-solid fa-table-columns" aria-hidden="true"></i>
-                    <span id="importPaneToggleLabel" class="hidden sm:inline">收起设置</span>
-                </button>
+                <div class="flex items-center gap-2 shrink-0">
+                    <button id="importTopToggle" type="button" onclick="toggleImportTop()"
+                            aria-controls="importWorkspaceHeader importWorkspaceSteps" aria-expanded="true"
+                            class="import-pane-toggle inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-200/80 bg-white/80 px-3 py-2 text-xs font-semibold text-slate-600 shadow-sm hover:border-brand-500/30 hover:bg-brand-50 hover:text-brand-700"
+                            title="收起导入中心顶部（放大查看拆解结果）">
+                        <i id="importTopToggleIcon" class="fa-solid fa-chevron-up" aria-hidden="true"></i>
+                        <span id="importTopToggleLabel" class="hidden sm:inline">收起顶部</span>
+                    </button>
+                    <button id="importPaneToggle" type="button" onclick="toggleImportInputPane()"
+                            aria-controls="importInputPane" aria-expanded="true"
+                            class="import-pane-toggle inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-200/80 bg-white/80 px-3 py-2 text-xs font-semibold text-slate-600 shadow-sm hover:border-brand-500/30 hover:bg-brand-50 hover:text-brand-700"
+                            title="收起导入设置（放大查看拆解结果）">
+                        <i class="fa-solid fa-table-columns" aria-hidden="true"></i>
+                        <span id="importPaneToggleLabel" class="hidden sm:inline">收起设置</span>
+                    </button>
+                </div>
             </div>
 
-            <ol class="import-workspace-steps" aria-label="试卷导入流程">
+            <ol id="importWorkspaceSteps" class="import-workspace-steps" aria-label="试卷导入流程">
                 <li class="is-current"><span>1</span><div><strong>选择试卷</strong><small>上传或粘贴原始内容</small></div></li>
                 <li><span>2</span><div><strong>解析配置</strong><small>范围、策略与配图</small></div></li>
                 <li><span>3</span><div><strong>AI 拆解</strong><small>切分题目并匹配属性</small></div></li>
