@@ -229,6 +229,25 @@ class DurableDocumentTasks(TaskManager):
             self._persist(task_id, force=force)
         return result
 
+    def attach_source_pages(self, task_id, *, page_images, page_numbers, **extra):
+        """Attach cached source page images without reopening a terminal task.
+
+        Completed imports are immutable through ``update`` on purpose.  Source
+        page images are derived navigation evidence, not a new import result, so
+        they may be attached later without resetting status or overwriting data.
+        """
+
+        with self._lock:
+            record = self._records.get(task_id)
+            if record is None:
+                return False
+            record.state["page_images"] = list(page_images)
+            record.state["page_numbers"] = list(page_numbers)
+            record.state.update(extra)
+            record.updated_at = dt.datetime.now(dt.timezone.utc)
+        self._persist(task_id, force=True)
+        return True
+
     def cancel(self, task_id):
         result = super().cancel(task_id)
         self._persist(task_id)

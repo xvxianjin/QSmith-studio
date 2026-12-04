@@ -64,6 +64,34 @@ def test_completed_task_cannot_be_accidentally_restarted_or_revived(tmp_path):
     final.shutdown()
 
 
+def test_completed_task_can_attach_source_pages_without_reviving(tmp_path):
+    store = DocumentTaskStore(tmp_path)
+    manager = DurableDocumentTasks(store=store, max_workers=1, max_queue=0)
+    manager.create("word-completed", document_type="docx")
+    manager.complete("word-completed", data=[{"content": "accepted"}])
+    assert manager.update("word-completed", page_images=["ignored"]) is False
+    assert manager.attach_source_pages(
+        "word-completed",
+        page_images=["/static/uploads/tmp/p1.png"],
+        page_numbers=[1],
+        docx_source_evidence={"status": "ready"},
+    )
+    snapshot = manager.snapshot("word-completed")
+    assert snapshot["status"] == "completed"
+    assert snapshot["page_images"] == ["/static/uploads/tmp/p1.png"]
+    assert snapshot["page_numbers"] == [1]
+    manager.shutdown()
+    recovered = DurableDocumentTasks(store=store, max_workers=1, max_queue=0)
+    try:
+        snapshot = recovered.snapshot("word-completed")
+        assert snapshot["page_images"] == ["/static/uploads/tmp/p1.png"]
+        assert snapshot["page_numbers"] == [1]
+        assert snapshot["docx_source_evidence"] == {"status": "ready"}
+        assert snapshot["data"] == [{"content": "accepted"}]
+    finally:
+        recovered.shutdown()
+
+
 def test_bad_checkpoint_does_not_prevent_other_tasks_recovering(tmp_path):
     (tmp_path / "broken-task.json").write_text("{broken")
     store = DocumentTaskStore(tmp_path)

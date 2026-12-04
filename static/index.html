@@ -1717,21 +1717,12 @@
                             </div>
 
                             <!-- Magpie Local Gateway -->
-                            <div class="grid grid-cols-2 gap-2">
-                                <div class="space-y-1">
-                                    <label class="block text-[11px] font-semibold text-slate-500">
-                                        <span>Magpie Key（可选）</span>
-                                    </label>
-                                    <input type="password" id="settingsMagpieKey" placeholder="可选，本机网关通常留空；开启鉴权时填写"
-                                           class="glass-input w-full px-3 py-2.5 rounded-xl text-xs font-mono">
-                                </div>
-                                <div class="space-y-1">
-                                    <label class="block text-[11px] font-semibold text-slate-500">Magpie Base URL</label>
-                                    <input type="text" id="settingsMagpieBaseUrl" placeholder="http://127.0.0.1:3425/v1"
-                                           class="glass-input w-full px-3 py-2.5 rounded-xl text-xs font-mono">
-                                </div>
+                            <div class="space-y-1">
+                                <label class="block text-[11px] font-semibold text-slate-500">Magpie Base URL</label>
+                                <input type="text" id="settingsMagpieBaseUrl" placeholder="http://127.0.0.1:3425/v1"
+                                       class="glass-input w-full px-3 py-2.5 rounded-xl text-xs font-mono">
                             </div>
-                            <p class="text-[10px] text-slate-500">Magpie 为可选本机网关；Key 可留空，若网关开启鉴权则填写，Base URL 可按自己的部署修改。</p>
+                            <p class="text-[10px] text-slate-500">Magpie 为可选本机网关，无需 API Key；Base URL 可按自己的部署修改。</p>
                         </div>
 
                         <!-- Column 2: Preferred Models & OCR -->
@@ -1833,7 +1824,7 @@
                             </details>
 
                     <!-- API Safety Note (Full Width Below Grid) -->
-                    <div class="p-3 bg-amber-50/80 dark:bg-amber-950/40 border border-amber-200/60 dark:border-amber-900/60 text-[10px] text-amber-800 dark:text-amber-300 rounded-xl flex items-start space-x-2 leading-relaxed">
+                    <div class="settings-safety-note p-3 border text-[10px] text-slate-700 dark:text-slate-200 rounded-xl flex items-start space-x-2 leading-relaxed">
                         <i class="fa-solid fa-circle-exclamation mt-0.5"></i>
                         <span>
                             <strong>多模态与安全说明：</strong>
@@ -2617,6 +2608,10 @@
                                 </div>
                             </div>
                             <div class="flex items-center space-x-2.5">
+                                <a id="downloadImportSourceBtn" class="hidden flex items-center space-x-1.5 px-3 py-2 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-600 font-bold text-xs border border-slate-200 shadow-sm transition-all active:scale-95" title="下载本次导入的原文件" download>
+                                    <i class="fa-solid fa-file-arrow-down text-[10px]"></i>
+                                    <span>下载原文件</span>
+                                </a>
                                 <label class="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white/80 px-2.5 py-2 text-[10px] font-semibold text-slate-500" title="按题卡编号批量导入，例如 12-30,34-40">
                                     <span>题号</span>
                                     <input id="parsedImportRangeInput" type="text" inputmode="numeric" autocomplete="off"
@@ -2755,6 +2750,7 @@
     <script src="/static/js/qa-data.js"></script>
     <script src="/static/js/qa.js"></script>
     <!-- QA_END -->
+    <script src="/static/js/dev-hot-reload.js"></script>
 
     <!-- On-demand multimodal TikZ workbench -->
     <div id="answerTikzWorkbenchModal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="answerTikzWorkbenchTitle" class="fixed inset-0 z-[80] hidden items-center justify-center bg-slate-950/65 p-2 opacity-0 backdrop-blur-sm transition-opacity duration-200 sm:p-4">
@@ -2928,7 +2924,7 @@
                     <div id="pdfCropActionBar" class="p-4 bg-slate-950 border-t border-slate-800 flex justify-between items-center shrink-0">
                         <div id="pdfCropHint" class="text-[10px] text-slate-400 flex items-center space-x-1.5">
                             <i class="fa-solid fa-circle-info text-brand-500"></i>
-                            <span>提示：在上方 PDF 页面图上按住鼠标左键并拖拽，即可框选题目中的几何插图区域。</span>
+                            <span>提示：Ctrl + 滚轮缩放（以鼠标位置为中心），普通滚轮上下移动；按住空格或鼠标中键拖动平移，左键拖拽框选。</span>
                         </div>
                         <div class="flex items-center space-x-3">
                             <button id="pdfCropClearBtn" onclick="clearPdfCropSelection()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs border border-slate-700 shadow-sm transition-all active:scale-95 disabled:opacity-40 disabled:pointer-events-none" disabled>

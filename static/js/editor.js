@@ -1467,6 +1467,11 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                 category_chapter: document.getElementById('editChapter').value,
                 category_knowledge: document.getElementById('editKnowledge').value,
                 knowledge_points: KnowledgePointState.snapshot(),
+                // Sub-knowledge lives in module state, not in an input value.
+                // A baseline without it marks every loaded question dirty.
+                sub_knowledge: typeof getEditorSubKnowledge === 'function' ? getEditorSubKnowledge() : [],
+                sub_knowledge_by_version: typeof editorSubKnowledgeVersionSnapshot === 'function'
+                    ? editorSubKnowledgeVersionSnapshot() : {},
                 related_question_id: document.getElementById('editRelatedQuestion').value,
                 image_paths: JSON.stringify(uploadedImages),
                 tikz_code: TikzState.contentAssets[0] ? TikzState.contentAssets[0].tikz_code : '',
@@ -4652,6 +4657,37 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             return text.slice(closing + '-->\n\n'.length);
         }
 
+        function repairDoubledInlineMathDelimiters(text) {
+            const source = String(text || '');
+            if (!source.includes('$')) return source;
+            const guards = [];
+            const markerPrefix = previewGuardPrefix(source, 'D');
+            const guarded = source.replace(previewLiteralPattern(), original => {
+                const marker = markerPrefix + guards.length + '\uE003';
+                guards.push({marker, original});
+                return marker;
+            });
+            const script = String.raw`[_^]\{(?:[^{}]|\{[^{}]*\})*\}`;
+            const patterns = [
+                [new RegExp(String.raw`(^|[^$])\$(?!\$)([^$\n]+?)\$(?!\$)(` + script + String.raw`)\$\$(?!$)`, 'g'),
+                    (match, lead, body, suffix) => lead + '$' + body + suffix + '$'],
+                [new RegExp(String.raw`(^|[^$])\$(?!\$)([^$\n]*?[_^][^$\n]*?)\$\$(?!\$)(?=[\s，。、；：！？,.;:）)\]」』]|$)`, 'g'),
+                    (match, lead, body) => lead + '$' + body + '$'],
+                [new RegExp('(^|[^$])\\$(?!\\$)([^$\\n]*?)_\\{([^{}]+)\\}\\$\\$_\\{([+-][^{}]*)\\}\\$(?!\\$)', 'g'),
+                    (match, lead, body, first, second) => lead + '$' + body + '_{' + first + second + '}$'],
+            ];
+            let repaired = guarded;
+            for (let pass = 0; pass < 4; pass++) {
+                const before = repaired;
+                patterns.forEach(([pattern, replace]) => { repaired = repaired.replace(pattern, replace); });
+                if (repaired === before) break;
+            }
+            guards.slice().reverse().forEach(({marker, original}) => {
+                repaired = repaired.split(marker).join(original);
+            });
+            return repaired;
+        }
+
         function preprocessFormulaForKaTeX(text, imageLayouts = {}) {
             if (!text) return "";
 
@@ -4659,6 +4695,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             if (window.ImageLayoutTools && typeof window.ImageLayoutTools.extractPlacements === 'function') {
                 text = window.ImageLayoutTools.extractPlacements(text, imageLayouts).text;
             }
+            text = repairDoubledInlineMathDelimiters(text);
 
             const markdownTables = extractMarkdownTablesForPreview(text);
             text = markdownTables.source;

@@ -62,6 +62,31 @@ def test_proven_book_aliases_still_normalize_without_changing_knowledge(db_sessi
     assert question.category_knowledge==mirror.knowledge=='历史章节标签'
 
 
+@pytest.mark.parametrize('legacy,canonical',[
+    ('必修一','必修第一册'),
+    ('必修二','必修第二册'),
+    ('必修三','必修第三册'),
+    ('选修一','选择性必修第一册'),
+    ('选修二','选择性必修第二册'),
+    ('选修三','选择性必修第三册'),
+])
+def test_physics_book_aliases_normalize_to_official_catalog(db_session,legacy,canonical):
+    import qsmith.app as main
+    question=Question(content='物理题',question_type='single_choice',
+        subject='physics',course_id='cn_hs_physics',
+        category_compulsory=legacy,category_chapter='运动的描述',
+        category_knowledge='位置变化快慢的描述——速度')
+    db_session.add(question);db_session.flush()
+    mirror=QuestionCurriculum(question_id=question.id,version_code='cn_physics_renjiao_2019',
+        course_id='cn_hs_physics',compulsory=legacy,chapter='运动的描述',
+        knowledge='位置变化快慢的描述——速度')
+    db_session.add(mirror);db_session.commit()
+    main.heal_database_curriculum_names()
+    db_session.expire_all()
+    assert question.category_compulsory==mirror.compulsory==canonical
+    assert question.category_knowledge==mirror.knowledge=='位置变化快慢的描述——速度'
+
+
 def test_actual_post_startup_path_preserves_labels(db_session,monkeypatch):
     import qsmith.app as main
     question,mirror=seed(db_session,'必修二','8. 立体几何初步','8. 立体几何初步')

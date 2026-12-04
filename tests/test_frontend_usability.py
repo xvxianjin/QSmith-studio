@@ -59,6 +59,81 @@ def test_mobile_viewport_and_frontend_script_order_are_preserved():
     assert positions == sorted(positions)
 
 
+def test_source_checkout_css_hot_reload_swaps_only_the_stylesheet():
+    node = shutil.which("node")
+    assert node, "Node.js is required for the frontend executable regression"
+    harness = r"""
+let intervalCallback = null;
+let timeoutCallback = null;
+let cloneCount = 0;
+const events = [];
+const replacement = {
+  href: '',
+  removed: false,
+  listeners: {},
+  addEventListener(name, callback) { this.listeners[name] = callback; },
+  remove() { this.removed = true; },
+};
+const current = {
+  href: 'http://127.0.0.1:8000/static/css/app.css?v=100',
+  afterNode: null,
+  removed: false,
+  cloneNode() { cloneCount += 1; return replacement; },
+  after(node) { this.afterNode = node; },
+  remove() { this.removed = true; },
+};
+global.window = { __qsmithDevHotReload: true };
+global.location = { href: 'http://127.0.0.1:8000/' };
+global.document = {
+  hidden: false,
+  documentElement: { dataset: {} },
+  addEventListener() {},
+  dispatchEvent(event) { events.push(event); },
+  querySelector() { return current; },
+};
+global.CustomEvent = class {
+  constructor(type, options) { this.type = type; this.detail = options.detail; }
+};
+global.setInterval = callback => { intervalCallback = callback; return 1; };
+global.setTimeout = callback => { timeoutCallback = callback; return 1; };
+global.fetch = async (url, options) => {
+  if (url !== '/static/css/app.css' || options.method !== 'HEAD') throw new Error('unexpected hot reload request');
+  return {
+    ok: true,
+    headers: { get(name) {
+      if (name === 'ETag') return '"abc123"';
+      if (name === 'Last-Modified') return 'Thu, 03 Dec 2026 07:30:00 GMT';
+      return '';
+    } },
+  };
+};
+"""
+
+    script = harness + "\n" + _read(STATIC_JS_DIR / "dev-hot-reload.js") + r"""
+(async () => {
+  timeoutCallback();
+  await new Promise(resolve => setImmediate(resolve));
+  if (current.afterNode !== replacement) throw new Error('stylesheet replacement was not appended');
+  if (current.removed) throw new Error('old stylesheet removed before the replacement loaded');
+  if (!replacement.href.endsWith('/static/css/app.css?v=abc123')) throw new Error(replacement.href);
+  replacement.listeners.load();
+  if (!current.removed) throw new Error('old stylesheet was not removed after load');
+  if (replacement.removed) throw new Error('new stylesheet was removed after load');
+  if (document.documentElement.dataset.qsmithCssHotReload !== 'abc123') throw new Error('reload version was not recorded');
+  if (events.length !== 1 || events[0].type !== 'qsmith:css-hot-reload') throw new Error('reload event was not dispatched');
+  intervalCallback();
+  await new Promise(resolve => setImmediate(resolve));
+  if (cloneCount !== 1) throw new Error('unchanged stylesheet was replaced again');
+  if (location.reload) throw new Error('hot reload must not reload the page');
+})().catch(error => { console.error(error); process.exitCode = 1; });
+"""
+    result = subprocess.run(
+        [node, "-"], input=script, encoding="utf-8", cwd=PROJECT_ROOT,
+        text=True, capture_output=True, check=False,
+    )
+    assert result.returncode == 0, result.stderr
+
+
 def test_editor_preview_converts_exam_zh_paren_after_protecting_math_blocks():
     editor_source = _read(STATIC_JS_DIR / "editor.js")
     css_source = _read(CSS_PATH)
@@ -1326,6 +1401,15 @@ def test_formula_notice_actions_record_manual_confirmation_without_vision_claim(
     assert "notice.confirmed_by = 'user'" in source
     assert "review.manual_formula_notice_confirmed = review.formula_notices.every" in source
     assert "review.verified_by = 'vision'" not in source
+
+
+def test_formula_screenshot_supports_word_source_after_session_restore():
+    formula_source = _read(STATIC_JS_DIR / "import-formula-review.js")
+    session_source = _read(STATIC_JS_DIR / "document-import-session.js")
+    assert "从原 Word 截图识别" in formula_source
+    assert "crop.disabled = !(window.pdfPageImages?.length || window.currentPdfTaskId)" in formula_source
+    assert "window.currentDocumentType = saved.documentType || null" in session_source
+    assert "window.currentDocumentType = metadata.documentType" in session_source
 
 
 def test_unresolved_formula_notice_is_a_red_marker_not_an_instruction_banner():

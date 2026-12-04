@@ -2,13 +2,14 @@
 
 Word（DOCX）领域：安全保真拆分、原生 OMML/MathML/MathType MTEF 公式提取、来源证据/资产证明、来源元数据与混合请求、题目依赖分析。B7 把 14 个 Word 模块迁到这里；`mathml_helper` 是 B1 已迁入本包的 MathML 转换实现，本批只把旧顶层引用改为本包路径。
 
-本包不执行 OCR、不裁图片、不选择图框，也不把提取后的 Markdown 当作原始页面。来源核验只提供证明/复核结果，不自动把题目标记为已确认。
+`docx_helper` 本地提取不执行 OCR、不裁图片、不选择图框，也不把提取后的 Markdown 当作原始页面；只有 `docx_text_images` 会在拆分前对“独立段落中的小图”做一次有界识图，判断它是否纯文字/公式。来源核验只提供证明/复核结果，不自动把题目标记为已确认。
 
 ## 职责
 
 - `docx_helper.py`：DOCX ZIP 安全校验、段落/表格/文本框/编号与图片提取；原生 OMML 结构化转换；无法安全转换的 MathType 对象保留 Word 预览图并标记复核，不猜测公式。
+- `docx_text_images.py`：只检查独立成段的小图，由视觉模型判定是否纯文字/公式并转录；示意图、表格、照片和任何不确定结果都保留原图，不无差别 OCR。
 - `docx_source_assets.py`：为确有需要的空白小栅格资产记录进程内来源证明和图片上下文；不生成或替换用户图片。
-- `docx_source_evidence.py`：在隔离 LibreOffice profile 中把未修改的私有 DOCX 副本渲染为有界页 PNG，并对 body-only 渲染签名；不调用模型或外部资源读取器。
+- `docx_source_evidence.py`：在隔离 LibreOffice profile 中把未修改的私有 DOCX 副本渲染为有界页 PNG，并对 body-only 渲染签名；不调用模型或外部资源读取器。导入审核可按需复用这些渲染页，从原 Word 截图重新识别题干、答案与解析或公式；裁剪和 OCR 由共享导入层执行。
 - `docx_source_scopes.py`：保存进程内、源绑定的 Word 复核范围 HMAC；只在源、诊断和资产仍匹配时返回 `ready`，不消除全局诊断，也不签认题目独立。该模块导入时向共享层注册 verifier。
 - `docx_source_verify.py`：用原始渲染页有界复核拆分结果；检索只提出来源候选，必须取得完整视觉裁决才可释放题目。失败传输不自动重试，修正稿仍需新的视觉裁决。
 - `mtef_helper.py`：MathType OLE/MTEF 的结构化提取、字符与数据表解码；未知结构返回可诊断失败，不伪造公式。

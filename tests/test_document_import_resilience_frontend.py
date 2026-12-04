@@ -122,6 +122,7 @@ window.QSmithModal={open(){},close(){}};
 const modal=create('pdfCropModal');modal.appendChild(new Element('div'));
 renderPdfPagesThumbnails=()=>{};setupPdfCropDrawListeners=()=>{};loadPdfCropPage=()=>{};
 let zoomFactor=1,baseWidth=0,baseHeight=0;
+window.pdfPageImages=['/static/uploads/tmp/page-1.png'];window.pdfPageNumbers=[1];
 const qA={content:'题A'},qB={content:'题B'};show([qA,qB]);window.currentPdfTaskId='task';
 openPdfCropModalForQuestion(0);submitPdfCropCoordinates();
 const request=requests.at(-1);
@@ -194,6 +195,40 @@ const result=window.QSmithDocumentImportSession.mergeCompletion([
 assert.deepEqual(result.map(item=>item.content),['人工修改题A','新恢复题B','无法定位的人工题']);
 assert.ok(toasts.some(text=>text.includes('无法唯一对应')));
 window.QSmithDocumentImportSession.clear();
+"""
+    run_node(script)
+
+
+def test_normal_completed_import_hides_recovery_panel_and_keeps_source_download(pdf_script):
+    script = session_harness(pdf_script) + r"""
+listeners.DOMContentLoaded();
+const link=create('downloadImportSourceBtn');
+const panel=create('documentImportRecoveryPanel');
+const q=verifiedQuestion();show([q]);
+const session=window.QSmithDocumentImportSession;
+session.begin({taskId:'task',documentType:'docx',phase:'running',sourceAvailable:true});
+session.completed({task_id:'task',status:'completed',source_available:true,data:[q]},[q]);
+assert.equal(panel.hidden,true,'a normal completed import must not show the recovery panel');
+assert.equal(link.classList.contains('hidden'),false,'source download stays reachable from the result toolbar');
+assert.equal(link.href,'/api/tasks/task/source');
+console.log('completed');
+"""
+    assert 'completed' in run_node(script)
+
+
+def test_reconnect_restores_word_type_for_formula_screenshot(pdf_script):
+    saved = {'version': 1, 'phase': 'disconnected', 'questions': [], 'baselineQuestions': [],
+             'taskId': 'task', 'clientRequestId': 'request'}
+    script = session_harness(pdf_script, saved) + r"""
+listeners.DOMContentLoaded();
+assert.equal(window.currentDocumentType, null);
+requests[0].resolve({ok:true,json:async()=>({
+ task_id:'task', status:'completed', document_type:'docx', data:[]})});
+flush().then(()=>{
+ assert.equal(window.currentDocumentType, 'docx');
+ assert.equal(window.currentPdfTaskId, 'task');
+ window.QSmithDocumentImportSession.clear();
+}).catch(error=>{console.error(error);process.exitCode=1});
 """
     run_node(script)
 

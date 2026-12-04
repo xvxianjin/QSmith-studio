@@ -1331,7 +1331,7 @@
             },
             magpie: {
                 label: 'Magpie',
-                keyInput: 'settingsMagpieKey',
+                keyInput: '',
                 baseInput: 'settingsMagpieBaseUrl'
             }
         };
@@ -1465,7 +1465,6 @@
                 settingsZhongzhanGptBaseUrl: settings.zhongzhan_gpt_base_url,
                 settingsZhongzhanClaudeKey: settings.zhongzhan_claude_key,
                 settingsZhongzhanClaudeBaseUrl: settings.zhongzhan_claude_base_url,
-                settingsMagpieKey: settings.magpie_key,
                 settingsMagpieBaseUrl: settings.magpie_base_url
             };
             Object.entries(values).forEach(([inputId, value]) => {
@@ -1935,7 +1934,6 @@
             const zhongzhanGptBaseUrl = document.getElementById('settingsZhongzhanGptBaseUrl').value;
             const zhongzhanClaudeKey = document.getElementById('settingsZhongzhanClaudeKey').value;
             const zhongzhanClaudeBaseUrl = document.getElementById('settingsZhongzhanClaudeBaseUrl').value;
-            const magpieKey = document.getElementById('settingsMagpieKey').value;
             const magpieBaseUrl = document.getElementById('settingsMagpieBaseUrl').value;
             
             // 辅助获取二级选择结果
@@ -2021,7 +2019,6 @@
             formData.append('zhongzhan_claude_key', zhongzhanClaudeKey);
             formData.append('zhongzhan_claude_base_url', zhongzhanClaudeBaseUrl);
             formData.append('zhongzhan_claude_ocr_model', zhongzhanClaudeOcrModel);
-            formData.append('magpie_key', magpieKey);
             formData.append('magpie_base_url', magpieBaseUrl);
             formData.append('magpie_ocr_model', magpieOcrModel);
             

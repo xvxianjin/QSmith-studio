@@ -321,6 +321,38 @@ def test_parsed_prompt_preview_never_supplements_review_only_image():
     """, sources=sources)
 
 
+def test_parsed_preview_only_removes_trailing_choice_bracket_for_choice_cards():
+    sources = SOURCES + section(IMPORT, 'function configureParsedPdfImageReplacement(',
+                               'function performOrphanedTempCropsCleanup') \
+        + section(IMPORT, 'function mountParsedMissingFigureActions(',
+                  'window.zoomPdfCropIn =') \
+        + section(IMPORT, 'function renderParsedCardPreview(card, contentText, answerText)',
+                  'function validateParsedQuestionBeforeImport')
+    run_js(r"""
+      globalThis.prepareParsedFormulaPreview=(q,field,source)=>({source,entries:[]});
+      globalThis.mountParsedFormulaPreview=()=>{};
+      globalThis.updateParsedFormulaNotice=()=>{};
+      globalThis.updateParsedSavedState=()=>{};
+      globalThis.updateParsedSourceReviewState=()=>{};
+      globalThis.parseMarkdownWithMath=text=>text;
+      globalThis.renderMathInElement=()=>{};
+      window.QSmithSafe.escapeAttribute=value=>value;
+      window.QSmithSafe.sanitizeRichHtml=value=>value;
+      window.cleanChoiceStemParentheses=text=>text.replace(/[\(（][\s\xa0\u3000]*[\)）]\s*$/,'');
+      const contentPreview=element(),answerPreview=element();
+      contentPreview.parentElement={classList:{toggle(){}}};
+      const card={id:'parsed-card-0',querySelector:selector=>selector==='.card-content-preview'?contentPreview:answerPreview};
+      const judgment='(1) 质谱仪工作时轨迹半径相同。(　　)\n\n(2) 不同原子质量不同，轨迹半径不同。(　　)';
+      parsedQuestionsData=[{content:judgment,answer_markdown:'(1) √\n(2) √',question_type:'fill_in_blank'}];
+      renderParsedCardPreview(card,judgment,'(1) √\n(2) √');
+      assert.equal(contentPreview.innerHTML,judgment,'判断题的第二个答案括号必须保留');
+      parsedQuestionsData[0].question_type='single_choice';
+      renderParsedCardPreview(card,judgment,'(1) √\n(2) √');
+      assert.equal(contentPreview.innerHTML,judgment.replace(/[\(（][\s\xa0\u3000]*[\)）]\s*$/,''),
+        '只有选择题才清理题干末尾括号');
+    """, sources=sources)
+
+
 def test_pdf_crop_navigation_tracks_promoted_image_without_rewriting_source_evidence():
     run_js(r"""
       const receipt={image_path:old,replaced_image_path:reference,original_page_image:reference,
@@ -456,3 +488,19 @@ function updateSelectedCount(){}
       assert.equal(fields['.card-select-checkbox'].disabled,true);
       assert.equal(fields['.card-select-checkbox'].checked,false);assert.equal(intervals.size,0);
     """,source)
+
+
+def test_pdf_crop_zoom_anchors_to_pointer_and_exposes_visible_scrollbars():
+    css = (ROOT / 'static/css/app.css').read_text(encoding='utf-8')
+    html = (ROOT / 'static/index.html').read_text(encoding='utf-8')
+    crop = section(IMPORT, 'function clampPdfCropZoom(', 'async function ensureImportPageImages')
+    listeners = section(IMPORT, 'function setupPdfCropDrawListeners(', 'function clearPdfCropSelection(')
+
+    assert 'if (!(e.ctrlKey || e.metaKey)) return;' in listeners
+    assert 'Math.exp(-e.deltaY * 0.0024)' in listeners
+    assert 'schedulePdfCropZoom({clientX: e.clientX, clientY: e.clientY})' in listeners
+    assert 'anchorFraction' in crop and 'wrapper.scrollLeft += dx' in crop
+    assert 'rectLeft *= ratio' in crop, 'zooming must keep an existing selection'
+    assert 'isPanning' in listeners and "activeWrapper.style.cursor = 'grabbing'" in listeners
+    assert '#pdfCropCanvasWrapper::-webkit-scrollbar-thumb' in css
+    assert '滚轮缩放' in html

@@ -48,6 +48,12 @@ class Element extends EventTarget {
     super(); this.tagName = tag; this.children = []; this.dataset = {};
     this.value = ''; this.checked = false; this.disabled = false;
     this.className = ''; this._html = ''; this.textContent = ''; this.open = false;
+    this.style = {
+      values: new Map(),
+      setProperty(name, value) { this.values.set(name, String(value)); },
+      getPropertyValue(name) { return this.values.get(name) || ''; },
+      removeProperty(name) { this.values.delete(name); }
+    };
     const self = this;
     const classNames = () => new Set(String(this.className || '').split(/\s+/).filter(Boolean));
     this.classList = {
@@ -112,6 +118,7 @@ class Element extends EventTarget {
   querySelector(selector) { return this.querySelectorAll(selector)[0] || null; }
   getAttribute(name) { return name === 'data-index' ? this.dataset.index : null; }
   focus() {} scrollIntoView() {}
+  getBoundingClientRect() { return {width: 0, height: 0}; }
 }
 const root = new Element();
 function create(id, parent = root) { const el = new Element(); el.id = id; parent.appendChild(el); return el; }
@@ -133,7 +140,8 @@ const document = {
   querySelectorAll: selector => selector.startsWith('#parsedCardsContainer ')
     ? elements.get('parsedCardsContainer').querySelectorAll(selector.slice('#parsedCardsContainer '.length))
     : root.querySelectorAll(selector),
-  activeElement: null
+  activeElement: null,
+  body: new Element()
 };
 const asString = value => value == null ? '' : String(value);
 const window = { location: {href:'http://localhost:8000/', origin:'http://localhost:8000'}, QSmithSafe: {
@@ -429,6 +437,50 @@ const scenarios = {
     ]);
     assert.equal(details.children[1].textContent, q.source_review.source_excerpt, 'raw source must remain available');
     assert.equal(card.querySelector('.card-content-textarea').value, q.content, 'source images must not be inserted into the question');
+  },
+  async parsed_card_splitter_and_review_toolbar() {
+    const card = show([pendingQuestion()]);
+    const panel = card.querySelector('.card-source-review-panel');
+    assert.ok(panel.parentElement.className.includes('parsed-card-source-review-slot'),
+      'source review record belongs to the footer toolbar slot');
+    const body = card.querySelector('.parsed-card-body');
+    const splitter = card.querySelector('.parsed-card-splitter');
+    body.getBoundingClientRect = () => ({width: 1000, height: 500});
+    splitter.getBoundingClientRect = () => ({width: 14, height: 100});
+    const pointer = (type, x) => {
+      const event = new Event(type);
+      event.clientX = x; event.button = 0; event.pointerId = 1;
+      return event;
+    };
+    splitter.dispatchEvent(pointer('pointerdown', 500));
+    splitter.dispatchEvent(pointer('pointermove', 650));
+    splitter.dispatchEvent(pointer('pointerup', 650));
+    assert.ok(parseFloat(body.style.getPropertyValue('--parsed-editor-width')) > 60,
+      'dragging changes the editor/preview split');
+    splitter.dispatchEvent(new Event('dblclick'));
+    assert.equal(body.style.getPropertyValue('--parsed-editor-width'), '',
+      'double click restores the default split');
+
+    const editors = card.querySelector('.parsed-card-editors');
+    const contentPane = card.querySelector('.parsed-card-content-pane');
+    const rowSplitter = card.querySelector('.parsed-card-editors-splitter');
+    assert.ok(rowSplitter, 'content and answer editors expose a vertical splitter');
+    editors.getBoundingClientRect = () => ({width: 400, height: 500});
+    contentPane.getBoundingClientRect = () => ({width: 400, height: 250});
+    rowSplitter.getBoundingClientRect = () => ({width: 400, height: 10});
+    const rowPointer = (type, y) => {
+      const event = new Event(type);
+      event.clientY = y; event.button = 0; event.pointerId = 2;
+      return event;
+    };
+    rowSplitter.dispatchEvent(rowPointer('pointerdown', 250));
+    rowSplitter.dispatchEvent(rowPointer('pointermove', 330));
+    rowSplitter.dispatchEvent(rowPointer('pointerup', 330));
+    assert.ok(parseFloat(editors.style.getPropertyValue('--parsed-content-row')) > 60,
+      'dragging changes the content/answer editor split');
+    rowSplitter.dispatchEvent(new Event('dblclick'));
+    assert.equal(editors.style.getPropertyValue('--parsed-content-row'), '',
+      'double click restores the default editor row split');
   }
 };
 scenarios[process.argv[1]]().catch(error => { console.error(error); process.exitCode = 1; });
@@ -446,7 +498,7 @@ scenarios[process.argv[1]]().catch(error => { console.error(error); process.exit
     "import_center_top_collapses_without_losing_expand_control",
     "requested_queue_keeps_concurrency_and_snapshot_protection",
     "ranges_select_only_requested_pending_cards", "unmatched_report_and_new_import",
-    "local_source_images_only",
+    "local_source_images_only", "parsed_card_splitter_and_review_toolbar",
 ])
 def test_import_source_review_in_shipped_js(review_script, scenario):
     node = shutil.which("node")

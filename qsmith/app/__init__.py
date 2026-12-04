@@ -508,32 +508,66 @@ def heal_database_curriculum_names():
     belong to another textbook version.  Absence from the current preset is not
     evidence that a stored label is invalid.  Startup must preserve those values;
     classification changes belong to an explicit user edit or reviewed migration.
+
+    Book aliases are course-specific: mathematics uses short names such as
+    ``必修一`` while the bundled 2019 physics catalog uses ``必修第一册``.  The
+    same alias therefore has opposite directions per course, and normalizing it
+    globally would push one subject's rows outside its own curriculum tree.
     """
     from qsmith.storage.database import SessionLocal
     db = SessionLocal()
     try:
-        mappings = {
-            "选择性必修一": "选修一",
-            "选择性必修二": "选修二",
-            "选择性必修三": "选修三",
-            "必修第一册": "必修一",
-            "必修第二册": "必修二",
-            "必修第三册": "必修三",
-            "必修第四册": "必修四",
+        # course_id -> {legacy alias: canonical name in that course's tree}
+        course_mappings = {
+            "cn_hs_math": {
+                "选择性必修一": "选修一",
+                "选择性必修二": "选修二",
+                "选择性必修三": "选修三",
+                "必修第一册": "必修一",
+                "必修第二册": "必修二",
+                "必修第三册": "必修三",
+                "必修第四册": "必修四",
+            },
+            "cn_hs_physics": {
+                "必修一": "必修第一册",
+                "必修二": "必修第二册",
+                "必修三": "必修第三册",
+                "选修一": "选择性必修第一册",
+                "选修二": "选择性必修第二册",
+                "选修三": "选择性必修第三册",
+            },
         }
         updated_questions = 0
-        for old, new in mappings.items():
-            res = db.query(Question).filter(Question.category_compulsory == old).update(
-                {Question.category_compulsory: new}, synchronize_session=False
-            )
-            updated_questions += res
+        for course_id, mappings in course_mappings.items():
+            for old, new in mappings.items():
+                res = (
+                    db.query(Question)
+                    .filter(
+                        Question.course_id == course_id,
+                        Question.category_compulsory == old,
+                    )
+                    .update(
+                        {Question.category_compulsory: new},
+                        synchronize_session=False,
+                    )
+                )
+                updated_questions += res
 
         updated_mappings = 0
-        for old, new in mappings.items():
-            res = db.query(QuestionCurriculum).filter(QuestionCurriculum.compulsory == old).update(
-                {QuestionCurriculum.compulsory: new}, synchronize_session=False
-            )
-            updated_mappings += res
+        for course_id, mappings in course_mappings.items():
+            for old, new in mappings.items():
+                res = (
+                    db.query(QuestionCurriculum)
+                    .filter(
+                        QuestionCurriculum.course_id == course_id,
+                        QuestionCurriculum.compulsory == old,
+                    )
+                    .update(
+                        {QuestionCurriculum.compulsory: new},
+                        synchronize_session=False,
+                    )
+                )
+                updated_mappings += res
 
         if updated_questions > 0 or updated_mappings > 0:
             db.commit()
@@ -2716,6 +2750,7 @@ def parse_paper_text_internal(
     model_config: str = "",
     course_id: str | None = None,
     curriculum_id: str | None = None,
+    extra_system_rules: str = "",
 ) -> list:
     """内部通用函数：调用选定的 LLM 接口，将 LaTeX 试卷内容解析拆分为结构化 JSON 卡片"""
     check_cancelled()
@@ -2751,6 +2786,8 @@ def parse_paper_text_internal(
         system_instructions = build_pdf_parse_system_prompt(
             curriculum, generate_answers_bool, knowledge_catalog
         )
+    if extra_system_rules:
+        system_instructions = system_instructions.rstrip() + "\n" + extra_system_rules.strip() + "\n"
 
     max_output_tokens = PDF_VISION_MAX_OUTPUT_TOKENS
 
@@ -3054,6 +3091,578 @@ def promote_question_temp_assets(
 
 
 
+_WORD_PAGE_RENDER_SCRIPT = r"""
+param([string]$Source,[string]$Target)
+$ErrorActionPreference = 'Stop'
+$word = New-Object -ComObject Word.Application
+try {
+  $word.Visible = $false
+  $word.DisplayAlerts = 0
+  try { $word.AutomationSecurity = 3 } catch {}
+  $doc = $word.Documents.Open($Source, $false, $true, $false)
+  try {
+    $doc.ExportAsFixedFormat($Target, 17)
+  } finally {
+    $doc.Close($false)
+  }
+} finally {
+  try { $word.Quit() } catch {}
+}
+"""
+
+
+def _find_ms_word():
+    configured = str(env_value("QSMITH_WORD_PATH", os.environ, "") or "").strip()
+    candidates = [
+        configured,
+        r"C:\Program Files\Microsoft Office\root\Office16\WINWORD.EXE",
+        r"C:\Program Files (x86)\Microsoft Office\root\Office16\WINWORD.EXE",
+        r"C:\Program Files\Microsoft Office\Office16\WINWORD.EXE",
+        shutil.which("WINWORD.EXE") or "",
+    ]
+    for candidate in candidates:
+        if candidate and os.path.isfile(candidate):
+            return candidate
+    return None
+
+
+def _convert_docx_to_pdf_with_word(content, work):
+    """Convert a private DOCX copy to PDF through Microsoft Word."""
+    import subprocess
+
+    if _find_ms_word() is None:
+        raise ValueError("未找到本地 LibreOffice 或 Microsoft Word，无法渲染原 Word 页面。")
+    powershell = shutil.which("powershell.exe") or shutil.which("pwsh") or ""
+    if not powershell:
+        raise ValueError("未找到 PowerShell，无法调用 Microsoft Word 渲染原页。")
+    work = Path(work)
+    source = work / "source.docx"
+    target = work / "source.pdf"
+    script = work / "render.ps1"
+    work.mkdir(parents=True, exist_ok=True)
+    source.write_bytes(content)
+    script.write_text(_WORD_PAGE_RENDER_SCRIPT, encoding="utf-8-sig")
+    kwargs = {}
+    if os.name == "nt":
+        kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    try:
+        result = subprocess.run(
+            [powershell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+             "-File", str(script), str(source), str(target)],
+            cwd=str(work), capture_output=True, timeout=180, **kwargs,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise ValueError("Microsoft Word 原页转换超时，请稍后重试。") from exc
+    if result.returncode != 0 or not target.is_file():
+        detail = (result.stderr or result.stdout or b"")[:300]
+        if isinstance(detail, bytes):
+            detail = detail.decode("utf-8", errors="replace")
+        raise ValueError(f"Microsoft Word 原页转换失败：{detail.strip() or '未知错误'}")
+    return target
+
+
+def _render_docx_pages_with_word(content, task_id):
+    """Fallback for machines without LibreOffice: Word COM -> PDF -> PNG."""
+
+    work = Path(TMP_UPLOAD_DIR) / f"word_render_{task_id}"
+    try:
+        target = _convert_docx_to_pdf_with_word(content, work)
+        import pymupdf as fitz
+
+        page_images = []
+        page_numbers = []
+        page_texts = []
+        with fitz.open(str(target)) as document:
+            for page_number, page in enumerate(document, 1):
+                pixmap = page.get_pixmap(matrix=fitz.Matrix(150 / 72, 150 / 72))
+                filename = f"word_page_{task_id}_{page_number}.png"
+                filepath = Path(TMP_UPLOAD_DIR) / filename
+                pixmap.save(str(filepath))
+                url = f"/{UPLOAD_DIR_REL}/tmp/{filename}"
+                DOCUMENT_TASKS.add_temp_asset(task_id, url)
+                page_images.append(url)
+                page_numbers.append(page_number)
+                page_texts.append(page.get_text("text", sort=True))
+        if not page_images:
+            raise ValueError("Microsoft Word 未生成可用的原页图片。")
+        return page_images, page_numbers, page_texts
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def _source_page_text_map(task):
+    """Return page_number -> searchable source text when the task retained it."""
+    page_numbers = [number for number in (task.get("page_numbers") or [])
+                    if type(number) is int and number > 0]
+    stored = task.get("source_page_texts")
+    if (isinstance(stored, list) and len(stored) == len(page_numbers)):
+        return {number: str(text or "") for number, text in zip(page_numbers, stored)}
+    evidence = task.get("docx_source_evidence")
+    pages = evidence.get("pages") if isinstance(evidence, dict) else None
+    if isinstance(pages, list) and pages:
+        result = {}
+        for page in pages:
+            number = page.get("page_number") if isinstance(page, dict) else None
+            if type(number) is int and number > 0:
+                result[number] = str(page.get("text") or "")
+        if result:
+            return result
+    pdf_pages = task.get("pdf_source_pages")
+    if isinstance(pdf_pages, list):
+        result = {}
+        for page in pdf_pages:
+            number = page.get("page_number") if isinstance(page, dict) else None
+            if type(number) is int and number > 0:
+                result[number] = str(page.get("markdown") or "")
+        if result:
+            return result
+    return {}
+
+
+def _page_search_key(value):
+    import re
+    import unicodedata
+
+    text = unicodedata.normalize("NFKC", str(value or ""))
+    text = re.sub(r"!\[[^\]]*\]\([^)]*\)", " ", text)
+    text = re.sub(r"\\[A-Za-z]+(?:\s*\{[^{}]*\})?", " ", text)
+    text = re.sub(r"[$`{}_^\\]", " ", text)
+    return "".join(char for char in text.lower() if char.isalnum() or "\u4e00" <= char <= "\u9fff")
+
+
+def _find_source_page_number(task, search_text):
+    """Locate one page by the formula's surrounding source text."""
+    segments = str(search_text or "").split("\x00")
+    query_source = segments[0] + segments[1] if len(segments) > 1 else str(search_text or "")
+    query = _page_prose_key(query_source)
+    if len(query) < 4:
+        query = _page_search_key(query_source)
+    formula = _formula_key(segments[2] if len(segments) > 2 else "")
+    if len(query) < 4 and len(formula) < 3:
+        return None
+    texts = _source_page_text_map(task)
+    if not texts:
+        return None
+    query_grams = {query[index:index + 4] for index in range(len(query) - 3)}
+    scored = []
+    for page_number, text in texts.items():
+        page_key = _page_prose_key(text) or _page_search_key(text)
+        if not page_key:
+            continue
+        page_grams = {page_key[index:index + 4] for index in range(len(page_key) - 3)}
+        score = len(query_grams & page_grams) / len(query_grams) if query_grams else 0.0
+        formula_score = 0.0
+        if len(formula) >= 3:
+            match = _longest_match(formula, page_key)
+            if match:
+                formula_score = match.size / len(formula)
+        scored.append((score, formula_score, page_number))
+    if not scored:
+        return None
+    best_score = max(item[0] for item in scored)
+    if best_score < 0.2:
+        # Short prose anchors ("答案由", "得") are common at answer starts;
+        # fall back to the formula's own letters/digits when they are unique.
+        candidates = [(item[1], item[2]) for item in scored if item[1] >= 0.6]
+        if not candidates:
+            return None
+        candidates.sort(reverse=True)
+        if len(candidates) > 1 and candidates[1][0] == candidates[0][0]:
+            return None
+        return candidates[0][1]
+    contenders = [item for item in scored if item[0] >= best_score - 0.02]
+    contenders.sort(key=lambda item: (item[1], item[0]), reverse=True)
+    if len(contenders) > 1 and contenders[1][0] == contenders[0][0] \
+            and contenders[1][1] == contenders[0][1]:
+        return None
+    return contenders[0][2]
+
+
+def _page_prose_key(value):
+    """Normalize prose while dropping formulas so PDF word search stays literal."""
+    import re
+    import unicodedata
+
+    text = unicodedata.normalize("NFKC", str(value or ""))
+    text = re.sub(r"!\[[^\]]*\]\([^)]*\)", " ", text)
+    text = re.sub(r"(?:https?://|/static/|static/|uploads/)\S*", " ", text)
+    text = re.sub(r"\$\$.*?\$\$", " ", text, flags=re.S)
+    text = re.sub(r"\\\[.*?\\\]", " ", text, flags=re.S)
+    text = re.sub(r"\\\(.*?\\\)", " ", text, flags=re.S)
+    text = re.sub(r"\$[^$]*\$", " ", text)
+    text = re.sub(r"\\[A-Za-z]+", " ", text)
+    text = re.sub(r"[`{}_^\\]", " ", text)
+    return "".join(char for char in text.lower()
+                   if char.isalnum() or "\u4e00" <= char <= "\u9fff")
+
+
+def _focus_text_parts(value):
+    """Split the locator payload into prose before/after plus the formula itself."""
+    parts = str(value or "").split("\x00", 1)
+    rest = parts[1].split("\x00", 1) if len(parts) > 1 else [""]
+    return _page_prose_key(parts[0]), _page_prose_key(rest[0]), _formula_key(rest[1] if len(rest) > 1 else "")
+
+
+def _formula_key(value):
+    """Reduce LaTeX to the plain letters/digits that a rendered page shows."""
+    import re
+    import unicodedata
+
+    text = unicodedata.normalize("NFKC", str(value or ""))
+    greek = {
+        "alpha": "α", "beta": "β", "gamma": "γ", "delta": "δ", "theta": "θ",
+        "lambda": "λ", "mu": "μ", "pi": "π", "rho": "ρ", "sigma": "σ",
+        "phi": "φ", "omega": "ω",
+    }
+    text = re.sub(r"\\(alpha|beta|gamma|delta|theta|lambda|mu|pi|rho|sigma|phi|omega)(?![A-Za-z])",
+                  lambda match: greek.get(match.group(1), ""), text)
+    text = re.sub(r"\\[A-Za-z]+", "", text)
+    text = re.sub(r"[{}$`^_\\]", "", text)
+    return "".join(char for char in text.lower()
+                   if char.isalnum() or "\u4e00" <= char <= "\u9fff")
+
+
+def _longest_match(query, page_key):
+    from difflib import SequenceMatcher
+
+    if not query or not page_key:
+        return None
+    return SequenceMatcher(None, query, page_key, autojunk=False).find_longest_match(
+        0, len(query), 0, len(page_key))
+
+
+def _focus_center_index(page_key, before, after):
+    """Approximate where the formula sits between its before/after prose."""
+    matches = []
+    before_match = _longest_match(before, page_key)
+    if before_match and before_match.size >= 4:
+        matches.append(before_match.b + before_match.size)
+    after_match = _longest_match(after, page_key)
+    if after_match and after_match.size >= 4:
+        matches.append(after_match.b)
+    if not matches:
+        return None
+    return sum(matches) / len(matches)
+
+
+def _focus_band_bbox(ratio):
+    center = max(0.0, min(1.0, float(ratio))) * 1000
+    top = max(0.0, center - 100.0)
+    bottom = min(1000.0, center + 100.0)
+    if bottom - top < 120:
+        top = max(0.0, bottom - 120)
+        bottom = min(1000.0, top + 120)
+    return [90, round(top), 910, round(bottom)]
+
+
+def _line_focus_bbox(page_text, before, after, formula=""):
+    """Locate the visual text line containing the formula inside a Word page."""
+    lines = [line for line in str(page_text or "").splitlines() if line.strip()]
+    if not lines:
+        return None
+    line_keys = [_page_prose_key(line) for line in lines]
+    line_keys = [key for key in line_keys if key]
+    if not line_keys:
+        return None
+    page_key = ""
+    line_ranges = []
+    for key in line_keys:
+        line_ranges.append((len(page_key), len(page_key) + len(key)))
+        page_key += key
+
+    before_match = _longest_match(before, page_key)
+    after_match = _longest_match(after, page_key)
+    anchor_indices = []
+    for match, at_end in ((before_match, True), (after_match, False)):
+        if not match or match.size < 4:
+            continue
+        position = match.b + match.size - 1 if at_end else match.b
+        for index, (start, end) in enumerate(line_ranges):
+            if start <= position < end:
+                anchor_indices.append(index)
+                break
+    formula_candidates = []
+    if len(formula) >= 3:
+        for index, key in enumerate(line_keys):
+            match = _longest_match(formula, key)
+            if match and match.size >= 3:
+                formula_candidates.append((index, match.size))
+    if formula_candidates:
+        if anchor_indices:
+            anchor = anchor_indices[0]
+            line_index = min(formula_candidates,
+                             key=lambda item: (abs(item[0] - anchor), -item[1]))[0]
+        else:
+            line_index = max(formula_candidates,
+                             key=lambda item: (item[1], -abs(item[0] - len(line_keys) / 2)))[0]
+    elif anchor_indices:
+        line_index = anchor_indices[0]
+    else:
+        return None
+
+    line_height = 1000.0 / len(line_keys)
+    center = (line_index + 0.5) * line_height
+    half = max(9.0, line_height * 0.9)
+    return [90, round(max(0.0, center - half)), 910, round(min(1000.0, center + half))]
+
+
+def _page_word_focus_box(page, before, after, formula=""):
+    """Return a normalized box around the matched words on one PDF page."""
+    tokens = []
+    spans = []
+    cursor = 0
+    for word in page.get_text("words"):
+        key = _page_prose_key(word[4])
+        if not key:
+            continue
+        tokens.append(key)
+        spans.append((cursor, cursor + len(key), word[:4]))
+        cursor += len(key)
+    page_key = "".join(tokens)
+    center = _focus_center_index(page_key, before, after)
+    exact_positions = []
+    if len(formula) >= 2:
+        cursor = page_key.find(formula)
+        while cursor >= 0:
+            exact_positions.append(cursor)
+            cursor = page_key.find(formula, cursor + 1)
+    if exact_positions:
+        reference = center if center is not None else exact_positions[0]
+        start = min(exact_positions, key=lambda pos: abs(pos + len(formula) / 2 - reference))
+        end = start + len(formula)
+    elif center is None:
+        return None
+    else:
+        formula_match = _longest_match(formula, page_key) if len(formula) >= 3 else None
+        if formula_match and formula_match.size >= 3:
+            start = formula_match.b
+            end = formula_match.b + formula_match.size
+        else:
+            before_match = _longest_match(before, page_key)
+            after_match = _longest_match(after, page_key)
+            start = (before_match.b + before_match.size
+                     if before_match and before_match.size >= 4 else center - 12)
+            end = (after_match.b
+                   if after_match and after_match.size >= 4 else center + 12)
+    if end < start:
+        start, end = center - 12, center + 12
+    if end - start > 160:
+        end = start + 160
+    boxes = [bbox for begin, stop, bbox in spans if stop > start and begin < end]
+    if not boxes:
+        boxes = [bbox for begin, stop, bbox in spans
+                 if begin - 12 <= center <= stop + 12]
+    if not boxes:
+        return None
+    x0 = min(box[0] for box in boxes)
+    y0 = min(box[1] for box in boxes)
+    x1 = max(box[2] for box in boxes)
+    y1 = max(box[3] for box in boxes)
+    pad_x = max(6.0, (x1 - x0) * 0.02)
+    pad_y = max(8.0, (y1 - y0) * 0.6)
+    width = float(page.rect.width) or 1.0
+    height = float(page.rect.height) or 1.0
+    return [
+        round(max(0.0, x0 - pad_x) / width * 1000),
+        round(max(0.0, y0 - pad_y) / height * 1000),
+        round(min(width, x1 + pad_x) / width * 1000),
+        round(min(height, y1 + pad_y) / height * 1000),
+    ]
+
+
+def _pdf_source_focus_box(task_id, page_number, before, after, formula=""):
+    """Find the formula's line box in the original PDF text layer."""
+    if DOCUMENT_TASK_STORE is None:
+        return None
+    try:
+        source = DOCUMENT_TASK_STORE.source(task_id)
+    except (OSError, KeyError, ValueError):
+        return None
+    try:
+        import pymupdf as fitz
+
+        with fitz.open(stream=source, filetype="pdf") as document:
+            if not 1 <= int(page_number) <= len(document):
+                return None
+            return _page_word_focus_box(document[int(page_number) - 1], before, after, formula)
+    except Exception:
+        return None
+
+
+def _word_focus_pdf(content, task_id):
+    """Return a reusable private PDF rendering of the Word source."""
+    import time
+
+    cache_dir = SYSTEM_GENERATED_DIR / "word-focus-cache"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    target = cache_dir / f"{task_id}.pdf"
+    now = time.time()
+    for item in cache_dir.glob("*.pdf"):
+        try:
+            if now - item.stat().st_mtime > 7 * 86400:
+                item.unlink(missing_ok=True)
+        except OSError:
+            pass
+    if target.is_file() and target.stat().st_size > 0:
+        return target
+    work = cache_dir / f"work_{task_id}_{uuid.uuid4().hex[:8]}"
+    try:
+        converted = _convert_docx_to_pdf_with_word(content, work)
+        shutil.copyfile(converted, target)
+        return target
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def _docx_source_focus_box(task_id, task, page_number, before, after, formula=""):
+    """Use the Word-rendered PDF text layer for exact line boxes."""
+    if DOCUMENT_TASK_STORE is None:
+        return None
+    try:
+        content = DOCUMENT_TASK_STORE.source(task_id)
+    except (OSError, KeyError, ValueError):
+        return None
+    try:
+        import pymupdf as fitz
+
+        pdf_path = _word_focus_pdf(content, task_id)
+        with fitz.open(str(pdf_path)) as document:
+            if not 1 <= int(page_number) <= len(document):
+                return None
+            page = document[int(page_number) - 1]
+            expected = _page_prose_key((_source_page_text_map(task)).get(int(page_number), ""))
+            actual = _page_prose_key(page.get_text("text", sort=True))
+            if expected and actual:
+                grams = {expected[index:index + 4] for index in range(len(expected) - 3)}
+                other = {actual[index:index + 4] for index in range(len(actual) - 3)}
+                if grams and len(grams & other) / len(grams) < 0.3:
+                    return None
+            return _page_word_focus_box(page, before, after, formula)
+    except Exception:
+        return None
+
+
+def _find_source_focus(task_id, task, search_text):
+    """Return the best page plus a normalized formula focus box when possible."""
+    page_number = _find_source_page_number(task, search_text)
+    if not page_number:
+        return None, None
+    before, after, formula = _focus_text_parts(search_text)
+    if task.get("document_type") == "pdf":
+        box = _pdf_source_focus_box(task_id, page_number, before, after, formula)
+        if box:
+            return page_number, box
+    elif task.get("document_type") == "docx" and task.get("source_page_texts"):
+        box = _docx_source_focus_box(task_id, task, page_number, before, after, formula)
+        if box:
+            return page_number, box
+    texts = _source_page_text_map(task)
+    page_text = texts.get(page_number, "")
+    line_box = _line_focus_bbox(page_text, before, after, formula)
+    if line_box:
+        return page_number, line_box
+    page_key = _page_prose_key(page_text)
+    center = _focus_center_index(page_key, before, after)
+    if center is None or not page_key:
+        return page_number, None
+    return page_number, _focus_band_bbox(center / len(page_key))
+
+
+def _ensure_document_page_images(task_id, search_text=""):
+    """Return source page images for a Word task, rendering them on demand.
+
+    Word imports keep the private DOCX source on disk.  Crop/re-recognition and
+    formula review need the original rendered pages, but rendering every import
+    up front is wasteful, so the first request renders and caches them.
+    """
+
+    try:
+        task_id = str(uuid.UUID(str(task_id)))
+    except (ValueError, AttributeError) as exc:
+        raise ValueError("任务 ID 格式不正确。") from exc
+    task = DOCUMENT_TASKS.snapshot(task_id)
+    if not task:
+        raise ValueError("未找到对应的文档任务。")
+    existing = task.get("page_images") or []
+    if existing:
+        result = {
+            "status": "success",
+            "page_images": list(existing),
+            "page_numbers": list(task.get("page_numbers") or []),
+        }
+        if search_text:
+            page_number, focus_box = _find_source_focus(task_id, task, search_text)
+            if page_number:
+                result["page_number"] = page_number
+            if focus_box:
+                result["focus_box"] = focus_box
+        return result
+    if task.get("document_type") != "docx":
+        raise ValueError("该任务没有可供裁剪/识别的原页。")
+    if DOCUMENT_TASK_STORE is None:
+        raise ValueError("当前环境不支持从原 Word 重新渲染页面。")
+    try:
+        content = DOCUMENT_TASK_STORE.source(task_id)
+    except (OSError, KeyError, ValueError) as exc:
+        raise ValueError("原 Word 文件已不可用，请重新导入。") from exc
+
+    from qsmith.ingestion.word.docx_source_evidence import prepare_docx_source_evidence
+
+    def register_asset(url):
+        DOCUMENT_TASKS.add_temp_asset(task_id, url)
+
+    evidence = prepare_docx_source_evidence(
+        content,
+        output_dir=Path(TMP_UPLOAD_DIR),
+        url_prefix=f"/{UPLOAD_DIR_REL}/tmp",
+        task_id=task_id,
+        register_asset=register_asset,
+        cached_evidence=task.get("docx_source_evidence"),
+    )
+    if evidence.get("status") == "ready" and evidence.get("page_images"):
+        page_images = list(evidence["page_images"])
+        page_numbers = list(evidence.get("page_numbers") or [])
+        if not DOCUMENT_TASKS.attach_source_pages(
+            task_id,
+            page_images=page_images,
+            page_numbers=page_numbers,
+            docx_source_evidence=evidence,
+        ):
+            raise ValueError("任务记录已过期，无法保存原页。")
+        result = {"status": "success", "page_images": page_images, "page_numbers": page_numbers}
+        if search_text:
+            current = DOCUMENT_TASKS.snapshot(task_id) or task
+            page_number, focus_box = _find_source_focus(task_id, current, search_text)
+            if page_number:
+                result["page_number"] = page_number
+            if focus_box:
+                result["focus_box"] = focus_box
+        return result
+
+    notes = "；".join(str(note) for note in (evidence.get("notes") or []) if note)
+    try:
+        page_images, page_numbers, page_texts = _render_docx_pages_with_word(content, task_id)
+    except ValueError as exc:
+        raise ValueError(f"{notes}；{exc}" if notes else str(exc)) from exc
+    if not DOCUMENT_TASKS.attach_source_pages(
+        task_id,
+        page_images=page_images,
+        page_numbers=page_numbers,
+        source_page_texts=page_texts,
+    ):
+        raise ValueError("任务记录已过期，无法保存原页。")
+    result = {"status": "success", "page_images": page_images, "page_numbers": page_numbers}
+    if search_text:
+        current = DOCUMENT_TASKS.snapshot(task_id) or {**task, "page_numbers": page_numbers,
+                                                       "source_page_texts": page_texts}
+        page_number, focus_box = _find_source_focus(task_id, current, search_text)
+        if page_number:
+            result["page_number"] = page_number
+        if focus_box:
+            result["focus_box"] = focus_box
+    return result
+
+
 def _manual_crop_pdf_impl(payload, project_id=None):
     try:
         import math
@@ -3070,18 +3679,20 @@ def _manual_crop_pdf_impl(payload, project_id=None):
             task = DOCUMENT_PROJECTS.load_task(project_id)
             task_id = metadata.get("task_id") or project_id
             task = {**task, "document_type":"pdf"}
-        if not task or task.get("document_type") != "pdf":
+        if not task or task.get("document_type") not in {"pdf", "docx"}:
             return JSONResponse(
-                content={"status": "error", "message": "未找到对应的 PDF 任务！"},
+                content={"status": "error", "message": "未找到对应的文档任务！"},
                 status_code=404,
             )
         if not project_id and task.get("status") in {"cancelled", "error"}:
-            raise ValueError("已取消或失败的 PDF 任务不能再裁剪。")
+            raise ValueError("已取消或失败的文档任务不能再裁剪。")
         page_index = int(payload.get("page_index", 0))
+        page_images = task.get("page_images") or []
         selected_numbers = task.get("page_numbers")
+        page_ceiling = max(MAX_PDF_TASK_PAGES, len(page_images))
         if page_index < 0 or (
             isinstance(selected_numbers, list) and page_index + 1 not in selected_numbers
-        ) or (selected_numbers is None and page_index >= MAX_PDF_TASK_PAGES):
+        ) or (selected_numbers is None and page_index >= page_ceiling):
             raise ValueError("页码越界。")
         ymin = float(payload.get("ymin", 0))
         xmin = float(payload.get("xmin", 0))
@@ -3098,13 +3709,12 @@ def _manual_crop_pdf_impl(payload, project_id=None):
 
         img_filename = f"pdf_page_{task_id}_{page_index}.png"
         img_filepath = Path(TMP_UPLOAD_DIR) / img_filename
-        if project_id and isinstance(selected_numbers, list) and page_index+1 in selected_numbers:
-            page_images = task.get("page_images") or []
+        if page_images and isinstance(selected_numbers, list) and page_index+1 in selected_numbers:
             local_index = selected_numbers.index(page_index+1)
             if local_index < len(page_images):
                 img_filepath = resolve_upload_asset(page_images[local_index], uploads_dir=UPLOAD_DIR,
                     url_prefix=UPLOAD_DIR_REL, require_file=False)
-        if project_id and not img_filepath.is_file():
+        if project_id and task.get("document_type") == "pdf" and not img_filepath.is_file():
             # Regenerate pixels from the saved original PDF, with zero AI calls.
             import pymupdf as fitz
             with fitz.open(stream=DOCUMENT_PROJECTS.load_source(project_id), filetype="pdf") as document:
@@ -3116,7 +3726,7 @@ def _manual_crop_pdf_impl(payload, project_id=None):
                 DOCUMENT_PROJECTS.register_assets(project_id, [f"/{UPLOAD_DIR_REL}/tmp/{img_filename}"])
         if not img_filepath.is_file() or img_filepath.is_symlink():
             return JSONResponse(
-                content={"status": "error", "message": "未找到对应的 PDF 页面图片！"},
+                content={"status": "error", "message": "未找到对应的原页图片！"},
                 status_code=404
             )
 
@@ -3280,6 +3890,7 @@ def post_process_pdf_parsed_questions(parsed_questions: list, paper_title: str, 
     import re
     import os
     import glob
+    from qsmith.questions.math_delimiters import repair_inline_math_delimiters
     preserved = (set(range(len(parsed_questions))) if source_body_preserved else set(preserved_indices or ()))
     if any(type(index) is not int or not 0 <= index < len(parsed_questions) for index in preserved):
         raise ValueError("保真题目位置无效。")
@@ -3289,6 +3900,10 @@ def post_process_pdf_parsed_questions(parsed_questions: list, paper_title: str, 
         if q.get("content"):
             q["content"] = (normalize_source_fillin(q["content"], normalize_fillin_macro)
                             if index in preserved else normalize_fillin_macro(q["content"]))
+        if index not in preserved:
+            for field in ("content", "answer_markdown"):
+                if isinstance(q.get(field), str):
+                    q[field] = repair_inline_math_delimiters(q[field])
 
     # 1. 搜集该 PDF 任务在 tmp 文件夹中生成的所有物理裁剪图片，按生成时间（mtime）进行排序
     task_crop_urls = []
@@ -4798,6 +5413,18 @@ def _delete_task_temp_assets(paths: list) -> int:
     return removed
 
 
+_WORD_HEADING_OWNERSHIP_RULE = (
+    "【无编号小标题的分节】:\n"
+    "「易错辨析」「易错警示」「方法点拨」「拓展延伸」「归纳总结」等以「」、【】或方框包裹的独立小标题，"
+    "是原文中的独立分节边界，不是上一题答案与解析的补充。"
+    "该标题及其紧随的无编号判断题、说明或补充段落必须保留在一起，并按原文顺序作为独立条目输出；"
+    "不得并入上一题的 `content` 或 `answer_markdown`，也不得并入下一道题的题干。"
+    "若这些条目包含独立判断、填空或小问，题干写入该独立条目的 `content`；"
+    "原文中的 `(√)`、`(×)`、括号内答案等答案标记必须从 `content` 移除，"
+    "并按原顺序写入该独立条目的 `answer_markdown`。"
+)
+
+
 def run_docx_parsing_task(
     task_id: str,
     file_bytes: bytes,
@@ -4842,13 +5469,20 @@ def run_docx_parsing_task(
         if not docx_res.get("success") or not docx_res.get("markdown"):
             raise ValueError(docx_res.get("error") or "未能从 Word 文档中提取出有效试题内容！")
 
-        full_markdown_content = docx_res["markdown"]
         img_count = docx_res.get("image_count", 0)
         diagnostics = docx_res.get("diagnostics", {})
         extraction_diagnostics = copy.deepcopy(diagnostics)
         extraction_review_evidence = docx_res.get("_source_review_evidence")
         source_document_sha256 = hashlib.sha256(file_bytes).hexdigest()
         diagnostics["word_extraction_warnings"] = list(diagnostics.get("warnings", []))
+        raw_markdown_content = docx_res["markdown"]
+        from qsmith.ingestion.word.docx_text_images import convert_text_images
+        full_markdown_content, text_image_report = convert_text_images(
+            raw_markdown_content, docx_res.get("_block_image_candidates") or [],
+            diagnostics,
+            known=(resume_state or {}).get("text_image_replacements"),
+            check_cancelled=lambda: DOCUMENT_TASKS.check_cancelled(task_id),
+        )
         converted_count = diagnostics.get("omml_converted", 0) + diagnostics.get("mtef_converted", 0)
         review_count = diagnostics.get("review_required", 0)
         extraction_log = (
@@ -4856,6 +5490,8 @@ def run_docx_parsing_task(
             + ((f"，{review_count} 处提取疑点将在拆题后自动核验。" if docx_verify_suspicions
                 else f"，{review_count} 处提取疑点，自动核验已关闭。") if review_count else "。")
         )
+        if text_image_report["converted"]:
+            extraction_log += f" 其中 {len(text_image_report['converted'])} 张文字图片已转为文本。"
 
         DOCUMENT_TASKS.check_cancelled(task_id)
         DOCUMENT_TASKS.update(
@@ -4919,7 +5555,8 @@ def run_docx_parsing_task(
         if resume_state:
             if resume_state.get("source_sha256") != source_document_sha256:
                 raise ValueError("Word 原文件已变化，不能复用旧拆题结果。")
-            if resume_state.get("source_markdown") != full_markdown_content:
+            if resume_state.get("raw_source_markdown",
+                    resume_state.get("source_markdown")) != raw_markdown_content:
                 raise ValueError("Word 提取内容已变化，不能复用旧拆题结果。")
             parsed_questions = copy.deepcopy(resume_state.get("split_questions"))
             preserved_indices = frozenset(resume_state.get("preserved_indices", []))
@@ -4938,7 +5575,8 @@ def run_docx_parsing_task(
                     connection_retry=False,
                     check_cancelled=lambda: DOCUMENT_TASKS.check_cancelled(task_id),
                     course_id=task_course["id"] if task_course else None,
-                    curriculum_id=task_curriculum_id))
+                curriculum_id=task_curriculum_id,
+                extra_system_rules=_WORD_HEADING_OWNERSHIP_RULE))
             parsed_questions = result.questions
             preserved_indices = result.preserved_indices
             diagnostics["word_hybrid"]["partial"] = result.partial
@@ -4974,12 +5612,15 @@ def run_docx_parsing_task(
                 **fallback_kwargs,
                 course_id=task_course["id"] if task_course else None,
                 curriculum_id=task_curriculum_id,
+                extra_system_rules=_WORD_HEADING_OWNERSHIP_RULE,
             )
         # Keep a bounded task-local baseline before local validation. A local
         # post-processing failure must not erase the already paid split output.
         # This is not a cross-upload model cache and is never a normal log entry.
         word_source_cache = {
             "source_markdown": full_markdown_content,
+            "raw_source_markdown": raw_markdown_content,
+            "text_image_replacements": text_image_report["replacements"],
             "split_questions": parsed_questions,
             "source_sha256": hashlib.sha256(file_bytes).hexdigest(),
             "preserved_indices": sorted(preserved_indices),
@@ -5027,6 +5668,7 @@ def run_docx_parsing_task(
             source_review_evidence=extraction_review_evidence,
             source_document_sha256=source_document_sha256,
         )
+        word_page_evidence = None
         if docx_verify_suspicions and diagnostics.get("source_review_count"):
             def check_word_cancelled():
                 DOCUMENT_TASKS.check_cancelled(task_id)
@@ -5050,6 +5692,8 @@ def run_docx_parsing_task(
                     task_id=task_id, register_asset=register_word_page, check_cancelled=check_word_cancelled,
                 )
                 DOCUMENT_TASKS.update(task_id, docx_source_evidence=evidence)
+                if evidence.get("status") == "ready" and evidence.get("page_images"):
+                    word_page_evidence = evidence
                 while not acquired:
                     check_word_cancelled()
                     acquired = PDF_OCR_SEMAPHORE.acquire(timeout=0.25)
@@ -5092,6 +5736,12 @@ def run_docx_parsing_task(
         partial = bool(diagnostics.get("word_hybrid", {}).get("partial"))
         completion_log = (f"Word 已保留 {len(final_questions)} 道完整题目；部分疑点题组仍需校对，未处理范围已保留，可展开原文与未匹配题段核对。"
                           if partial else "Word 拆分完成，可选择题目导入；原文说明可按需展开查看。")
+        page_kwargs = {}
+        if word_page_evidence:
+            page_kwargs = {
+                "page_images": list(word_page_evidence["page_images"]),
+                "page_numbers": list(word_page_evidence.get("page_numbers") or []),
+            }
         completed = DOCUMENT_TASKS.complete(
             task_id,
             log=completion_log,
@@ -5101,6 +5751,7 @@ def run_docx_parsing_task(
             document_type="docx",
             diagnostics=diagnostics,
             temp_assets=list(temp_assets),
+            **page_kwargs,
         )
         if not completed:
             _delete_task_temp_assets(temp_assets)

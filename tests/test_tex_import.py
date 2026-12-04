@@ -85,6 +85,16 @@ def test_content_locks_cover_all_common_tex_math_delimiters():
     assert r"\begin{align}" in questions[0]["content"]
 
 
+def test_restore_visible_math_accepts_numeric_suffix_references():
+    source = r"半径 \(R_p\)，周期 \(T_p\)。"
+    _, locks = lock_visible_math(source, "tex-case")
+    questions = [{"content": "半径 [[0001]]，周期 [[0002]]。", "answer_markdown": ""}]
+    report = restore_visible_math(questions, locks)
+    assert report["math_locks_numeric_recovered"] == 2
+    assert report["math_locks_restored"] == 2
+    assert questions[0]["content"] == source
+
+
 def test_tex_asset_matching_handles_cross_platform_paths_without_substring_guesses():
     assert tex_asset_basename(r"figures\curve.png") == "curve.png"
     assert tex_asset_references_match(r"figures\curve.png", "curve.PNG")

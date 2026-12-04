@@ -29,6 +29,7 @@ from qsmith.ingestion.word.omml_helper import (
     omml_element_to_latex,
 )
 from qsmith.paths import UPLOADS_DIR
+from qsmith.questions.math_delimiters import repair_inline_math_delimiters
 
 
 W_NS = {
@@ -524,6 +525,102 @@ def _normalise_image(image_bytes: bytes, source_ext: str) -> Optional[tuple[byte
         return None
 
 
+def _raster_stats(image_bytes: bytes) -> Optional[Dict[str, int]]:
+    """Cheap pixel facts used only to gate which block images need a closer look."""
+    try:
+        with Image.open(io.BytesIO(image_bytes)) as image:
+            width, height = image.size
+            background = Image.new("RGBA", (width, height), (255, 255, 255, 255))
+            flat = Image.alpha_composite(background, image.convert("RGBA")).convert("L")
+            colors = flat.getcolors(maxcolors=1 << 16)
+            return {"width": width, "height": height,
+                    "colors": len(colors) if colors else (1 << 16)}
+    except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError):
+        return None
+
+
+def _standalone_image_token(value: str) -> Optional[str]:
+    """Return the URL when a paragraph holds exactly one picture and nothing else."""
+    match = re.fullmatch(r"!\[\]\(([^()\s]+)\)", value.strip())
+    return match.group(1) if match else None
+
+
+def _block_image_candidates(diagnostics) -> list[Dict[str, Any]]:
+    """Collect pictures that sit alone in their own paragraph, with pixel facts."""
+    stats = diagnostics.pop("_image_stats", {}) or {}
+    standalone = diagnostics.pop("_standalone_image_urls", set()) or set()
+    candidates = []
+    for url in sorted(standalone):
+        item = stats.get(url)
+        if not item:
+            continue
+        candidates.append({"url": url, **item})
+    return candidates
+
+
+_ORPHAN_SCRIPT = re.compile(
+    r"(?P<base>(?:\\textit|\\textrm|\\mathbf|\\underline)\{(?:[^{}]|\{[^{}]*\})*\}"
+    r"|(?<![A-Za-z0-9_\\$])[A-Za-z])\$(?P<script>[_^]\{(?:[^{}]|\{[^{}]*\})*\})\$"
+)
+def _merge_orphan_scripts(text: str) -> str:
+    """Join a letter run with the standalone sub/superscript run that follows it.
+
+    Word often stores ``v`` as an italic text run and ``0`` as a separate
+    subscript run, which became ``\\textit{v}$_{0}$``. A later split sees an
+    unbalanced ``$`` and stops compiling the whole paragraph, so merge them
+    into one expression while the original context is still known.
+    """
+    def replace(match):
+        base = match.group("base")
+        if base.startswith("\\"):
+            for _ in range(3):
+                base = re.sub(r"\\[A-Za-z]+\{([^{}]*)\}", r"\1", base)
+            base = base.replace("{", "").replace("}", "").strip()
+        if not base:
+            return match.group(0)
+        return f"${base}{match.group('script')}$"
+    return repair_inline_math_delimiters(_ORPHAN_SCRIPT.sub(replace, text))
+
+
+def _drop_decorative_glyph_images(markdown: str, diagnostics) -> str:
+    """Remove small bracket glyph pictures that only decorate a numbered label.
+
+    Publishers often set "例1" inside a drawn box, so Word stores the bracket as
+    a tiny two-colour picture on its own lines. Left in place it becomes a
+    stray illustration inside the neighbouring question.
+    """
+    stats = diagnostics.get("_image_stats") or {}
+    dropped = []
+    patterns = (
+        (re.compile(r"!\[\]\(([^()\s]+)\)[ \t]*\n[ \t\n]*((?:例|例题|变式|练习)\s*\d+)"), 1, 2),
+        (re.compile(r"((?:例|例题|变式|练习)\s*\d+)[ \t]*\n[ \t\n]*!\[\]\(([^()\s]+)\)"), 2, 1),
+    )
+    for _ in range(4):
+        removed = False
+        for pattern, url_group, label_group in patterns:
+            def replace(match):
+                nonlocal removed
+                url = match.group(url_group)
+                if not _is_decorative_glyph(stats.get(url) or {}):
+                    return match.group(0)
+                dropped.append(url)
+                removed = True
+                return match.group(label_group)
+            markdown = pattern.sub(replace, markdown)
+        if not removed:
+            break
+    if dropped:
+        diagnostics["decorative_glyph_images"] = sorted(set(dropped))
+    return markdown
+
+
+def _is_decorative_glyph(item: Dict[str, Any]) -> bool:
+    width, height, colors = item.get("width"), item.get("height"), item.get("colors")
+    return (type(width) is int and type(height) is int and type(colors) is int
+            and 0 < width <= 32 and 24 <= height <= 140
+            and colors <= 4 and height >= width * 2)
+
+
 def _select_compatible_alternatives(root, z: zipfile.ZipFile, rels: Dict[str, str]) -> None:
     """Read one representation of Word's Choice/Fallback pairs, never both.
 
@@ -645,6 +742,10 @@ def _save_image(
     asset_cache[archive_path] = url
     diagnostics["images_extracted"] = diagnostics.get("images_extracted", 0) + 1
     diagnostics.setdefault("asset_paths", []).append(url)
+    stats = _raster_stats(safe_bytes)
+    if stats is not None:
+        diagnostics.setdefault("_image_stats", {})[url] = {**stats,
+            "path": str(destination.absolute())}
     if "_source_review_assets" in diagnostics:
         import hashlib
         diagnostics["_source_review_assets"].append({"url": url,
@@ -1244,6 +1345,10 @@ def _parse_paragraph(
     ).strip()
     if equation_fields:
         diagnostics["native_missing_glyphs"] += equation_fields
+    if value:
+        standalone_image = _standalone_image_token(value)
+        if standalone_image:
+            diagnostics.setdefault("_standalone_image_urls", set()).add(standalone_image)
     if not escape_plain_text:
         candidate = _question_heading_image_scope(paragraph)
         image = re.search(r"(!\[\]\(([^\n)]+)\))[ \t\r\n]*", value)
@@ -1697,6 +1802,8 @@ def extract_docx_markdown(
                 blocks.extend(child_blocks)
 
             markdown = re.sub(r"\n{3,}", "\n\n", "\n\n".join(blocks).strip())
+            markdown = _drop_decorative_glyph_images(markdown, diagnostics)
+            markdown = _merge_orphan_scripts(markdown)
             from qsmith.ai.ai_json import normalize_subquestions_double_newlines
             markdown = normalize_subquestions_double_newlines(markdown)
             diagnostics["unsupported_omml_tags"].sort()
@@ -1711,6 +1818,7 @@ def extract_docx_markdown(
             diagnostics.pop("_paragraph_image_ambiguities", None)
             from .docx_source_assets import finalize_word_asset_evidence
             asset_evidence = finalize_word_asset_evidence(markdown, diagnostics)
+            block_image_candidates = _block_image_candidates(diagnostics)
             review_evidence = None
             review_assets = diagnostics.pop("_source_review_assets", [])
             if include_source_review_evidence and review_capture_valid:
@@ -1731,6 +1839,8 @@ def extract_docx_markdown(
                 "diagnostics": diagnostics,
                 **({"_source_asset_evidence": asset_evidence} if include_source_asset_evidence else {}),
                 **({"_source_review_evidence": review_evidence} if include_source_review_evidence else {}),
+                **({"_block_image_candidates": block_image_candidates}
+                   if block_image_candidates else {}),
             }
     except Exception as exc:
         diagnostics.pop("_numbering", None)
@@ -1739,6 +1849,8 @@ def extract_docx_markdown(
         diagnostics.pop("_empty_rasters", None)
         diagnostics.pop("_nonempty_image_contexts", None)
         diagnostics.pop("_source_review_assets", None)
+        diagnostics.pop("_image_stats", None)
+        diagnostics.pop("_standalone_image_urls", None)
         return {
             "success": False,
             "markdown": "",

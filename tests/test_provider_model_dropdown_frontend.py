@@ -25,7 +25,7 @@ for (const id of [
   'settingsDeepseekKey', 'settingsSiliconflowKey', 'settingsAliBailianKey',
   'settingsZhongzhanGptKey', 'settingsZhongzhanGptBaseUrl',
   'settingsZhongzhanClaudeKey', 'settingsZhongzhanClaudeBaseUrl',
-  'settingsMagpieKey', 'settingsMagpieBaseUrl'
+  'settingsMagpieBaseUrl'
 ]) elements.set(id, element());
 elements.get('settingsDeepseekKey').value = 'draft-key';
 for (const task of ['solve', 'parse', 'classify', 'ocr', 'draw']) {

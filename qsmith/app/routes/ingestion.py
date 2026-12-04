@@ -11,7 +11,7 @@ _core = sys.modules["qsmith.app"]
 
 
 router = APIRouter()
-__all__ = ['upload_image', 'ocr_formula', 'review_ocr_figures', 'upload_tex_source', 'upload_markdown_source', 'upload_batch_images', 'ai_parse_paper', 'manual_crop_pdf', 'upload_pdf_task', 'upload_docx_task', 'get_document_task_by_request', 'cancel_document_task_by_request', 'resume_document_task', 'download_document_source', 'get_pdf_task_status', 'retain_document_task', 'cancel_pdf_task', 'clear_temp_crops']
+__all__ = ['upload_image', 'ocr_formula', 'review_ocr_figures', 'upload_tex_source', 'upload_markdown_source', 'upload_batch_images', 'ai_parse_paper', 'manual_crop_pdf', 'document_source_pages', 'upload_pdf_task', 'upload_docx_task', 'get_document_task_by_request', 'cancel_document_task_by_request', 'resume_document_task', 'download_document_source', 'get_pdf_task_status', 'retain_document_task', 'cancel_pdf_task', 'clear_temp_crops']
 
 @router.post('/api/upload')
 def upload_image(file: _core.UploadFile=_core.File(...)):
@@ -376,6 +376,21 @@ def manual_crop_pdf(payload: dict):
         except _core.DocumentProjectError as exc:
             return _core.JSONResponse({'status': 'error', 'message': str(exc)}, status_code=409)
     return _core._manual_crop_pdf_impl(payload)
+
+@router.post('/api/document/source-pages')
+def document_source_pages(payload: dict):
+    """Return (and lazily render) source page images for a Word task."""
+    try:
+        task_id = payload.get('task_id') if isinstance(payload, dict) else None
+        if not task_id:
+            raise ValueError('缺少任务 ID。')
+        search_text = payload.get('search_text') if isinstance(payload, dict) else ''
+        return _core._ensure_document_page_images(task_id, str(search_text or ''))
+    except ValueError as exc:
+        return _core.JSONResponse(content={'status': 'error', 'message': str(exc)}, status_code=400)
+    except Exception as exc:
+        print(f'[Source Pages Error] {type(exc).__name__}: {exc}')
+        return _core.JSONResponse(content={'status': 'error', 'message': '原文档页面渲染失败，请稍后重试。'}, status_code=500)
 
 @router.post('/api/upload/pdf-task')
 def upload_pdf_task(file: _core.UploadFile=_core.File(...), generate_answers: str=_core.Form('false'), page_range: _core.Optional[str]=_core.Form(None), pdf_strategy: str=_core.Form('native_preferred'), pdf_verify_suspicions: bool=_core.Form(True), client_request_id: str=_core.Form(''), paper_title: str=_core.Form(''), whole_page_ocr_dpi: int=_core.Form(150), pdf_mineru_figures: str=_core.Form('system'), pdf_ocr_engine: str=_core.Form('existing'), pdf_parse_model: str=_core.Form(''), course_id: str=_core.Form('cn_hs_math'), curriculum_id: _core.Optional[str]=_core.Form(None)):

@@ -18,6 +18,25 @@ def reconcile(source, content, answer=''):
     return questions, report
 
 
+def test_word_numeric_only_formula_reference_restores_the_exact_source_formula():
+    source = '质子p ${(}_{1}^{1}$ H)和α粒子 ${(}_{2}^{4}$ He)以相同的速率运动。'
+    _, locks = lock_visible_math(source, 'word-format')
+    questions = [{'content': '质子$p$ [[0001]] H)和α粒子 [[0002]] He)以相同的速率运动。'}]
+    report = reconcile_visible_math(questions, locks, source)
+    assert report['math_locks_numeric_recovered'] == 2
+    assert '[[0001]]' not in questions[0]['content']
+    assert '[[0002]]' not in questions[0]['content']
+    assert '${(}_{1}^{1}$' in questions[0]['content']
+    assert '${(}_{2}^{4}$' in questions[0]['content']
+
+
+def test_word_unknown_numeric_formula_reference_is_reported_for_review():
+    questions, report = reconcile('1.已知$x$，求值。', '已知 [[9999]]，求值。')
+    assert report['math_locks_numeric_recovered'] == 0
+    reasons = questions[0].get('source_review', {}).get('reasons', [])
+    assert any('[[9999]]' in reason for reason in reasons)
+
+
 def test_word_bare_variables_and_conditions_accept_added_math_delimiters():
     source = '题2.设a, b是实数,则“a+b>0”是“ab>0”的\nA.充分条件 B.必要条件'
     content = r'设 $a, b$ 是实数,则“$a+b>0$”是“$ab>0$”的 ()\begin{choices}\item 充分条件\item 必要条件\end{choices}'

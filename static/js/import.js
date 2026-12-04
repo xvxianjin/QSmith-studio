@@ -2134,6 +2134,8 @@
         // re-rendering or undoing an edit must not revive a revoked claim.
         const parsedSourceVisionVerifications = new WeakMap();
         const parsedSourceReviewSnapshots = new WeakMap();
+        const parsedCardEditorRatios = new WeakMap();
+        const parsedCardRowRatios = new WeakMap();
         let parsedSourceReviewReport = null;
         const parsedFigureReviewEdits = new WeakSet();
         let parsedFigureReviewReport = null;
@@ -2728,9 +2730,9 @@
         function renderParsedSourceReview(card, q, index) {
             if (!parsedQuestionHasSourceReview(q)) return;
             const panel = document.createElement('details');
-            panel.className = 'card-source-review-panel text-[10px] text-slate-500';
+            panel.className = 'card-source-review-panel parsed-card-source-review text-[13px] text-slate-500';
             const status = document.createElement('summary');
-            status.className = 'card-source-review-status cursor-pointer py-1';
+            status.className = 'card-source-review-status parsed-card-source-review-trigger glass-btn cursor-pointer';
             panel.appendChild(status);
             const explanation = document.createElement('p');
             explanation.className = 'card-source-review-explanation mt-2';
@@ -2787,7 +2789,9 @@
                 audit.appendChild(auditText);
                 panel.appendChild(audit);
             }
-            card.insertBefore(panel, card.lastElementChild || null);
+            const sourceReviewSlot = card.querySelector('.parsed-card-source-review-slot');
+            if (sourceReviewSlot) sourceReviewSlot.appendChild(panel);
+            else card.insertBefore(panel, card.lastElementChild || null);
             updateParsedSourceReviewState(index);
         }
 
@@ -3926,6 +3930,7 @@
         window.pdfPageImages = [];
         window.pdfPageNumbers = [];
         window.currentPdfTaskId = null;
+        window.currentDocumentType = null;
         window.activeCropQuestionIndex = null;
         window.tempCroppedPathsThisSession = [];
         window.pdfCropSessionSerial = 0;
@@ -3943,6 +3948,17 @@
         let baseWidth = 0;
         let baseHeight = 0;
         let zoomFactor = 1.0;
+        let appliedZoom = 1.0;
+        let zoomFrame = null;
+        let pendingZoomAnchor = null;
+        let isPanning = false;
+        let spaceHeld = false;
+        let panStartX = 0;
+        let panStartY = 0;
+        let panStartScrollLeft = 0;
+        let panStartScrollTop = 0;
+        const PDF_CROP_MIN_ZOOM = 0.5;
+        const PDF_CROP_MAX_ZOOM = 3.0;
 
         function selectedPdfStrategy() {
             const selected = document.querySelector('input[name="pdfStrategy"]:checked');
@@ -4070,6 +4086,9 @@
         function parsedQuestionCropFocusRegion(question, options = {}, pageIndex = -1) {
             if (!Number.isSafeInteger(pageIndex) || pageIndex < 0) return null;
             const pageNumber = originalPdfPageNumber(pageIndex);
+            if (validPdfCropFocusBox(options?.focusBox)) {
+                return {pageIndex, bbox: [...options.focusBox]};
+            }
             const slotId = typeof options?.slotId === 'string' ? options.slotId : '';
             const slotLabel = typeof options?.slotLabel === 'string' ? options.slotLabel : '';
             const targetField = ['content', 'answer_markdown'].includes(options?.targetField)
@@ -4180,49 +4199,166 @@
             });
         }
 
+        function clampPdfCropZoom(value) {
+            return Math.max(PDF_CROP_MIN_ZOOM, Math.min(PDF_CROP_MAX_ZOOM, value));
+        }
+
+        function schedulePdfCropZoom(anchor = null) {
+            if (anchor) pendingZoomAnchor = anchor;
+            if (zoomFrame) return;
+            zoomFrame = requestAnimationFrame(() => {
+                zoomFrame = null;
+                const anchorPoint = pendingZoomAnchor;
+                pendingZoomAnchor = null;
+                applyZoom(anchorPoint);
+            });
+        }
+
         window.zoomPdfCropIn = function() {
-            zoomFactor = Math.min(3.0, zoomFactor + 0.2);
-            applyZoom();
+            zoomFactor = clampPdfCropZoom(zoomFactor * 1.25);
+            schedulePdfCropZoom();
         };
 
         window.zoomPdfCropOut = function() {
-            zoomFactor = Math.max(0.5, zoomFactor - 0.2);
-            applyZoom();
+            zoomFactor = clampPdfCropZoom(zoomFactor / 1.25);
+            schedulePdfCropZoom();
         };
 
         window.resetPdfCropZoom = function() {
             zoomFactor = 1.0;
-            applyZoom();
+            schedulePdfCropZoom();
         };
 
-        function applyZoom() {
+        // Resize the page around the pointer (or the viewport center) and keep
+        // any existing selection in place instead of dropping it on every tick.
+        function applyZoom(anchor = null) {
             const img = document.getElementById('pdfCropActiveImage');
             const container = document.getElementById('pdfCropImageContainer');
+            const wrapper = document.getElementById('pdfCropCanvasWrapper');
+            const overlay = document.getElementById('pdfCropOverlayRect');
             const zoomText = document.getElementById('pdfZoomFactorText');
             if (!img || !container || baseWidth === 0) return;
-            
+
+            const prevZoom = appliedZoom || 1.0;
+            const ratio = zoomFactor / prevZoom;
+            let anchorFraction = null;
+            if (anchor && wrapper) {
+                const rect = container.getBoundingClientRect();
+                if (rect.width > 0 && rect.height > 0) {
+                    anchorFraction = {
+                        x: (anchor.clientX - rect.left) / rect.width,
+                        y: (anchor.clientY - rect.top) / rect.height
+                    };
+                }
+            }
+
+            if (rectWidth > 0 && rectHeight > 0) {
+                rectLeft *= ratio;
+                rectTop *= ratio;
+                rectWidth *= ratio;
+                rectHeight *= ratio;
+                if (overlay) {
+                    overlay.style.left = `${rectLeft}px`;
+                    overlay.style.top = `${rectTop}px`;
+                    overlay.style.width = `${rectWidth}px`;
+                    overlay.style.height = `${rectHeight}px`;
+                }
+            }
+
             const w = baseWidth * zoomFactor;
             const h = baseHeight * zoomFactor;
-            
+
             img.style.width = `${w}px`;
             img.style.height = `${h}px`;
             img.style.maxWidth = 'none';
             img.style.maxHeight = 'none';
-            
+
             container.style.width = `${w}px`;
             container.style.height = `${h}px`;
-            
+            appliedZoom = zoomFactor;
+
             if (zoomText) {
                 zoomText.textContent = `${Math.round(zoomFactor * 100)}%`;
             }
-            
-            clearPdfCropSelection();
+
+            if (anchorFraction && wrapper) {
+                const rect = container.getBoundingClientRect();
+                const dx = rect.left + anchorFraction.x * rect.width - anchor.clientX;
+                const dy = rect.top + anchorFraction.y * rect.height - anchor.clientY;
+                wrapper.scrollLeft += dx;
+                wrapper.scrollTop += dy;
+            }
         }
+
+        function fitPdfCropFocusRegion(region) {
+            const wrapper = document.getElementById('pdfCropCanvasWrapper');
+            if (!wrapper || !region || !baseWidth || !baseHeight) return false;
+            if (!wrapper.clientWidth || !wrapper.clientHeight) return false;
+            const [left, top, right, bottom] = region.bbox || [];
+            const regionWidth = baseWidth * Math.max(0.01, (right - left) / 1000);
+            const regionHeight = baseHeight * Math.max(0.01, (bottom - top) / 1000);
+            if (!regionWidth || !regionHeight) return false;
+            const target = Math.min(
+                PDF_CROP_MAX_ZOOM,
+                2.4,
+                Math.min(wrapper.clientWidth * 0.72 / regionWidth,
+                         wrapper.clientHeight * 0.62 / regionHeight)
+            );
+            const next = clampPdfCropZoom(Math.max(1.0, target));
+            if (Math.abs(next - zoomFactor) > 0.02) {
+                zoomFactor = next;
+                applyZoom();
+            }
+            return true;
+        }
+
+        async function ensureImportPageImages(searchText = '') {
+            const hasImages = Boolean(window.pdfPageImages?.length);
+            if (hasImages && !searchText) return {ready: true, pageNumber: null, focusBox: null};
+            const taskId = window.currentPdfTaskId;
+            if (!taskId) return false;
+            const response = await fetch('/api/document/source-pages', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-Local-Token': localStorage.getItem('local_token') || ''
+                },
+                body: JSON.stringify({task_id: taskId, ...(searchText ? {search_text: searchText} : {})})
+            });
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok || data.status !== 'success'
+                    || !Array.isArray(data.page_images) || data.page_images.length === 0) {
+                throw new Error(data.message || '无法取得原文档页面，暂时不能截图识别。');
+            }
+            window.pdfPageImages = data.page_images;
+            window.pdfPageNumbers = Array.isArray(data.page_numbers) ? data.page_numbers : [];
+            return {
+                ready: true,
+                pageNumber: Number.isSafeInteger(data.page_number) ? data.page_number : null,
+                focusBox: Array.isArray(data.focus_box) && data.focus_box.length === 4 ? data.focus_box : null
+            };
+        }
+        window.ensureImportPageImages = ensureImportPageImages;
 
         function openPdfCropModalForQuestion(questionIndex, options = {}) {
             const question = parsedQuestionsData[questionIndex];
             const card = document.getElementById(`parsed-card-${questionIndex}`);
             if (!question || !card || card.__sourceQuestion !== question) return;
+            if (!window.pdfPageImages?.length) {
+                showToast('正在渲染原文档页面，请稍候…', 'info');
+                ensureImportPageImages().then(ready => {
+                    if (!ready) {
+                        showToast('当前导入没有可用于截图的原页。', 'info');
+                        return;
+                    }
+                    if (card.__sourceQuestion !== parsedQuestionsData[questionIndex]
+                            || card !== document.getElementById(`parsed-card-${questionIndex}`)) return;
+                    openPdfCropModalForQuestion(questionIndex, options);
+                }).catch(error => {
+                    showToast(error.message || '无法取得原文档页面，暂时不能截图识别。', 'error');
+                });
+                return;
+            }
             const requestedPage = pdfFigureReviewPageIndex(options.pageNumber);
             const inferredPage = requestedPage < 0
                 ? pdfFigureReviewPageIndex(parsedQuestionCropPageNumber(question, options, questionIndex))
@@ -4232,7 +4368,7 @@
             const contentInput = card.querySelector('.card-content-textarea');
             const answerInput = card.querySelector('.card-answer-textarea');
             const snapshots = {content: String(contentInput?.value || ''), answer_markdown: String(answerInput?.value || '')};
-            const reocrMode = ['question', 'options'].includes(options.reocrMode) ? options.reocrMode : '';
+            const reocrMode = ['question', 'options', 'answer'].includes(options.reocrMode) ? options.reocrMode : '';
             if (reocrMode === 'options') {
                 const questionType = card.querySelector('.card-qtype')?.value || question.question_type;
                 if (!['single_choice', 'multi_choice'].includes(questionType)) {
@@ -4248,6 +4384,7 @@
             const lastTarget = window.pdfCropLastTargets?.get(question);
             const explicitField = ['content', 'answer_markdown'].includes(options.targetField) ? options.targetField : '';
             const targetField = replacement?.field || explicitField
+                || (reocrMode === 'answer' ? 'answer_markdown' : '')
                 || (lastTarget && lastTarget.value === snapshots[lastTarget.field] ? lastTarget.field : 'content');
             window.activePdfCropSession = {
                 serial: window.pdfCropSessionSerial = (window.pdfCropSessionSerial || 0) + 1,
@@ -4271,6 +4408,8 @@
                 questionIndex,
                 slotId: typeof options.slotId === 'string' ? options.slotId : '',
                 focusRegion: parsedQuestionCropFocusRegion(question, options, initialPageIndex),
+                autoFocus: validPdfCropFocusBox(options?.focusBox),
+                focusAppliedPageIndex: null,
                 closed: false
             };
             if (replacement) {
@@ -4293,6 +4432,7 @@
             window.activeCropQuestionIndex = questionIndex;
             activePageIndex = initialPageIndex;
             zoomFactor = 1.0;
+            appliedZoom = 1.0;
             baseWidth = 0;
             baseHeight = 0;
             window.lastCropLoadedSrc = '';
@@ -4307,13 +4447,13 @@
             // Setup drawing listeners FIRST to avoid load race conditions
             setupPdfCropDrawListeners();
             
-            // Load the first page (triggers src change and onload cleanly)
-            loadPdfCropPage(initialPageIndex);
-            
             // Show modal
             const modal = document.getElementById('pdfCropModal');
             modal.classList.remove('hidden');
             window.QSmithModal.open(modal, { onEscape: closePdfCropModal });
+            // Load the first page after the modal has layout so the fitted
+            // image size and the automatic focus zoom use real dimensions.
+            loadPdfCropPage(initialPageIndex);
             const openingSession = window.activePdfCropSession;
             setTimeout(() => {
                 if (window.activePdfCropSession !== openingSession || openingSession.closed) return;
@@ -4327,6 +4467,8 @@
         function closePdfCropModal() {
             if (window.activePdfCropSession) window.activePdfCropSession.closed = true;
             const closingSession = window.activePdfCropSession;
+            window.__pdfCropWindowAbort?.abort();
+            window.__pdfCropWindowAbort = null;
             clearPdfCropFocus();
             const modal = document.getElementById('pdfCropModal');
             window.QSmithModal.close(modal);
@@ -4407,6 +4549,10 @@
                 if (!region || region?.pageIndex !== activePageIndex) clearPdfCropFocus();
                 return;
             }
+            if (session.autoFocus && session.focusAppliedPageIndex !== activePageIndex
+                    && fitPdfCropFocusRegion(region)) {
+                session.focusAppliedPageIndex = activePageIndex;
+            }
             let focus = document.getElementById('pdfCropFocusRect');
             if (!focus) {
                 focus = document.createElement('div');
@@ -4459,20 +4605,43 @@
             const activeContainer = document.getElementById('pdfCropImageContainer');
             const activeOverlay = document.getElementById('pdfCropOverlayRect');
             const activeImg = document.getElementById('pdfCropActiveImage');
+
+            // Window-level listeners accumulate across modal openings unless
+            // the previous batch is aborted explicitly.
+            window.__pdfCropWindowAbort?.abort();
+            const windowAbort = new AbortController();
+            window.__pdfCropWindowAbort = windowAbort;
+            const windowSignal = windowAbort.signal;
+
+            isPanning = false;
+            isDrawing = false;
+            spaceHeld = false;
+            activeContainer.style.cursor = 'crosshair';
             
-            // Bind trackpad pinch zoom
+            // Ctrl/Cmd + wheel zooms around the pointer; a plain wheel scrolls.
             activeWrapper.addEventListener('wheel', (e) => {
-                if (e.ctrlKey || e.metaKey) {
-                    e.preventDefault();
-                    const zoomSpeed = 0.03;
-                    if (e.deltaY < 0) {
-                        zoomFactor = Math.min(3.0, zoomFactor + zoomSpeed);
-                    } else {
-                        zoomFactor = Math.max(0.5, zoomFactor - zoomSpeed);
-                    }
-                    applyZoom();
-                }
+                if (isDrawing || isPanning) return;
+                if (!(e.ctrlKey || e.metaKey)) return;
+                e.preventDefault();
+                zoomFactor = clampPdfCropZoom(zoomFactor * Math.exp(-e.deltaY * 0.0024));
+                schedulePdfCropZoom({clientX: e.clientX, clientY: e.clientY});
             }, { passive: false });
+
+            window.addEventListener('keydown', (e) => {
+                if (e.code !== 'Space' || e.repeat) return;
+                e.preventDefault();
+                spaceHeld = true;
+                if (!isDrawing && !isPanning) activeContainer.style.cursor = 'grab';
+            }, { signal: windowSignal });
+            window.addEventListener('keyup', (e) => {
+                if (e.code !== 'Space') return;
+                spaceHeld = false;
+                if (!isDrawing && !isPanning) activeContainer.style.cursor = 'crosshair';
+            }, { signal: windowSignal });
+            window.addEventListener('blur', () => {
+                spaceHeld = false;
+                if (!isDrawing && !isPanning) activeContainer.style.cursor = 'crosshair';
+            }, { signal: windowSignal });
             
             // Bind image onload
             activeImg.onload = function() {
@@ -4485,6 +4654,7 @@
                     
                     baseWidth = activeImg.clientWidth || 600;
                     baseHeight = activeImg.clientHeight || 800;
+                    appliedZoom = 1.0;
                     window.lastCropLoadedSrc = activeImg.src;
                 }
                 applyZoom();
@@ -4493,6 +4663,17 @@
             
             // Bind drawing select listeners
             activeContainer.addEventListener('mousedown', (e) => {
+                if (e.button === 1 || (e.button === 0 && spaceHeld)) {
+                    isPanning = true;
+                    panStartX = e.clientX;
+                    panStartY = e.clientY;
+                    panStartScrollLeft = activeWrapper.scrollLeft;
+                    panStartScrollTop = activeWrapper.scrollTop;
+                    activeWrapper.style.cursor = 'grabbing';
+                    activeContainer.style.cursor = 'grabbing';
+                    e.preventDefault();
+                    return;
+                }
                 if (e.button !== 0) return; // Only left click
                 isDrawing = true;
                 
@@ -4515,6 +4696,11 @@
             });
             
             window.addEventListener('mousemove', (e) => {
+                if (isPanning) {
+                    activeWrapper.scrollLeft = panStartScrollLeft - (e.clientX - panStartX);
+                    activeWrapper.scrollTop = panStartScrollTop - (e.clientY - panStartY);
+                    return;
+                }
                 if (!isDrawing) return;
                 
                 const rect = activeContainer.getBoundingClientRect();
@@ -4533,9 +4719,15 @@
                 activeOverlay.style.top = `${rectTop}px`;
                 activeOverlay.style.width = `${rectWidth}px`;
                 activeOverlay.style.height = `${rectHeight}px`;
-            });
+            }, { signal: windowSignal });
             
             window.addEventListener('mouseup', () => {
+                if (isPanning) {
+                    isPanning = false;
+                    activeWrapper.style.cursor = spaceHeld ? 'grab' : '';
+                    activeContainer.style.cursor = spaceHeld ? 'grab' : 'crosshair';
+                    return;
+                }
                 if (!isDrawing) return;
                 isDrawing = false;
                 
@@ -4545,7 +4737,8 @@
                 } else {
                     clearPdfCropSelection();
                 }
-            });
+                activeContainer.style.cursor = spaceHeld ? 'grab' : 'crosshair';
+            }, { signal: windowSignal });
         }
 
         function clearPdfCropSelection() {
@@ -4764,6 +4957,7 @@
                         : cropSession.reocrResultReady ? '识别完成，请在下方确认'
                         : cropSession.reocrMode === 'question' ? '确认截图并识别整题'
                         : cropSession.reocrMode === 'options' ? '确认截图并识别选项'
+                        : cropSession.reocrMode === 'answer' ? '确认截图并识别答案解析'
                         : cropSession.replacement ? '确认替换此图' : '确认截取配图') + '</span>';
             });
         }
@@ -4802,6 +4996,41 @@
             const contentInput = card.querySelector('.card-content-textarea');
             const answerInput = card.querySelector('.card-answer-textarea');
             if (!contentInput || !answerInput) return false;
+            if (session.reocrMode === 'answer') {
+                const answer = String(text || '').trim();
+                if (!answer) throw new Error('识别结果为空，请重新框选答案与解析区域。');
+                answerInput.value = answer;
+                q.answer_markdown = answer;
+                const oldAssets = Array.isArray(q.answer_tikz_assets) ? q.answer_tikz_assets : [];
+                const answerAssets = oldAssets.filter(asset => asset && asset.image_path && answer.includes(asset.image_path));
+                parsedOcrTikzAssets(session.reocrData).forEach(asset => {
+                    if (!answerAssets.some(item => item.image_path === asset.image_path)) answerAssets.push(asset);
+                });
+                q.answer_tikz_assets = answerAssets;
+                const visible = new Set();
+                [contentInput.value, answer, String(q.review || '')].forEach(value => {
+                    if (window.QSmithImageAssets) {
+                        window.QSmithImageAssets.collect(value).forEach(path => visible.add(path));
+                    }
+                });
+                [q.content_tikz_assets, q.answer_tikz_assets].forEach(assets => {
+                    (Array.isArray(assets) ? assets : []).forEach(asset => {
+                        if (asset?.image_path) visible.add(asset.image_path);
+                        if (asset?.reference_image_path) visible.add(asset.reference_image_path);
+                    });
+                });
+                q.image_paths = [...visible].filter(Boolean);
+                q.document_import_source_edited = true;
+                answerInput.dispatchEvent(new Event('input', {bubbles: true}));
+                renderParsedCardPreview(card, contentInput.value, answer);
+                const badgesContainer = document.getElementById(`card-images-badges-${index}`);
+                if (badgesContainer) {
+                    badgesContainer.innerHTML = '';
+                    q.image_paths.forEach(path => appendSafeImageBadge(badgesContainer, path));
+                }
+                window.QSmithDocumentImportSession?.saveSoon();
+                return true;
+            }
             let content;
             if (session.reocrMode === 'options') {
                 const block = parsedChoicesBlock(text);
@@ -4896,7 +5125,9 @@
             if (candidate) candidate.value = candidateText;
             if (hint) hint.textContent = session.reocrMode === 'options'
                 ? '确认后只替换本题选项；题干与答案保持不变。'
-                : '确认后替换本题题干；答案与解析保持不变。';
+                : session.reocrMode === 'answer'
+                    ? '确认后替换本题答案与解析；题干保持不变。'
+                    : '确认后替换本题题干；答案与解析保持不变。';
             const render = () => {
                 const preview = document.getElementById('pdfReocrPreview');
                 if (!preview) return;
@@ -4952,7 +5183,10 @@
                     }
                     closePdfCropModal();
                     showToast(session.reocrMode === 'options'
-                        ? '已重新识别并替换本题全部选项。' : '已重新识别并替换本题题干。');
+                        ? '已重新识别并替换本题全部选项。'
+                        : session.reocrMode === 'answer'
+                            ? '已重新识别并替换本题答案与解析。'
+                            : '已重新识别并替换本题题干。');
                 };
             }
             if (retry) {
@@ -4962,7 +5196,9 @@
                     if (result) result.hidden = true;
                     clearPdfCropSelection();
                     confirmBtn.innerHTML = '<i class="fa-solid fa-crop-simple mr-1.5"></i><span>'
-                        + (session.reocrMode === 'options' ? '确认截图并识别选项' : '确认截图并识别整题') + '</span>';
+                        + (session.reocrMode === 'options' ? '确认截图并识别选项'
+                            : session.reocrMode === 'answer' ? '确认截图并识别答案解析'
+                            : '确认截图并识别整题') + '</span>';
                 };
             }
             if (apply && typeof apply.focus === 'function') apply.focus({preventScroll: true});
@@ -5008,6 +5244,8 @@
             if (session.submitting) return;
             const lockedTarget = !!(session.replacement || session.formulaReview || session.reocrMode);
             if (lockedTarget && nextField) return;
+            const wordSource = window.currentDocumentType === 'docx';
+            const sourceLabel = wordSource ? 'Word' : 'PDF';
             const control = document.getElementById('pdfCropTargetText');
             const select = document.getElementById('pdfCropTargetField');
             if (nextField && ['content', 'answer_markdown'].includes(nextField)) {
@@ -5053,7 +5291,7 @@
             if (hint) hint.textContent = session.replacement
                 ? '本次只替换点中的这一处插图。取消或裁剪失败会保留原图；确认后请检查图形及标注是否完整。'
                 : session.formulaReview
-                    ? '请在上传 PDF 的原页上框选当前公式，确认后将只把裁片送入公式识别。识别结果仍需你确认或修改。'
+                    ? `请在所上传 ${sourceLabel} 的原页上框选当前公式，确认后将只把裁片送入公式识别。识别结果仍需你确认或修改。`
                 : session.reocrMode === 'question'
                     ? '请框选包含题干和选项的完整题目；识别结果会先显示，确认后才替换题干。'
                 : session.reocrMode === 'options'
@@ -5068,13 +5306,15 @@
             }
             const instructions = document.getElementById('pdfCropTargetInstructions');
             if (instructions) instructions.textContent = session.replacement
-                ? `正在替换${session.targetField === 'answer_markdown' ? '答案与解析' : '题干'}中的${session.replacement.attachment ? '附件图' : '插图'}。请在下方原 PDF 页面重新框选，也可从左侧切换原页。`
+                ? `正在替换${session.targetField === 'answer_markdown' ? '答案与解析' : '题干'}中的${session.replacement.attachment ? '附件图' : '插图'}。请在下方原 ${sourceLabel} 页面重新框选，也可从左侧切换原页。`
                 : session.formulaReview
-                    ? '请在下方原 PDF 页面中框选当前待审核公式，确认后进行专门识别。'
+                    ? `请在下方原 ${sourceLabel} 页面中框选当前待审核公式，确认后进行专门识别。`
                 : session.reocrMode === 'question'
                     ? '框选完整题目（题干和选项）后，将重新 OCR 本题。答案与解析保持不变。'
                 : session.reocrMode === 'options'
                     ? '框选本题全部选项后，将一次性重新识别所有选项；题干与答案保持不变。'
+                : session.reocrMode === 'answer'
+                    ? '框选本题答案与解析区域后，将重新识别并替换解析；题干保持不变。'
                 : '在下方原文中点击需要插图的位置，再在原页上框选。选中的待补图标记会被原位替换。';
             const label = document.getElementById('pdfCropTargetLabel');
             if (label) label.textContent = session.replacement ? '替换位置（已锁定）'
@@ -5083,10 +5323,11 @@
             modal.classList.toggle('formula-crop-mode', !!(session.formulaReview || session.reocrMode));
             modal.classList.remove('formula-crop-reviewing');
             const title = document.querySelector('#pdfCropModalTitle span');
-            if (title) title.textContent = session.formulaReview ? '从原 PDF 识别公式'
+            if (title) title.textContent = session.formulaReview ? `从原 ${sourceLabel} 识别公式`
                 : session.reocrMode === 'question' ? '截图整题并重新识别'
                 : session.reocrMode === 'options' ? '截图选项并重新识别'
-                : 'PDF 试卷页面预览与手动插图裁剪';
+                : session.reocrMode === 'answer' ? '截图答案与解析并重新识别'
+                : `${sourceLabel} 试卷页面预览与手动插图裁剪`;
             const currentFormula = document.getElementById('pdfFormulaReviewCurrent');
             currentFormula.hidden = !session.formulaReview;
             if (session.formulaReview) renderParsedFormulaMath(currentFormula, session.formulaReview.target.notice.formula);
@@ -5094,12 +5335,13 @@
             if (footerHint) footerHint.textContent = session.formulaReview
                 ? '拖动框选公式，可缩放或切换左侧原页。'
                 : session.reocrMode ? '拖动框选需要重新识别的题目区域，可缩放或切换左侧原页。'
-                : '在 PDF 页面上拖动框选需要的插图。';
+                : `在 ${sourceLabel} 页面上拖动框选需要的插图。`;
             const confirm = document.getElementById('pdfCropConfirmBtn');
             if (confirm) confirm.innerHTML = '<i class="fa-solid fa-crop-simple mr-1.5"></i><span>'
                 + (session.formulaReview ? '确认截取并识别公式'
                     : session.reocrMode === 'question' ? '确认截图并识别整题'
                     : session.reocrMode === 'options' ? '确认截图并识别选项'
+                    : session.reocrMode === 'answer' ? '确认截图并识别答案解析'
                     : session.replacement ? '确认替换此图' : '确认截取配图') + '</span>';
         }
 
@@ -6216,6 +6458,7 @@
                         window.pdfPageImages = task.page_images;
                         window.pdfPageNumbers = Array.isArray(task.page_numbers) ? task.page_numbers : [];
                     }
+                    if (task.document_type) window.currentDocumentType = task.document_type;
                     if (task.pdf_review_preview === true && window.QSmithDocumentImportSession?.previewPdfReview?.(task)) {
                         identity.previewedPdfReview = true;
                     }
@@ -6499,6 +6742,7 @@
             window.pdfPageImages = [];
             window.pdfPageNumbers = [];
             window.currentPdfTaskId = null;
+            window.currentDocumentType = null;
             window.activeCropQuestionIndex = null;
             window.tempCroppedPathsThisSession = [];
             
@@ -7549,6 +7793,163 @@
             if (typeof updateSelectedCount === 'function') updateSelectedCount();
         }
 
+        function applyParsedCardEditorRatio(card, q, ratio) {
+            const body = card.querySelector('.parsed-card-body');
+            const splitter = card.querySelector('.parsed-card-splitter');
+            if (!body || !splitter || !Number.isFinite(ratio)) return;
+            const next = Math.min(0.75, Math.max(0.25, ratio));
+            body.style.setProperty('--parsed-editor-width', `${(next * 100).toFixed(2)}%`);
+            splitter.setAttribute('aria-valuenow', String(Math.round(next * 100)));
+        }
+
+        function setupParsedCardSplitter(card, q) {
+            const body = card.querySelector('.parsed-card-body');
+            const splitter = card.querySelector('.parsed-card-splitter');
+            if (!body || !splitter) return;
+            const savedRatio = parsedCardEditorRatios.get(q);
+            if (savedRatio) applyParsedCardEditorRatio(card, q, savedRatio);
+
+            let dragging = false;
+            let startX = 0;
+            let startRatio = 0.5;
+            let bodyWidth = 0;
+            let currentRatio = savedRatio || 0.5;
+
+            const setRatio = ratio => {
+                currentRatio = Math.min(0.75, Math.max(0.25, ratio));
+                applyParsedCardEditorRatio(card, q, currentRatio);
+            };
+            const finishDrag = () => {
+                if (!dragging) return;
+                dragging = false;
+                splitter.classList.remove('is-dragging');
+                document.body.classList.remove('is-resizing-parsed-card');
+                parsedCardEditorRatios.set(q, currentRatio);
+            };
+
+            splitter.addEventListener('pointerdown', event => {
+                if (event.button !== undefined && event.button !== 0) return;
+                dragging = true;
+                startX = event.clientX;
+                startRatio = currentRatio;
+                bodyWidth = body.getBoundingClientRect().width || 1;
+                splitter.classList.add('is-dragging');
+                document.body.classList.add('is-resizing-parsed-card');
+                splitter.setPointerCapture?.(event.pointerId);
+                event.preventDefault();
+            });
+            splitter.addEventListener('pointermove', event => {
+                if (!dragging) return;
+                const minPx = Math.min(bodyWidth * 0.45, 220);
+                const maxPx = bodyWidth - 16 - minPx;
+                const leftPx = Math.min(maxPx, Math.max(minPx, startRatio * bodyWidth + event.clientX - startX));
+                setRatio(leftPx / bodyWidth);
+            });
+            splitter.addEventListener('pointerup', finishDrag);
+            splitter.addEventListener('pointercancel', finishDrag);
+            splitter.addEventListener('lostpointercapture', finishDrag);
+            splitter.addEventListener('dblclick', () => {
+                parsedCardEditorRatios.delete(q);
+                currentRatio = 0.5;
+                body.style.removeProperty('--parsed-editor-width');
+                splitter.setAttribute('aria-valuenow', '50');
+            });
+            splitter.addEventListener('keydown', event => {
+                if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+                    event.preventDefault();
+                    setRatio(currentRatio + (event.key === 'ArrowLeft' ? -0.04 : 0.04));
+                    parsedCardEditorRatios.set(q, currentRatio);
+                } else if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    parsedCardEditorRatios.delete(q);
+                    currentRatio = 0.5;
+                    body.style.removeProperty('--parsed-editor-width');
+                    splitter.setAttribute('aria-valuenow', '50');
+                }
+            });
+        }
+
+        function applyParsedCardRowRatio(card, q, ratio) {
+            const editors = card.querySelector('.parsed-card-editors');
+            const splitter = card.querySelector('.parsed-card-editors-splitter');
+            if (!editors || !splitter || !Number.isFinite(ratio)) return;
+            const next = Math.min(0.78, Math.max(0.22, ratio));
+            editors.style.setProperty('--parsed-content-row', `${(next * 100).toFixed(2)}%`);
+            splitter.setAttribute('aria-valuenow', String(Math.round(next * 100)));
+        }
+
+        function setupParsedCardRowSplitter(card, q) {
+            const editors = card.querySelector('.parsed-card-editors');
+            const contentPane = card.querySelector('.parsed-card-content-pane');
+            const answerPane = card.querySelector('.parsed-card-answer-pane');
+            const splitter = card.querySelector('.parsed-card-editors-splitter');
+            if (!editors || !contentPane || !answerPane || !splitter) return;
+            const savedRatio = parsedCardRowRatios.get(q);
+            if (savedRatio) applyParsedCardRowRatio(card, q, savedRatio);
+
+            let dragging = false;
+            let startY = 0;
+            let startHeight = 0;
+            let currentRatio = savedRatio || 0.5;
+            const setRatio = ratio => {
+                currentRatio = Math.min(0.78, Math.max(0.22, ratio));
+                applyParsedCardRowRatio(card, q, currentRatio);
+            };
+            const finishDrag = () => {
+                if (!dragging) return;
+                dragging = false;
+                splitter.classList.remove('is-dragging');
+                document.body.classList.remove('is-resizing-parsed-card-rows');
+                parsedCardRowRatios.set(q, currentRatio);
+            };
+            splitter.addEventListener('pointerdown', event => {
+                if (event.button !== undefined && event.button !== 0) return;
+                dragging = true;
+                startY = event.clientY;
+                startHeight = contentPane.getBoundingClientRect().height;
+                splitter.classList.add('is-dragging');
+                document.body.classList.add('is-resizing-parsed-card-rows');
+                splitter.setPointerCapture?.(event.pointerId);
+                event.preventDefault();
+            });
+            splitter.addEventListener('pointermove', event => {
+                if (!dragging) return;
+                const editorsHeight = editors.getBoundingClientRect().height || 1;
+                const splitterHeight = splitter.getBoundingClientRect().height || 1;
+                const minPx = Math.min(editorsHeight * 0.35, 120);
+                const maxPx = editorsHeight - splitterHeight - 24 - minPx;
+                const nextHeight = Math.min(maxPx, Math.max(minPx, startHeight + event.clientY - startY));
+                setRatio(nextHeight / editorsHeight);
+            });
+            splitter.addEventListener('pointerup', finishDrag);
+            splitter.addEventListener('pointercancel', finishDrag);
+            splitter.addEventListener('lostpointercapture', finishDrag);
+            splitter.addEventListener('dblclick', () => {
+                parsedCardRowRatios.delete(q);
+                currentRatio = 0.5;
+                editors.style.removeProperty('--parsed-content-row');
+                splitter.setAttribute('aria-valuenow', '50');
+            });
+            splitter.addEventListener('keydown', event => {
+                if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+                    event.preventDefault();
+                    setRatio(currentRatio + (event.key === 'ArrowUp' ? -0.04 : 0.04));
+                    parsedCardRowRatios.set(q, currentRatio);
+                } else if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    parsedCardRowRatios.delete(q);
+                    currentRatio = 0.5;
+                    editors.style.removeProperty('--parsed-content-row');
+                    splitter.setAttribute('aria-valuenow', '50');
+                }
+            });
+            window.addEventListener?.('resize', () => {
+                if (editors.style.getPropertyValue('--parsed-content-row')) {
+                    applyParsedCardRowRatio(card, q, currentRatio);
+                }
+            });
+        }
+
         function renderParsedQuestionsList(questions) {
             const options = arguments.length > 1 && arguments[1] ? arguments[1] : {};
             const container = document.getElementById('parsedCardsContainer');
@@ -7684,15 +8085,22 @@
                     <!-- Body Content Split -->
                     <div class="parsed-card-body grid grid-cols-1 md:grid-cols-2 gap-4 flex-1">
                         <!-- Left Side: Inputs -->
-                        <div class="parsed-card-editors space-y-2 flex flex-col justify-start">
-                            <div class="space-y-1">
-                                <div class="flex items-center justify-between gap-2"><label class="text-[9px] font-bold text-slate-500 tracking-wider">题干编辑</label>${window.pdfPageImages?.length ? `<button type="button" onclick="openPdfCropModalForQuestion(${index}, {targetField:'content'})" class="text-[10px] font-semibold text-amber-700">题干截图</button>` : ''}</div>
+                        <div class="parsed-card-editors flex flex-col">
+                            <div class="parsed-card-editor-pane parsed-card-content-pane">
+                                <div class="flex items-center justify-between gap-2"><label class="text-[9px] font-bold text-slate-500 tracking-wider">题干编辑</label>${(window.pdfPageImages?.length || window.currentDocumentType === 'docx') ? `<button type="button" onclick="openPdfCropModalForQuestion(${index}, {targetField:'content'})" class="text-[10px] font-semibold text-amber-700">题干截图</button>` : ''}</div>
                                 <textarea class="card-content-textarea glass-input w-full h-24 p-2.5 rounded-lg font-mono text-[10px] resize-none custom-scrollbar"></textarea>
                             </div>
-                            <div class="space-y-1">
-                                <div class="flex items-center justify-between gap-2"><label class="text-[9px] font-bold text-slate-500 tracking-wider">答案与解析编辑</label>${window.pdfPageImages?.length ? `<button type="button" onclick="openPdfCropModalForQuestion(${index}, {targetField:'answer_markdown'})" class="text-[10px] font-semibold text-amber-700">答案截图</button>` : ''}</div>
+                            <div class="parsed-card-editors-splitter" role="separator" aria-label="调整题干编辑与答案编辑高度" aria-orientation="horizontal" aria-valuemin="22" aria-valuemax="78" aria-valuenow="50" tabindex="0" title="拖动调整题干与答案编辑高度，双击恢复默认">
+                                <span class="parsed-card-editors-splitter-grip" aria-hidden="true"></span>
+                            </div>
+                            <div class="parsed-card-editor-pane parsed-card-answer-pane">
+                                <div class="flex items-center justify-between gap-2"><label class="text-[9px] font-bold text-slate-500 tracking-wider">答案与解析编辑</label>${(window.pdfPageImages?.length || window.currentDocumentType === 'docx') ? `<button type="button" onclick="openPdfCropModalForQuestion(${index}, {targetField:'answer_markdown'})" class="text-[10px] font-semibold text-amber-700">答案截图</button>` : ''}</div>
                                 <textarea class="card-answer-textarea glass-input w-full h-24 p-2.5 rounded-lg font-mono text-[10px] resize-none custom-scrollbar"></textarea>
                             </div>
+                        </div>
+
+                        <div class="parsed-card-splitter" role="separator" aria-label="调整源码与预览宽度" aria-orientation="vertical" aria-valuemin="25" aria-valuemax="75" aria-valuenow="50" tabindex="0" title="拖动调整源码与预览宽度，双击恢复默认">
+                            <span class="parsed-card-splitter-grip" aria-hidden="true"></span>
                         </div>
 
                         <!-- Right Side: Realtime KaTeX Previews -->
@@ -7706,8 +8114,10 @@
                     <!-- Card Actions Footer -->
                     <div class="parsed-card-footer border-t border-slate-100 pt-3 shrink-0">
                         <div class="parsed-card-image-badges custom-scrollbar" id="card-images-badges-${index}" aria-label="本题配图文件"></div>
-                        <div class="parsed-card-action-buttons">
-                            ${window.pdfPageImages && window.pdfPageImages.length > 0 ? `
+                        <div class="parsed-card-footer-toolbar">
+                            <div class="parsed-card-source-review-slot"></div>
+                            <div class="parsed-card-action-buttons">
+                            ${(window.pdfPageImages && window.pdfPageImages.length > 0) || window.currentDocumentType === 'docx' ? `
                                 <button onclick="openPdfCropModalForQuestion(${index}, {reocrMode:'question'})" class="card-reocr-question glass-btn text-amber-700 font-bold px-3 py-1.5 rounded-lg text-[10px] flex items-center space-x-1 shrink-0 whitespace-nowrap" title="框选完整题目，重新 OCR 并替换题干">
                                     <i class="fa-solid fa-arrows-rotate"></i>
                                     <span>整题重识别</span>
@@ -7719,6 +8129,12 @@
                                 <button onclick="openPdfCropModalForQuestion(${index})" class="glass-btn text-amber-700 font-bold px-3 py-1.5 rounded-lg text-[10px] flex items-center space-x-1 shrink-0 whitespace-nowrap" title="查看 PDF 页面并拖拽框选截图">
                                     <i class="fa-solid fa-scissors"></i>
                                     <span>手动截图</span>
+                                </button>
+                            ` : ''}
+                            ${(window.pdfPageImages && window.pdfPageImages.length > 0) || window.currentDocumentType === 'docx' ? `
+                                <button onclick="openPdfCropModalForQuestion(${index}, {reocrMode:'answer'})" class="card-reocr-answer glass-btn text-teal-700 font-bold px-3 py-1.5 rounded-lg text-[10px] flex items-center space-x-1 shrink-0 whitespace-nowrap" title="框选答案与解析区域，重新 OCR 并替换解析">
+                                    <i class="fa-solid fa-arrows-rotate"></i>
+                                    <span>解析重识别</span>
                                 </button>
                             ` : ''}
                             <button onclick="classifyParsedQuestion(${index})" class="card-classify-btn glass-btn text-sky-700 font-bold px-3 py-1.5 rounded-lg text-[10px] flex items-center space-x-1 shrink-0 whitespace-nowrap" title="只补全本题的教材分类和知识点，不重新识别题干">
@@ -7733,6 +8149,7 @@
                                 <i class="fa-solid ${q.saved ? 'fa-rotate-right' : 'fa-file-arrow-up'}"></i>
                                 <span>${q.saved ? '再次导入' : '导入此题'}</span>
                             </button>
+                            </div>
                         </div>
                     </div>
                 `;
@@ -7752,6 +8169,8 @@
                 };
 
                 container.appendChild(card);
+                setupParsedCardSplitter(card, q);
+                setupParsedCardRowSplitter(card, q);
                 renderParsedSourceReview(card, q, index);
                 window.QSmithDocumentImportSession?.renderCandidate?.(card, q, index);
                 setupCardCategoryLinkage(card, q);
@@ -8076,7 +8495,9 @@
             } else {
                 try {
                     let processedContent = contentFormulas.source;
-                    if (typeof window.cleanChoiceStemParentheses === 'function') {
+                    const isChoiceStem = ['single_choice', 'multi_choice'].includes(q?.question_type)
+                        || /\\begin\{choices\}/.test(processedContent);
+                    if (isChoiceStem && typeof window.cleanChoiceStemParentheses === 'function') {
                         processedContent = window.cleanChoiceStemParentheses(processedContent);
                     }
                     let html = parseMarkdownWithMath(processedContent, q?.image_layouts || {});

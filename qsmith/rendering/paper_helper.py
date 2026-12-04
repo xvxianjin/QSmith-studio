@@ -1053,8 +1053,9 @@ def build_latex_document(
     lines.append("")
 
     is_exam_style = paper_type in {"exam", "exam_19", "physics_exam", "ap_exam"}
+    is_ap_exam = paper_type == "ap_exam"
     if is_exam_style:
-        if show_secret:
+        if show_secret and not is_ap_exam:
             lines.append(r"\secret")
         else:
             lines.append(r"% \secret")
@@ -1068,15 +1069,25 @@ def build_latex_document(
 
     if is_exam_style:
         lines.append(r"\begin{center}")
-        duration = "180 分钟" if paper_type == "ap_exam" else "120 分钟"
-        lines.append(f"    本试卷共 \\pageref{{LastPage}} 页，{total_q_count} 题。全卷满分 {total_score_sum} 分。考试用时 {duration}。")
+        if is_ap_exam:
+            lines.append(
+                f"    This paper contains {total_q_count} questions. "
+                f"Total score: {total_score_sum}. Time allowed: 180 minutes."
+            )
+        else:
+            lines.append(f"    本试卷共 \\pageref{{LastPage}} 页，{total_q_count} 题。全卷满分 {total_score_sum} 分。考试用时 120 分钟。")
         lines.append(r"\end{center}")
         lines.append("")
         if show_notice:
             lines.append(r"\begin{notice}")
-            lines.append(r"  \item 答卷前，考生务必将自己的姓名、考生号、考场号、座位号填写在答题卡上。")
-            lines.append(r"  \item 回答选择题时，选出每小题答案后，用铅笔把答题卡上对应题目的答案标号涂黑，如需改动，用橡皮擦干净后，再选涂其他答案标号。回答非选择题时，将答案写在答题卡上。写在本试卷上无效。")
-            lines.append(r"  \item 考试结束后，将本试卷和答题卡一并交回。")
+            if is_ap_exam:
+                lines.append(r"  \item Do not open this booklet until instructed to do so.")
+                lines.append(r"  \item Show all your work in the spaces provided. Answers written outside the designated areas will not be scored.")
+                lines.append(r"  \item You may use a calculator and the formula sheet provided for this examination.")
+            else:
+                lines.append(r"  \item 答卷前，考生务必将自己的姓名、考生号、考场号、座位号填写在答题卡上。")
+                lines.append(r"  \item 回答选择题时，选出每小题答案后，用铅笔把答题卡上对应题目的答案标号涂黑，如需改动，用橡皮擦干净后，再选涂其他答案标号。回答非选择题时，将答案写在答题卡上。写在本试卷上无效。")
+                lines.append(r"  \item 考试结束后，将本试卷和答题卡一并交回。")
             lines.append(r"\end{notice}")
         else:
             lines.append(r"% \begin{notice}")
@@ -1109,9 +1120,9 @@ def build_latex_document(
             if next_section != ap_section:
                 ap_section = next_section
                 heading = (
-                    r"Section I: Multiple Choice（42 题，85 分钟）"
+                    r"Section I: Multiple Choice (42 questions, 85 minutes)"
                     if next_section == "multiple_choice"
-                    else r"Section II: Free Response（4 题，95 分钟）"
+                    else r"Section II: Free Response (4 questions, 95 minutes)"
                 )
                 lines.append(rf"\begin{{center}}\large\bfseries {heading}\end{{center}}")
                 lines.append("")
@@ -1141,7 +1152,16 @@ def build_latex_document(
             elif q_type == "detailed_answer":
                 lines.append(r"\ExplSyntaxOn \int_gset:Nn \g__examzh_question_index_int {15} \ExplSyntaxOff")
 
-        if paper_type == "quiz":
+        if paper_type in {"ap_exam", "ap_practice"}:
+            if q_type == "single_choice":
+                section_header = f"Multiple Choice Questions ({count}) — Choose the single best answer for each question."
+            elif q_type == "multi_choice":
+                section_header = f"Multiple Choice Questions ({count}) — Select all choices that are correct."
+            elif q_type == "fill_in_blank":
+                section_header = f"Fill in the Blank ({count} questions) — Write your answer in the space provided."
+            else:
+                section_header = f"Free Response Questions ({count}) — Show your work and explain your reasoning."
+        elif paper_type == "quiz":
             if q_type == "single_choice":
                 section_header = "单选题"
             elif q_type == "multi_choice":

@@ -76,6 +76,19 @@ assert.equal(normalizePreviewDollarSigns(protectedText), protectedText);
 ''')
 
 
+def test_word_run_delimiters_are_repaired_before_katex():
+    run_preview_script(r'''
+assert.equal(preprocessFormulaForKaTeX('$v$_{0}$$ 沿半径方向'), '$v_{0}$ 沿半径方向');
+assert.equal(preprocessFormulaForKaTeX('$mv$^{2}$$，解得'), '$mv^{2}$，解得');
+assert.equal(preprocessFormulaForKaTeX('$v_{n}$$_{+1}$'), '$v_{n+1}$');
+assert.equal(preprocessFormulaForKaTeX('$A$_{1}$$A$_{2}$$ 之间'), '$A_{1}$A$_{2}$ 之间');
+assert.equal(preprocessFormulaForKaTeX('$$x$$'), '$$x$$');
+assert.equal(preprocessFormulaForKaTeX('$a$$b$'), '$a$$b$');
+assert.deepEqual(parsedFormulas(preprocessFormulaForKaTeX('$v$_{0}$$ 沿半径方向')), ['v_{0}']);
+assert(preprocessFormulaForKaTeX('`$v$_{0}$$`').includes('$v$_{0}$$'));
+''')
+
+
 def test_formula_review_tokens_do_not_merge_prose_into_naked_math():
     review_source = (PROJECT_ROOT / "static/js/import-formula-review.js").read_text(encoding="utf-8")
     prefix = re.search(r"let prefix = '([^']+)';", review_source).group(1)

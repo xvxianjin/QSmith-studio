@@ -170,6 +170,7 @@
     function update(metadata) {
         if (!state) state = { version: 1, questions: [], baselineQuestions: [] };
         acknowledgeInitialRevision(metadata);
+        if (metadata?.documentType) window.currentDocumentType = metadata.documentType;
         Object.entries(metadata).forEach(([key, value]) => {
             if (value === undefined) return;
             if (key === 'projectRevisionReceipt') return;
@@ -812,6 +813,7 @@
                     .map(page => ({page_number: page.page_number, markdown: String(page.markdown || '')}));
             }
             window.currentPdfTaskId = validId(state.taskId) ? state.taskId : null;
+            window.currentDocumentType = state.documentType || null;
             window.currentDocumentClientRequestId = null;
             window.currentPdfFile = null;window.currentDocxFile = null;
             if (element('texFileInput')) element('texFileInput').value = '';
@@ -1210,13 +1212,16 @@
         let panel = element('documentImportRecoveryPanel');
         if (transientPdf() && !partialPdfCheckpoint() && !pdfSplitCanRetry() && !pdfReviewInProgress()) {
             if (panel) panel.hidden = true;
+            renderSourceDownloadLink(false);
             return;
         }
-        const sourceResult = state?.sourceAvailable === true
-            && ['completed', 'partial', 'error', 'interrupted', 'cancelled'].includes(state.phase);
-        const show = state && (partialPdfCheckpoint() || pdfSplitCanRetry() || pdfReviewInProgress() || validId(state.projectId) || restored || sourceResult || ['error', 'interrupted', 'partial', 'missing', 'disconnected', 'reconnecting',
+        const show = state && (partialPdfCheckpoint() || pdfSplitCanRetry() || pdfReviewInProgress() || validId(state.projectId) || restored || ['error', 'interrupted', 'partial', 'missing', 'disconnected', 'reconnecting',
             'creation_uncertain', 'cancellation_pending'].includes(state.phase));
-        if (!show) { if (panel) panel.hidden = true; return; }
+        if (!show) {
+            if (panel) panel.hidden = true;
+            renderSourceDownloadLink(false);
+            return;
+        }
         if (!panel) {
             const loading = element('importLoadingState');
             if (!loading?.parentElement) return;
@@ -1227,6 +1232,7 @@
             loading.parentElement.insertBefore(panel, loading);
         }
         panel.hidden = false;
+        renderSourceDownloadLink(true);
         const structureReview = typeof pdfStructureReviewState === 'function' ? pdfStructureReviewState(state.diagnostics, state) : {incomplete: false, lines: []};
         // Source checkpoints and teacher-edited card drafts have separate
         // receipts. A zero-card result has no draft PUT to wait for.
@@ -1348,6 +1354,20 @@
         }
     }
 
+    function renderSourceDownloadLink(panelVisible) {
+        const link = element('downloadImportSourceBtn');
+        if (!link) return;
+        const available = Boolean(state && (validId(state.projectId) || (state.sourceAvailable === true && validId(state.taskId))));
+        link.classList.toggle('hidden', !available || panelVisible);
+        if (!available) {
+            link.href = '';
+            return;
+        }
+        link.href = validId(state.projectId)
+            ? '/api/document-projects/' + encodeURIComponent(state.projectId) + '/source'
+            : `/api/tasks/${encodeURIComponent(state.taskId)}/source`;
+    }
+
     function restore() {
         try {
             const saved = JSON.parse(readStoredSession() || 'null');
@@ -1359,6 +1379,7 @@
             }
             state = saved; restored = true; restoring = true;
             window.currentPdfTaskId = validId(saved.taskId) ? saved.taskId : null;
+            window.currentDocumentType = saved.documentType || null;
             window.currentDocumentClientRequestId = validId(saved.clientRequestId) ? saved.clientRequestId : null;
             window.pdfPageImages = Array.isArray(saved.pageImages) ? saved.pageImages : [];
             window.pdfPageNumbers = Array.isArray(saved.pageNumbers) ? saved.pageNumbers : [];

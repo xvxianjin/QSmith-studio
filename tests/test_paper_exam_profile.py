@@ -97,6 +97,8 @@ def test_ap_practice_allows_topic_paper_without_exam_structure(
     assert "Section I: Multiple Choice" not in tex
     assert "Section II: Free Response" not in tex
     assert "考试用时" not in tex
+    assert "选择题：本题共" not in tex
+    assert "Questions (" in tex
 
     docx, diagnostics = build_word_document(
         "AP 专题", "", "ap_practice", questions,
@@ -107,6 +109,8 @@ def test_ap_practice_allows_topic_paper_without_exam_structure(
     assert "AP Physics C: Mechanics" in xml
     assert "Section I: Multiple Choice" not in xml
     assert "Section II: Free Response" not in xml
+    assert "选择题：本题共" not in xml
+    assert "Questions (" in xml
     assert diagnostics["answer_card_omitted"] is False
 
 
@@ -293,7 +297,8 @@ def test_physics_paper_latex_has_two_ap_sections():
     assert "Section I: Multiple Choice" in source
     assert "Section II: Free Response" in source
     assert r"\subject{物理}" in source
-    assert "180 分钟" in source
+    assert "180 minutes" in source
+    assert "选择题：本题共" not in source
 
 
 def test_physics_word_export_has_two_ap_sections():
@@ -321,6 +326,8 @@ def test_physics_word_export_has_two_ap_sections():
         xml = package.read("word/document.xml").decode("utf-8")
     assert "Section I: Multiple Choice" in xml
     assert "Section II: Free Response" in xml
+    assert "Multiple Choice Questions" in xml
+    assert "选择题：本题共" not in xml
     assert diagnostics["answer_card_omitted"] is False
 
 

@@ -91,6 +91,7 @@ async function resolveReocr(data, path='/static/uploads/tmp/manual-question.png'
     "whole_question_reocr_replaces_stem_but_keeps_answer",
     "options_reocr_replaces_only_the_choices_block",
     "options_reocr_preview_renders_katex",
+    "answer_reocr_replaces_only_the_answer",
     "options_reocr_is_rejected_for_non_choice_question",
     "reocr_response_cannot_cross_project_or_edited_card",
 ])
@@ -140,6 +141,22 @@ const cropScenarios={
   assert.equal(preview.innerHTML.includes('$T_1=T_2$'),false);
   assert.ok(preview.classList.contains('pdf-reocr-options-preview'));
   assert.equal(q.content,'题干\n\\begin{choices}\\item 旧A\\item 旧B\\end{choices}');
+ },
+ async answer_reocr_replaces_only_the_answer(){
+  const {q,content,answer}=ready('题干保持不变','旧解析 $x$');
+  openPdfCropModalForQuestion(0,{reocrMode:'answer'});
+  assert.equal(window.activePdfCropSession.reocrMode,'answer');
+  assert.equal(window.activePdfCropSession.targetField,'answer_markdown');
+  assert.equal(document.getElementById('pdfCropTargetField').disabled,true);
+  submitPdfCropCoordinates();
+  await resolveReocr({status:'success',latex:'新解析 $T_1=T_2$',
+   image_path:'/static/uploads/tmp/ocr-answer.png',tikz_assets:[],image_layouts:{}});
+  assert.equal(document.getElementById('pdfReocrHint').textContent,'确认后替换本题答案与解析；题干保持不变。');
+  document.getElementById('pdfReocrApply').onclick();
+  assert.equal(answer.value,'新解析 $T_1=T_2$');
+  assert.equal(q.answer_markdown,'新解析 $T_1=T_2$');
+  assert.equal(content.value,'题干保持不变');assert.equal(q.content,'题干保持不变');
+  assert.ok(toasts.some(text=>text.includes('替换本题答案与解析')));
  },
  async options_reocr_is_rejected_for_non_choice_question(){
   const {card}=ready('填空题干','答案');card.querySelector('.card-qtype').value='fill_in_blank';

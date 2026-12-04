@@ -286,3 +286,14 @@ def test_updated_prompts_cover_symbol_safety_and_default_difficulty_rules():
     messages = build_source_metadata_messages(plan, curriculum)
     assert "本请求没有提供图片像素；图片路径不等于看到了图" in messages[0]["content"]
     assert "difficulty 没有充分依据时选 normal。" in messages[0]["content"]
+
+
+def test_word_heading_prompt_keeps_unnumbered_sections_out_of_previous_answer():
+    from qsmith.app import _WORD_HEADING_OWNERSHIP_RULE
+
+    assert "不是上一题答案与解析的补充" in _WORD_HEADING_OWNERSHIP_RULE
+    assert "独立条目" in _WORD_HEADING_OWNERSHIP_RULE
+    assert "不得并入上一题的 `content` 或 `answer_markdown`" in _WORD_HEADING_OWNERSHIP_RULE
+    assert "答案标记必须从 `content` 移除" in _WORD_HEADING_OWNERSHIP_RULE
+    assert "`(√)`" in _WORD_HEADING_OWNERSHIP_RULE
+    assert "`(×)`" in _WORD_HEADING_OWNERSHIP_RULE

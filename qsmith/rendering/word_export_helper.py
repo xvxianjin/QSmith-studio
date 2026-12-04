@@ -1327,7 +1327,8 @@ class WordExamBuilder:
         show_notice: bool,
     ) -> None:
         is_exam_style = paper_type in {"exam", "exam_19", "physics_exam", "ap_exam"}
-        if show_secret and is_exam_style:
+        is_ap_exam = paper_type == "ap_exam"
+        if show_secret and is_exam_style and not is_ap_exam:
             p = self.doc.add_paragraph()
             p.alignment = WD_ALIGN_PARAGRAPH.LEFT
             p.paragraph_format.space_before = Pt(0)
@@ -1367,8 +1368,14 @@ class WordExamBuilder:
             meta.alignment = WD_ALIGN_PARAGRAPH.CENTER
             meta.paragraph_format.space_before = Pt(4)
             meta.paragraph_format.space_after = Pt(6)
-            duration = "180 分钟" if paper_type == "ap_exam" else "120 分钟"
-            run = meta.add_run(f"本试卷共 {total_count} 题。全卷满分 {total_score} 分。考试用时 {duration}。")
+            if is_ap_exam:
+                meta_text = (
+                    f"This paper contains {total_count} questions. "
+                    f"Total score: {total_score}. Time allowed: 180 minutes."
+                )
+            else:
+                meta_text = f"本试卷共 {total_count} 题。全卷满分 {total_score} 分。考试用时 120 分钟。"
+            run = meta.add_run(meta_text)
             _set_run_font(run, 10.5, cjk_font=CJK_BODY_FONT)
 
             if show_notice:
@@ -1377,14 +1384,21 @@ class WordExamBuilder:
                 notice_head.paragraph_format.space_before = Pt(6)
                 notice_head.paragraph_format.space_after = Pt(2)
                 notice_head.paragraph_format.keep_with_next = True
-                run = notice_head.add_run("注意事项：")
+                run = notice_head.add_run("Instructions:" if is_ap_exam else "注意事项：")
                 _set_run_font(run, 10.5, bold=True, cjk_font=CJK_HEADING_FONT)
 
-                notices = [
-                    "1. 答卷前，考生务必将自己的姓名、考生号、考场号、座位号填写在答题卡上。",
-                    "2. 回答选择题时，选出每小题答案后，用铅笔把答题卡上对应题目的答案标号涂黑，如需改动，用橡皮擦干净后，再选涂其他答案标号。回答非选择题时，将答案写在答题卡上。写在本试卷上无效。",
-                    "3. 考试结束后，将本试卷和答题卡一并交回。",
-                ]
+                notices = (
+                    [
+                        "1. Do not open this booklet until instructed to do so.",
+                        "2. Show all your work in the spaces provided. Answers written outside the designated areas will not be scored.",
+                        "3. You may use a calculator and the formula sheet provided for this examination.",
+                    ]
+                    if is_ap_exam else [
+                        "1. 答卷前，考生务必将自己的姓名、考生号、考场号、座位号填写在答题卡上。",
+                        "2. 回答选择题时，选出每小题答案后，用铅笔把答题卡上对应题目的答案标号涂黑，如需改动，用橡皮擦干净后，再选涂其他答案标号。回答非选择题时，将答案写在答题卡上。写在本试卷上无效。",
+                        "3. 考试结束后，将本试卷和答题卡一并交回。",
+                    ]
+                )
                 for idx, line in enumerate(notices):
                     p = self.doc.add_paragraph()
                     p.paragraph_format.left_indent = Pt(18)
@@ -1399,7 +1413,21 @@ class WordExamBuilder:
         scores = {item.score for item in items}
         unit_text = f"每小题 {next(iter(scores))} 分，" if len(scores) == 1 else ""
         label = TYPE_LABELS.get(q_type, (custom_labels or {}).get(q_type, q_type))
-        if paper_type == "quiz":
+        if paper_type in {"ap_exam", "ap_practice"}:
+            ap_label = {
+                "single_choice": "Multiple Choice Questions",
+                "multi_choice": "Multiple Choice Questions",
+                "fill_in_blank": "Fill in the Blank",
+                "detailed_answer": "Free Response Questions",
+            }.get(q_type, label)
+            instruction = {
+                "single_choice": "Choose the single best answer for each question.",
+                "multi_choice": "Select all choices that are correct.",
+                "fill_in_blank": "Write your answer in the space provided.",
+                "detailed_answer": "Show your work and explain your reasoning.",
+            }.get(q_type, "")
+            heading = f"{ap_label} ({count})" + (f" — {instruction}" if instruction else "")
+        elif paper_type == "quiz":
             heading = label
         else:
             numerals = "一二三四五六七八九十"
@@ -1412,7 +1440,7 @@ class WordExamBuilder:
             "multi_choice": "在每小题给出的四个选项中，有多项符合题目要求；有选错项不得分。",
             "detailed_answer": "解答应写出文字说明、证明过程或演算步骤。",
         }
-        if paper_type != "quiz" and q_type in details:
+        if paper_type not in {"quiz", "ap_exam"} and q_type in details:
             heading = f"{heading} {details[q_type]}"
 
         p.paragraph_format.space_before = Pt(6)
@@ -1427,9 +1455,9 @@ class WordExamBuilder:
         p.paragraph_format.space_after = Pt(4)
         p.paragraph_format.keep_with_next = True
         text = (
-            "Section I: Multiple Choice（42 题，85 分钟）"
+            "Section I: Multiple Choice (42 questions, 85 minutes)"
             if section == "multiple_choice"
-            else "Section II: Free Response（4 题，95 分钟）"
+            else "Section II: Free Response (4 questions, 95 minutes)"
         )
         run = p.add_run(text)
         _set_run_font(run, 12, bold=True, cjk_font=CJK_HEADING_FONT)

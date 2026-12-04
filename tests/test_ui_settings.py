@@ -3,6 +3,7 @@
 import ast
 import json
 import os
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -38,6 +39,7 @@ def test_index_route_serves_visibility_and_keeps_other_workspaces(monkeypatch, e
     route.decorator_list = []
     namespace = {
         "os": os, "json": json, "HTMLResponse": HTMLResponse, "JSONResponse": JSONResponse,
+        "sys": sys, "PROJECT_ROOT": ROOT,
         "STATIC_DIR": ROOT / "static", "STATIC_JS_DIR": ROOT / "static/js",
         "STATIC_CSS_DIR": ROOT / "static/css", "LOCAL_TOKEN": "test-token",
         "SERVER_INSTANCE_ID": "test-instance",
@@ -52,6 +54,7 @@ def test_index_route_serves_visibility_and_keeps_other_workspaces(monkeypatch, e
     assert response.status_code == 200
     assert "no-store" in response.headers["Cache-Control"]
     assert f"window.__qaEnabled = {json.dumps(enabled)}" in html
+    assert f"window.__qsmithDevHotReload = {json.dumps((ROOT / '.git').exists() and not getattr(sys, 'frozen', False))}" in html
     assert f"window.__processingLimits = {json.dumps(public_processing_limits())}" in html
     for marker in ('id="appNavQa"', 'id="ws-btn-qa"', 'id="qaWorkspaceSection"', '/static/js/qa-data.js', '/static/js/qa.js'):
         assert (marker in html) is enabled

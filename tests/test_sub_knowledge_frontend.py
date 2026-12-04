@@ -71,5 +71,9 @@ def test_additional_path_pickers_use_chips_search_and_grouped_popovers():
     assert "renderParsedCardSubKnowledgeSummary" in importer
     assert "sub-knowledge-group" in editor
     assert "sub-knowledge-option-scope" in editor
-    assert "zoom: 1.15;" in css
+    # Fractional zoom made the glass-card KaTeX look like a scaled screenshot;
+    # readability is carried by explicit font sizes instead.
+    assert "zoom: 1.15;" not in css
+    assert "#parsedCardsContainer .parsed-card-body > .parsed-card-preview" in css
+    assert "font-size: 18px;" in css
     assert "parsedQuestionSubKnowledgeCount" in importer

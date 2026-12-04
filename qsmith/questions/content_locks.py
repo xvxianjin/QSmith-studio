@@ -278,6 +278,34 @@ def _restore_lock_in_text(value: str, lock: ContentLock) -> tuple[str, int, bool
     return text, count, modified
 
 
+_NUMERIC_LOCK_REFERENCE = re.compile(r"\[\[\s*(\d{4})\s*\]\]")
+
+
+def _numeric_lock_suffix_map(locks: list[ContentLock]) -> dict[str, ContentLock]:
+    """Map a numeric suffix only when it identifies exactly one source formula."""
+    candidates: dict[str, list[ContentLock]] = defaultdict(list)
+    for lock in locks:
+        match = re.search(r"_(\d{4})$", lock.lock_id)
+        if match:
+            candidates[match.group(1)].append(lock)
+    return {suffix: items[0] for suffix, items in candidates.items() if len(items) == 1}
+
+
+def _expand_numeric_lock_references(value: str, suffix_map: dict[str, ContentLock]) -> tuple[str, int]:
+    """Repair models that returned only the four-digit tail of a formula lock ID."""
+    count = 0
+
+    def replace(match: re.Match) -> str:
+        nonlocal count
+        lock = suffix_map.get(match.group(1))
+        if lock is None:
+            return match.group(0)
+        count += 1
+        return f"[[{lock.lock_id}]]"
+
+    return _NUMERIC_LOCK_REFERENCE.sub(replace, str(value or "")), count
+
+
 def restore_visible_math(
     questions: list[dict[str, Any]],
     locks: list[ContentLock],
@@ -289,6 +317,7 @@ def restore_visible_math(
         "math_locks_overwritten": 0,
         "math_locks_missing": 0,
         "math_locks_duplicated": 0,
+        "math_locks_numeric_recovered": 0,
     }
     missing: list[str] = []
     duplicated: list[str] = []
@@ -296,6 +325,16 @@ def restore_visible_math(
 
     # Work on copies: a later missing ID must not leave earlier formulas restored.
     staged = [dict(question) for question in questions]
+    suffix_map = _numeric_lock_suffix_map(locks)
+    for question in staged:
+        for field in ("content", "answer_markdown"):
+            value = question.get(field, "")
+            if not isinstance(value, str):
+                continue
+            expanded, count = _expand_numeric_lock_references(value, suffix_map)
+            if count:
+                question[field] = expanded
+                report["math_locks_numeric_recovered"] += count
     for lock in locks:
         occurrences: list[tuple[int, dict[str, Any], str, str, int, bool]] = []
         total = 0
@@ -1592,6 +1631,17 @@ def reconcile_visible_math(
         ignored_source_notes.append('原题 ' + '、'.join(placeholders) + ' 仅为“待补充”占位，已单独标注，未作为遗漏题。')
     content_parts = [index for index, part in enumerate(parts) if part.field == 'content']
     staged = [dict(question) for question in questions]
+    suffix_map = _numeric_lock_suffix_map(locks)
+    numeric_recovered = 0
+    for question in staged:
+        for field in ('content', 'answer_markdown'):
+            value = question.get(field, '')
+            if not isinstance(value, str):
+                continue
+            expanded, count = _expand_numeric_lock_references(value, suffix_map)
+            if count:
+                question[field] = expanded
+                numeric_recovered += count
     output_formulas = {
         (index, field): _formulas(str(question.get(field) or ''), by_id, literal_ranges=(
             markdown_literal_ranges(str(question.get(field) or '')) if not tex_comments else ()
@@ -1774,6 +1824,12 @@ def reconcile_visible_math(
         elif str(staged[q_index].get('answer_markdown') or '').replace('[EXTRACTED_ORIGINAL]', '').strip():
             review(q_index, '无法在原文中唯一定位对应答案，需核对答案是否来自原卷。', part_index)
 
+    for q_index, question in enumerate(staged):
+        for field, label in (('content', '题干'), ('answer_markdown', '原版答案')):
+            residual_numeric = _NUMERIC_LOCK_REFERENCE.findall(str(question.get(field) or ''))
+            if residual_numeric:
+                review(q_index, f'{label}含未还原的公式占位编号 [[{residual_numeric[0]}]]，请对照原文补全。')
+
     # Apply replacements only after every match has been analyzed. Known IDs can
     # still be displayed as formulas on review cards; they never certify a slot
     # belonging to another source position. Unknown IDs are readable review text.
@@ -1846,6 +1902,7 @@ def reconcile_visible_math(
         'math_locks_duplicated': sum(count > 1 for lock_id, count in id_counts.items() if lock_id in by_id),
         'math_locks_by_id': len(by_id_verified),
         'math_locks_by_content': len(by_content_verified),
+        'math_locks_numeric_recovered': numeric_recovered,
         'source_review_count': sum(bool((q.get('source_review') or {}).get('required')) for q in staged),
         'source_matches': [
             {

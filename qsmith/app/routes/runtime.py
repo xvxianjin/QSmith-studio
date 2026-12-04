@@ -43,7 +43,7 @@ def read_index():
             html_content = f.read()
         qa_enabled = community_qa_enabled()
         html_content = render_qa_visibility(html_content, enabled=qa_enabled)
-        js_files = ['api.js', 'image-resize.js', 'course.js', 'editor.js', 'ocr.js', 'import-formula-review.js', 'import.js', 'document-import-session.js', 'paper.js', 'dashboard.js', 'workspace.js', 'qa-data.js', 'qa.js']
+        js_files = ['api.js', 'image-resize.js', 'course.js', 'editor.js', 'ocr.js', 'import-formula-review.js', 'import.js', 'document-import-session.js', 'paper.js', 'dashboard.js', 'workspace.js', 'qa-data.js', 'qa.js', 'dev-hot-reload.js']
         for js in js_files:
             js_path = str(_core.STATIC_JS_DIR / js)
             mtime = int(_core.os.path.getmtime(js_path)) if _core.os.path.exists(js_path) else 0
@@ -55,7 +55,8 @@ def read_index():
         fav_path = str(_core.STATIC_DIR / 'favicon.png')
         fav_mtime = int(_core.os.path.getmtime(fav_path)) if _core.os.path.exists(fav_path) else 0
         html_content = html_content.replace('/static/favicon.png', f'/static/favicon.png?v={fav_mtime}')
-        token_script = f'<script>window.__localToken = "{_core.LOCAL_TOKEN}"; window.__serverInstanceId = "{_core.SERVER_INSTANCE_ID}"; window.__qaEnabled = {_core.json.dumps(qa_enabled)}; window.__pdfCloudOnly = {_core.json.dumps(_core.PDF_CLOUD_ONLY)}; window.__processingLimits = {_core.json.dumps(_core.public_processing_limits())};</script>'
+        dev_hot_reload = (_core.PROJECT_ROOT / '.git').exists() and not getattr(sys, 'frozen', False)
+        token_script = f'<script>window.__localToken = "{_core.LOCAL_TOKEN}"; window.__serverInstanceId = "{_core.SERVER_INSTANCE_ID}"; window.__qaEnabled = {_core.json.dumps(qa_enabled)}; window.__pdfCloudOnly = {_core.json.dumps(_core.PDF_CLOUD_ONLY)}; window.__processingLimits = {_core.json.dumps(_core.public_processing_limits())}; window.__qsmithDevHotReload = {_core.json.dumps(dev_hot_reload)};</script>'
         html_content = html_content.replace('<head>', f'<head>\n    {token_script}')
         html_content = html_content.replace('</body>', '<script src="/static/js/storage-status.js"></script></body>')
         res = _core.HTMLResponse(content=html_content)

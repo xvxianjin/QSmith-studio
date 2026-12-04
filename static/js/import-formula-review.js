@@ -195,8 +195,8 @@ function mountParsedFormulaPreview(container, prepared, q, index) {
             button.classList.toggle('formula-review-locating', !!locating);
             button.setAttribute('aria-label', `${locating ? '选择' : '审核'}公式 ${entry.formula}`);
             button.title = locating ? '点击定位待核对公式'
-                : pending ? '公式待审核，点击接受、修改或从原 PDF 截图'
-                    : '点击检查、修改或从原 PDF 截图识别此公式';
+                : pending ? '公式待审核，点击接受、修改或从原页截图'
+                    : '点击检查、修改或从原页截图识别此公式';
             renderParsedFormulaMath(button, entry.formula, entry.display);
             button.onclick = () => {
                 let notice = locating || (q.source_review?.formula_notices || []).find(item => {
@@ -297,6 +297,16 @@ function applyParsedFormulaCandidate(target, candidate, accept = false) {
     return true;
 }
 
+function formulaSourcePageSearchText(target) {
+    const value = String(target?.source || '');
+    const start = Number.isSafeInteger(target?.start) ? target.start : 0;
+    const end = Number.isSafeInteger(target?.end) ? target.end : start;
+    const before = value.slice(Math.max(0, start - 240), start);
+    const after = value.slice(end, Math.min(value.length, end + 600));
+    const formula = String(target?.notice?.formula || '');
+    return before + '\x00' + after + (formula ? '\x00' + formula : '') || value.slice(0, 400);
+}
+
 function openParsedFormulaReview(index, notice, anchor) {
     closeParsedFormulaReview();
     const question = parsedQuestionsData[index];
@@ -305,6 +315,8 @@ function openParsedFormulaReview(index, notice, anchor) {
     if (!input || !range || input.value !== notice.formula_source) return;
     const target = {index, question, notice, source: input.value, start: range[0], end: range[1],
         generation: parsedQuestionsGeneration, card: document.getElementById(`parsed-card-${index}`)};
+    const wordSource = window.currentDocumentType === 'docx'
+        || question?.source_review?.verification?.document_type === 'docx';
     const panel = document.createElement('section');
     panel.className = 'formula-review-popover';
     panel.setAttribute('role', 'dialog');
@@ -314,7 +326,7 @@ function openParsedFormulaReview(index, notice, anchor) {
         <p class="formula-review-hint">请对照原页检查字母、希腊符号、上下标和正负号。</p>
         <label class="formula-review-editor" hidden>修改公式 <span>LaTeX</span><textarea rows="3" aria-label="修改公式 LaTeX" spellcheck="false"></textarea></label>
         <p class="formula-review-error" hidden>公式暂时无法渲染，请检查输入。</p>
-        <div class="formula-review-actions"><button type="button" class="formula-review-accept">接受</button><button type="button" class="formula-review-edit">修改</button><button type="button" class="formula-review-crop">从原 PDF 截图识别</button></div>`;
+        <div class="formula-review-actions"><button type="button" class="formula-review-accept">接受</button><button type="button" class="formula-review-edit">修改</button><button type="button" class="formula-review-crop">${wordSource ? '从原 Word 截图识别' : '从原页截图识别'}</button></div>`;
     document.body.append(panel);
     const abort = new AbortController();
     parsedFormulaPopover = {element: panel, anchor, abort};
@@ -340,15 +352,43 @@ function openParsedFormulaReview(index, notice, anchor) {
         position();
     };
     const crop = panel.querySelector('.formula-review-crop');
-    crop.disabled = !window.pdfPageImages?.length;
-    crop.title = crop.disabled ? '当前导入没有 PDF 原页' : '';
-    crop.onclick = () => {
+    crop.disabled = !(window.pdfPageImages?.length || window.currentPdfTaskId);
+    crop.title = crop.disabled ? '当前导入没有可供截图的原页' : '';
+    crop.onclick = async () => {
         if (!parsedFormulaTargetIsCurrent(target)) return closeParsedFormulaReview();
-        closeParsedFormulaReview();
         const pages = [...new Set(question.source_review?.source_pages || [])]
             .filter(page => Number.isInteger(page) && window.pdfPageNumbers.includes(page));
+        let pageNumber = pages.length === 1 ? pages[0] : null;
+        let focusBox = null;
+        const searchText = formulaSourcePageSearchText(target);
+        if (!window.pdfPageImages?.length || (searchText && window.currentPdfTaskId)) {
+            const originalLabel = crop.textContent;
+            crop.disabled = true;
+            crop.textContent = !window.pdfPageImages?.length
+                ? (wordSource ? '正在渲染原 Word 页面…' : '正在渲染原文档页面…')
+                : '正在定位原页…';
+            try {
+                const ready = await window.ensureImportPageImages?.(searchText);
+                if (!ready) throw new Error('无法取得原文档页面，暂时不能截图识别公式。');
+                if (!pageNumber && ready.pageNumber) pageNumber = ready.pageNumber;
+                if (Array.isArray(ready.focusBox) && ready.focusBox.length === 4
+                        && (!ready.pageNumber || !pageNumber || ready.pageNumber === pageNumber)) {
+                    focusBox = ready.focusBox;
+                }
+            } catch (error) {
+                crop.disabled = false;
+                crop.textContent = originalLabel;
+                if (typeof window.showToast === 'function') {
+                    window.showToast(error.message || '无法取得原文档页面。', 'error');
+                }
+                return;
+            }
+            if (!parsedFormulaTargetIsCurrent(target)) return closeParsedFormulaReview();
+        }
+        closeParsedFormulaReview();
         openPdfCropModalForQuestion(index, {targetField: notice.field,
-            ...(pages.length === 1 ? {pageNumber: pages[0]} : {}),
+            ...(pageNumber ? {pageNumber} : {}),
+            ...(focusBox ? {focusBox} : {}),
             formulaReview: {target, field: notice.field, selection: {start: target.start, end: target.end}}});
     };
     function position() {
@@ -457,7 +497,9 @@ async function finishParsedFormulaScreenshotReview(session, croppedUrl) {
         result.hidden = true;
         session.formulaResultReady = false;
         document.getElementById('pdfCropModal').classList.remove('formula-crop-reviewing');
-        document.getElementById('pdfCropTargetInstructions').textContent = '请在下方原 PDF 页面中框选当前待审核公式，确认后进行专门识别。';
+        document.getElementById('pdfCropTargetInstructions').textContent = window.currentDocumentType === 'docx'
+            ? '请在下方原 Word 页面中框选当前待审核公式，确认后进行专门识别。'
+            : '请在下方原 PDF 页面中框选当前待审核公式，确认后进行专门识别。';
         clearPdfCropSelection();
     };
     result.scrollIntoView({block: 'nearest'});

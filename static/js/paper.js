@@ -129,22 +129,33 @@
         return active ? active.subject : 'math';
     }
 
-    function defaultPaperSubject() {
+    function isApPaper(meta) {
+        return Boolean(meta && (meta.paper_type === 'ap_exam' || meta.paper_type === 'ap_practice'));
+    }
+
+    function defaultPaperSubject(meta = window.PaperStore.meta) {
+        if (isApPaper(meta)) return 'Physics';
         return courseSubject() === 'math' ? '数 学' : '物 理';
     }
 
     function paperSubjectLabel(meta = window.PaperStore.meta) {
         const value = meta && meta.subject_label;
-        return (value === null || value === undefined) ? defaultPaperSubject() : String(value);
+        return (value === null || value === undefined) ? defaultPaperSubject(meta) : String(value);
     }
 
     function paperPageFooter(meta, pageIndex, totalPages) {
         const label = paperSubjectLabel(meta);
+        if (isApPaper(meta)) {
+            return `${label ? escapeHtml(label) + ' &nbsp; ' : ''}Page ${pageIndex + 1} of ${totalPages}`;
+        }
         return `${label ? escapeHtml(label) + ' &nbsp; ' : ''}第 ${pageIndex + 1} 页 (共 ${totalPages} 页)`;
     }
 
     function paperPageFooterText(meta, pageIndex, totalPages) {
         const label = paperSubjectLabel(meta);
+        if (isApPaper(meta)) {
+            return `${label ? label + '　 ' : ''}Page ${pageIndex + 1} of ${totalPages}`;
+        }
         return `${label ? label + '　 ' : ''}第 ${pageIndex + 1} 页 (共 ${totalPages} 页)`;
     }
 
@@ -2397,13 +2408,13 @@
                     <!-- Row 1: Header Stats & Solution Space Config -->
                     <div class="flex items-center justify-between flex-wrap gap-2 pb-2 border-b border-slate-100 dark:border-slate-800/60">
                         <div class="flex items-center space-x-3">
-                            <div class="flex items-center space-x-1.5 px-3 py-1 rounded-xl bg-brand-50 text-brand-700 font-bold text-xs border border-brand-200/60 dark:bg-brand-900/40 dark:text-brand-200 dark:border-brand-900">
+                            <div class="flex items-center space-x-1.5 px-3 py-1 rounded-xl bg-brand-50 text-brand-700 font-bold text-sm border border-brand-200/60 dark:bg-brand-900/40 dark:text-brand-200 dark:border-brand-900">
                                 <span>${cartIncomplete ? '已加载总分' : '总分'}: ${totalScore} 分</span>
                                 <span class="text-slate-400 font-normal">|</span>
                                 <span>${cartIncomplete ? `已加载 ${totalCount} / 已选 ${cart.length} 题` : `${totalCount} 题`}</span>
                             </div>
                             <!-- Difficulty ratio bar -->
-                            <div class="hidden xl:flex items-center space-x-1.5 text-xs">
+                            <div class="hidden xl:flex items-center space-x-1.5 text-sm">
                                 <span class="text-slate-400 font-medium">难度比:</span>
                                 <div class="w-20 h-2 rounded-full bg-slate-200 overflow-hidden flex dark:bg-slate-700" title="普通题: ${easyPct}% | 挑战题: ${medPct}% | 强基题: ${hardPct}%">
                                     <div class="bg-emerald-500 h-full" style="width: ${easyPct}%"></div>
@@ -2412,13 +2423,13 @@
                                 </div>
                             </div>
                             <!-- Solution Space Selector -->
-                            <div class="flex items-center space-x-1 text-xs">
+                            <div class="flex items-center space-x-1 text-sm">
                                 <span class="text-slate-500 font-semibold dark:text-slate-300 flex items-center space-x-1">
                                     <i class="fa-solid fa-arrows-up-down text-brand-500"></i>
                                     <span>留白:</span>
                                 </span>
                                 <select onchange="window.updateGlobalSolutionSpace(this.value)"
-                                    class="px-2 py-1 text-xs rounded-xl border border-brand-200/80 bg-brand-50/60 text-brand-900 font-bold focus:ring-2 focus:ring-brand-500 focus:outline-none dark:bg-brand-900/50 dark:border-brand-900 dark:text-brand-200">
+                                    class="px-2 py-1 text-sm rounded-xl border border-brand-200/80 bg-brand-50/60 text-brand-900 font-bold focus:ring-2 focus:ring-brand-500 focus:outline-none dark:bg-brand-900/50 dark:border-brand-900 dark:text-brand-200">
                                     ${meta.paper_type === 'exam_19' ? `
                                         <option value="0.0" ${(parseFloat(meta.solution_space_default !== undefined ? meta.solution_space_default : '0.0') === 0.0) ? 'selected' : ''}>0 cm (不留白)</option>
                                         <option value="3.0" ${(parseFloat(meta.solution_space_default !== undefined ? meta.solution_space_default : '0.0') === 3.0) ? 'selected' : ''}>3 cm (紧凑留白)</option>
@@ -2856,7 +2867,9 @@
                     block.node.className = 'paper-page-block paper-solution-continuation';
                     block.node.style.height = `${block.height}px`;
                     block.node.dataset.solutionSpaceContinuationQid = String(block.questionId);
-                    block.node.innerHTML = '<span class="paper-solution-continuation-label">作答留白（续）</span>';
+                    const continuationLabel = isApPaper(meta)
+                        ? 'Solution space (continued)' : '作答留白（续）';
+                    block.node.innerHTML = `<span class="paper-solution-continuation-label">${continuationLabel}</span>`;
                 } else if (block.zone && block.allocatedSpaceHeight !== undefined) {
                     block.zone.style.height = `${block.allocatedSpaceHeight}px`;
                 }
@@ -2957,6 +2970,7 @@
         let secIdx = 0;
         const isExam19 = (meta.paper_type === 'exam_19');
         const isApExam = (meta.paper_type === 'ap_exam');
+        const isApPractice = (meta.paper_type === 'ap_practice');
         const fixedSectionOrder = isExam19 || isApExam;
         let globalQIndex = 1;
 
@@ -2993,6 +3007,25 @@
                 } else {
                     secHeaderText = `${secNum}、${qType === 'detailed_answer' ? '解答题' : typeLabel}`;
                 }
+            } else if (isApExam || isApPractice) {
+                const questionWord = count === 1 ? 'question' : 'questions';
+                const instruction = writtenType
+                    ? 'Show your work and explain your reasoning.'
+                    : (qType === 'multi_choice'
+                        ? 'Select all choices that are correct.'
+                        : 'Choose the single best answer for each question.');
+                if (isApExam) {
+                    const sectionLabel = writtenType
+                        ? 'Section II: Free Response'
+                        : 'Section I: Multiple Choice';
+                    const minutes = writtenType ? 95 : 85;
+                    secHeaderText = `${sectionLabel} (${count} ${questionWord}, ${minutes} minutes) — ${instruction}`;
+                } else {
+                    const typeLabelEn = writtenType
+                        ? 'Free Response Questions'
+                        : (qType === 'fill_in_blank' ? 'Fill in the Blank' : 'Multiple Choice Questions');
+                    secHeaderText = `${typeLabelEn} (${count} ${questionWord}) — ${instruction}`;
+                }
             } else {
                 if (qType === 'single_choice') {
                     secHeaderText = `${secNum}、选择题：本题共 ${count} 小题，每小题 ${unitScore} 分，共 ${secScore} 分。在每小题给出的四个选项中，只有一项是符合题目要求的。`;
@@ -3002,11 +3035,6 @@
                     secHeaderText = `${secNum}、填空题：本题共 ${count} 小题，每小题 ${unitScore} 分，共 ${secScore} 分。`;
                 } else {
                     secHeaderText = `${secNum}、${qType === 'detailed_answer' ? '解答题' : typeLabel}：本题共 ${count} 小题，共 ${secScore} 分。解答应写出文字说明、证明过程或演算步骤。`;
-                }
-                if (isApExam) {
-                    secHeaderText = (writtenType
-                        ? 'Section II: Free Response（4 题，95 分钟）　'
-                        : 'Section I: Multiple Choice（42 题，85 分钟）　') + secHeaderText;
                 }
             }
 
