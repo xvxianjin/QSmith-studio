@@ -3593,37 +3593,41 @@
 
         // Helper string mappings
         function getDifficultyColor(val) {
-            if (!val) return 'text-slate-600 bg-slate-100 border border-slate-200/60';
+            if (!val) return 'ui-tag ui-tag-muted';
+            if (val === 'easy_error') return 'ui-tag ui-tag-ok';
+            if (val === 'normal') return 'ui-tag ui-tag-ac';
+            if (val === 'challenge') return 'ui-tag ui-tag-bad';
+            if (val === 'qiangji') return 'ui-tag ui-tag-warn';
             if (systemMetadata && Array.isArray(systemMetadata.difficulties) && systemMetadata.difficulties.length > 0) {
                 const found = systemMetadata.difficulties.find(d => d.value === val);
                 if (found && found.color) {
-                    return QSmithSafe.safeClassList(found.color, 'text-slate-600 bg-slate-100 border border-slate-200/60');
+                    return QSmithSafe.safeClassList(found.color, 'ui-tag ui-tag-muted');
                 }
             }
-            if (val === 'easy_error') return 'text-green-600 bg-green-50 border border-green-200/60';
-            if (val === 'normal') return 'text-blue-600 bg-blue-50 border border-blue-200/60';
-            if (val === 'challenge') return 'text-red-600 bg-red-50 border border-red-200/60';
-            if (val === 'qiangji') return 'text-purple-600 bg-purple-50 border border-purple-200/60';
-            return 'text-slate-600 bg-slate-100 border border-slate-200/60';
+            return 'ui-tag ui-tag-muted';
         }
         window.getDifficultyColor = getDifficultyColor;
 
         function getDifficultyBadge(diff) {
             if (!systemMetadata || !systemMetadata.difficulties || systemMetadata.difficulties.length === 0) {
-                if (diff === 'easy_error') return '<span class="text-[9px] font-bold text-green-600 bg-green-50 px-1.5 py-0.5 rounded">易错</span>';
-                if (diff === 'normal') return '<span class="text-[9px] font-bold text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded">常规</span>';
-                if (diff === 'challenge') return '<span class="text-[9px] font-bold text-red-600 bg-red-50 px-1.5 py-0.5 rounded">挑战</span>';
-                if (diff === 'qiangji') return '<span class="text-[9px] font-bold text-purple-600 bg-purple-50 px-1.5 py-0.5 rounded">强基</span>';
-                return '<span class="text-[9px] font-bold text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded">未定</span>';
+                if (diff === 'easy_error') return '<span class="ui-tag ui-tag-ok">易错</span>';
+                if (diff === 'normal') return '<span class="ui-tag ui-tag-ac">常规</span>';
+                if (diff === 'challenge') return '<span class="ui-tag ui-tag-bad">挑战</span>';
+                if (diff === 'qiangji') return '<span class="ui-tag ui-tag-warn">强基</span>';
+                return '<span class="ui-tag ui-tag-muted">未定</span>';
             }
             const found = systemMetadata.difficulties.find(d => d.value === diff);
             if (found) {
                 // Strip emojis (symbols) from label to keep badge clean and neat
                 const cleanLabel = String(found.label || '').replace(/[\u2700-\u27BF]|[\uE000-\uF8FF]|\uD83C[\uDC00-\uDFFF]|\uD83D[\uDC00-\uDFFF]|[\u2011-\u26FF]|\uD83E[\uDD00-\uDFFF]/g, '').trim();
-                const colorClass = QSmithSafe.safeClassList(found.color, 'text-slate-600 bg-slate-100');
-                return `<span class="text-[9px] font-bold ${colorClass} px-1.5 py-0.5 rounded">${QSmithSafe.escapeText(cleanLabel)}</span>`;
+                const fallbackClass = diff === 'easy_error' ? 'ui-tag ui-tag-ok'
+                    : diff === 'normal' ? 'ui-tag ui-tag-ac'
+                    : diff === 'challenge' ? 'ui-tag ui-tag-bad'
+                    : diff === 'qiangji' ? 'ui-tag ui-tag-warn'
+                    : 'ui-tag ui-tag-muted';
+                return `<span class="${fallbackClass}">${QSmithSafe.escapeText(cleanLabel)}</span>`;
             }
-            return `<span class="text-[9px] font-bold text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded">${QSmithSafe.escapeText(diff)}</span>`;
+            return `<span class="ui-tag ui-tag-muted">${QSmithSafe.escapeText(diff)}</span>`;
         }
 
         function getTypeText(type) {
@@ -3657,7 +3661,8 @@
 
         // Global Theme Color and Dark Mode Management
         window.changeTheme = function(themeName, save = true) {
-            const themes = ['theme-obsidian', 'theme-violet', 'theme-emerald', 'theme-ocean', 'theme-amber', 'theme-crimson'];
+            const themes = ['theme-indigo', 'theme-obsidian', 'theme-violet', 'theme-emerald', 'theme-ocean', 'theme-amber', 'theme-crimson'];
+            const resolvedTheme = themes.includes(`theme-${themeName}`) ? themeName : 'indigo';
             
             // Remove all themes from document root and body
             themes.forEach(t => {
@@ -3666,7 +3671,7 @@
             });
             
             // Apply selected theme
-            const newThemeClass = `theme-${themeName}`;
+            const newThemeClass = `theme-${resolvedTheme}`;
             document.documentElement.classList.add(newThemeClass);
             document.body.classList.add(newThemeClass);
 
@@ -3675,6 +3680,7 @@
             const nameSpan = document.getElementById('currentThemeName');
             if (dot && nameSpan) {
                 const colorMap = {
+                    'indigo': '#4f46e5',
                     'obsidian': '#0f172a',
                     'violet': '#8b5cf6',
                     'ocean': '#0ea5e9',
@@ -3682,16 +3688,16 @@
                     'amber': '#f59e0b',
                     'crimson': '#f43f5e'
                 };
-                dot.style.backgroundColor = colorMap[themeName] || '#0f172a';
-                nameSpan.textContent = getThemeChineseName(themeName);
+                dot.style.backgroundColor = colorMap[resolvedTheme] || '#4f46e5';
+                nameSpan.textContent = getThemeChineseName(resolvedTheme);
             }
             
             // Update check marks
-            const themesOnly = ['obsidian', 'violet', 'ocean', 'emerald', 'amber', 'crimson'];
+            const themesOnly = ['indigo', 'obsidian', 'violet', 'ocean', 'emerald', 'amber', 'crimson'];
             themesOnly.forEach(t => {
                 const check = document.getElementById(`check-${t}`);
                 if (check) {
-                    if (t === themeName) {
+                    if (t === resolvedTheme) {
                         check.classList.remove('hidden');
                     } else {
                         check.classList.add('hidden');
@@ -3700,9 +3706,9 @@
             });
             
             if (save) {
-                localStorage.setItem('theme-color', themeName);
+                localStorage.setItem('theme-color', resolvedTheme);
                 if (typeof showToast === 'function') {
-                    showToast(`已切换至 ${getThemeChineseName(themeName)} 配色`);
+                    showToast(`已切换至 ${getThemeChineseName(resolvedTheme)} 配色`);
                 }
             }
         };
@@ -3750,20 +3756,26 @@
             closeThemeDropdown();
         };
 
-        window.toggleDarkMode = function() {
-            const isDark = document.documentElement.classList.toggle('dark');
+        function applyDarkModeState(isDark) {
+            document.documentElement.classList.toggle('dark', isDark);
             document.body.classList.toggle('dark', isDark);
-            
-            localStorage.setItem('dark-mode', isDark);
+            document.documentElement.dataset.theme = isDark ? 'dark' : 'light';
             updateDarkModeIcon(isDark);
-            
+        }
+
+        window.toggleDarkMode = function() {
+            const isDark = !document.documentElement.classList.contains('dark');
+            applyDarkModeState(isDark);
+            try { localStorage.setItem('dark-mode', String(isDark)); } catch (e) {}
+
             if (typeof showToast === 'function') {
-                showToast(isDark ? '已开启优雅夜间模式 🌙' : '已返回亮色模式 ☀️');
+                showToast(isDark ? '已开启深色模式' : '已切换浅色模式');
             }
         };
 
         function getThemeChineseName(themeName) {
             const names = {
+                'indigo': '靛青',
                 'obsidian': '曜石黑',
                 'violet': '罗兰紫',
                 'emerald': '翡翠绿',
@@ -3780,26 +3792,42 @@
                 btn.innerHTML = isDark 
                     ? '<i class="fa-solid fa-sun text-xs text-amber-500"></i>' 
                     : '<i class="fa-solid fa-moon text-xs"></i>';
-                btn.title = isDark ? '切换亮色模式' : '切换夜间模式';
+                btn.title = isDark ? '切换浅色模式' : '切换深色模式';
+            }
+            const navBtn = document.getElementById('appNavDarkMode');
+            if (navBtn) {
+                const icon = navBtn.querySelector('i');
+                if (icon) {
+                    icon.className = isDark ? 'fa-solid fa-sun' : 'fa-solid fa-moon';
+                }
             }
         }
 
+        function resolveDarkModePreference() {
+            let saved = null;
+            try { saved = localStorage.getItem('dark-mode'); } catch (e) {}
+            if (saved !== null) return saved === 'true';
+            return Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        }
+
         function initTheme() {
-            const savedTheme = localStorage.getItem('theme-color') || 'violet';
-            const savedDarkMode = localStorage.getItem('dark-mode') === 'true';
-            
-            // Apply saved theme color without triggering toast
+            let savedTheme = 'indigo';
+            try { savedTheme = localStorage.getItem('theme-color') || 'indigo'; } catch (e) {}
             window.changeTheme(savedTheme, false);
-            
-            // Apply saved dark mode status
-            if (savedDarkMode) {
-                document.documentElement.classList.add('dark');
-                document.body.classList.add('dark');
-                updateDarkModeIcon(true);
-            } else {
-                document.documentElement.classList.remove('dark');
-                document.body.classList.remove('dark');
-                updateDarkModeIcon(false);
+            applyDarkModeState(resolveDarkModePreference());
+
+            if (window.matchMedia) {
+                const mq = window.matchMedia('(prefers-color-scheme: dark)');
+                const onSystemThemeChange = (event) => {
+                    let saved = null;
+                    try { saved = localStorage.getItem('dark-mode'); } catch (e) {}
+                    if (saved === null) applyDarkModeState(Boolean(event.matches));
+                };
+                if (typeof mq.addEventListener === 'function') {
+                    mq.addEventListener('change', onSystemThemeChange);
+                } else if (typeof mq.addListener === 'function') {
+                    mq.addListener(onSystemThemeChange);
+                }
             }
         }
 

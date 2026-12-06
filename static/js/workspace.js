@@ -39,6 +39,8 @@
         });
         const title = document.getElementById('currentWorkspaceName');
         if (title) title.textContent = workspaceName;
+        const crumbTitle = document.getElementById('shellWorkspaceTitle');
+        if (crumbTitle) crumbTitle.textContent = workspaceName;
 
         for (const id of workspaceIds) {
             document.getElementById(`ws-check-${id}`)?.classList.toggle('hidden', id !== workspaceId);

@@ -15,9 +15,12 @@
     <script>
         // Prevent theme and workspace flash
         (function() {
-            const savedTheme = localStorage.getItem('theme-color') || 'violet';
-            const savedDarkMode = localStorage.getItem('dark-mode') === 'true';
+            const savedTheme = localStorage.getItem('theme-color') || 'indigo';
+            const savedDarkPref = localStorage.getItem('dark-mode');
+            const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+            const savedDarkMode = savedDarkPref === null ? prefersDark : savedDarkPref === 'true';
             document.documentElement.classList.add(`theme-${savedTheme}`);
+            document.documentElement.dataset.theme = savedDarkMode ? 'dark' : 'light';
             if (savedDarkMode) {
                 document.documentElement.classList.add('dark');
             }
@@ -26,6 +29,7 @@
         })();
 
         tailwind.config = {
+            darkMode: 'class',
             theme: {
                 extend: {
                     colors: {
@@ -73,91 +77,6 @@
     <script src="/static/lib/dompurify/purify.min.js"></script>
 
     <link rel="stylesheet" href="/static/css/app.css">
-    <style>
-        .app-course-switcher {
-            display: flex;
-            flex-direction: column;
-            gap: 0.4rem;
-            margin: 0.55rem 0.35rem 0.15rem;
-            padding: 0.7rem 0.75rem 0.65rem;
-            border: 1px solid rgba(148, 163, 184, 0.28);
-            border-radius: 0.75rem;
-            background: rgba(248, 250, 252, 0.72);
-        }
-        .app-course-heading {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 0.4rem;
-            min-width: 0;
-        }
-        .app-course-label {
-            font-size: 0.7rem;
-            font-weight: 700;
-            color: #64748b;
-            white-space: nowrap;
-        }
-        .app-course-field {
-            position: relative;
-            display: flex;
-            align-items: center;
-            min-width: 0;
-        }
-        .app-course-select {
-            width: 100%;
-            flex: 1;
-            min-width: 0;
-            padding: 0.15rem 1.1rem 0.15rem 0;
-            appearance: none;
-            -webkit-appearance: none;
-            font-size: 0.875rem;
-            font-weight: 600;
-            line-height: 1.4;
-            color: #1e293b;
-            background: transparent;
-            border: 0;
-            border-radius: 0.4rem;
-            outline: none;
-            cursor: pointer;
-        }
-        .app-course-select:focus-visible {
-            outline: 2px solid rgba(139, 92, 246, 0.55);
-            outline-offset: 3px;
-        }
-        .app-course-chevron {
-            position: absolute;
-            right: 0.15rem;
-            top: 50%;
-            display: inline-flex;
-            align-items: center;
-            transform: translateY(-50%);
-            color: #94a3b8;
-            font-size: 0.58rem;
-            pointer-events: none;
-        }
-        .app-course-status {
-            flex-shrink: 0;
-            padding: 0.12rem 0.4rem;
-            border-radius: 999px;
-            font-size: 0.65rem;
-            font-weight: 700;
-        }
-        .app-course-status.is-open {
-            color: #047857;
-            background: #d1fae5;
-        }
-        .app-course-status.is-readonly {
-            color: #92400e;
-            background: #fef3c7;
-        }
-        .dark .app-course-switcher {
-            border-color: rgba(71, 85, 105, 0.55);
-            background: rgba(15, 23, 42, 0.55);
-        }
-        .dark .app-course-label { color: #cbd5e1; }
-        .dark .app-course-select { color: #e2e8f0; }
-        .dark .app-course-chevron { color: #94a3b8; }
-    </style>
 </head>
 <body class="h-screen overflow-hidden text-slate-800 font-sans antialiased flex">
 
@@ -216,7 +135,7 @@
                 <i class="fa-solid fa-gear" aria-hidden="true"></i>
                 <span>系统设置</span>
             </button>
-            <button type="button" class="app-nav-item app-nav-utility" onclick="toggleDarkMode()">
+            <button type="button" id="appNavDarkMode" class="app-nav-item app-nav-utility" onclick="toggleDarkMode()">
                 <i class="fa-solid fa-circle-half-stroke" aria-hidden="true"></i>
                 <span>明暗模式</span>
             </button>
@@ -267,9 +186,19 @@
                 </div>
             </div>
 
+            <div id="shellBreadcrumb" class="shell-breadcrumb" aria-label="当前位置">
+                <span id="shellWorkspaceTitle" class="shell-workspace-title">工作台</span>
+                <span class="shell-breadcrumb-sep" aria-hidden="true">/</span>
+                <span id="shellCourseCrumb" class="shell-course-crumb"></span>
+            </div>
         </div>
 
         <div id="headerUtilityActions" class="flex items-center space-x-4">
+            <button type="button" id="commandPaletteTrigger" class="shell-cmdk-trigger" onclick="openCommandPalette()" aria-label="打开快捷命令面板 (Ctrl+K)">
+                <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                <span class="shell-cmdk-placeholder">搜索题目、命令…</span>
+                <kbd class="ui-kbd">Ctrl K</kbd>
+            </button>
             <!-- Connection Status -->
             <div id="apiStatusIndicator" class="flex items-center space-x-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600">
                 <span class="h-2 w-2 rounded-full bg-slate-400"></span>
@@ -281,12 +210,17 @@
                 <!-- Dropdown Trigger -->
                 <div class="relative" id="themeDropdownContainer">
                     <button onclick="toggleThemeDropdown(event)" id="themeDropdownBtn" aria-label="切换主题配色" aria-haspopup="menu" aria-expanded="false" class="flex items-center space-x-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-600 hover:bg-white/60 active:scale-95 transition-all focus:outline-none dark:text-slate-200 dark:hover:bg-slate-700/40" title="切换主题配色">
-                        <span id="currentThemeDot" class="w-3.5 h-3.5 rounded-full bg-[#8b5cf6] border border-white"></span>
-                        <span id="currentThemeName">罗兰紫</span>
+                        <span id="currentThemeDot" class="w-3.5 h-3.5 rounded-full bg-[#4f46e5] border border-white"></span>
+                        <span id="currentThemeName">靛青</span>
                         <i class="fa-solid fa-chevron-down text-[9px] text-slate-400 transition-transform duration-200" id="themeDropdownArrow"></i>
                     </button>
                     <!-- Dropdown Menu -->
                     <div id="themeDropdownMenu" role="menu" class="glass-dropdown absolute left-0 mt-2.5 w-36 py-1.5 rounded-2xl border border-slate-200/70 bg-white/95 backdrop-blur-xl shadow-xl transition-all duration-200 scale-90 opacity-0 pointer-events-none origin-top-left z-50">
+                        <button onclick="selectTheme('indigo')" class="glass-dropdown-item w-full px-3.5 py-2 text-xs text-left flex items-center space-x-2 rounded-xl">
+                            <span class="w-2.5 h-2.5 rounded-full bg-[#4f46e5] shrink-0"></span>
+                            <span>靛青</span>
+                            <i class="fa-solid fa-check text-[9px] text-brand-600 dark:text-brand-500 ml-auto hidden" id="check-indigo"></i>
+                        </button>
                         <button onclick="selectTheme('obsidian')" class="glass-dropdown-item w-full px-3.5 py-2 text-xs text-left flex items-center space-x-2 rounded-xl">
                             <span class="w-2.5 h-2.5 rounded-full bg-[#0f172a] shrink-0 border border-slate-400/40"></span>
                             <span>曜石黑</span>
@@ -470,6 +404,11 @@
                         </span>
                         <input type="text" id="searchInput" aria-label="搜索题库" placeholder="搜索题干、解析、来源或标签（#题号）…"
                                class="glass-input w-full pl-8 pr-4 py-1.5 text-xs rounded-xl">
+                    </div>
+                    <div id="bankViewSwitcher" class="ui-seg bank-view-switcher" role="group" aria-label="题库列表视图">
+                        <button type="button" data-bank-view="card" aria-pressed="true" onclick="setBankViewMode('card')">卡片</button>
+                        <button type="button" data-bank-view="compact" aria-pressed="false" onclick="setBankViewMode('compact')">紧凑</button>
+                        <button type="button" data-bank-view="table" aria-pressed="false" onclick="setBankViewMode('table')">表格</button>
                     </div>
                     <div class="bank-management-actions"><button type="button" onclick="openNewQuestionEditor()" class="glass-btn-primary bank-create-btn flex items-center justify-center space-x-1.5 rounded-xl font-medium text-xs">
                             <i class="fa-solid fa-plus text-[10px]"></i>
@@ -2746,6 +2685,7 @@
     <script src="/static/js/paper.js"></script>
     <script src="/static/js/dashboard.js"></script>
     <script src="/static/js/workspace.js"></script>
+    <script src="/static/js/command-palette.js"></script>
     <!-- QA_START -->
     <script src="/static/js/qa-data.js"></script>
     <script src="/static/js/qa.js"></script>
@@ -2937,6 +2877,26 @@
                         </div>
                     </div>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Global Command Palette (Ctrl+K) -->
+    <div id="commandPaletteModal" class="cmdk-backdrop" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="commandPaletteLabel" hidden>
+        <div class="cmdk-dialog" data-modal-surface>
+            <h2 id="commandPaletteLabel" class="sr-only">快捷命令与题目跳转</h2>
+            <div class="cmdk-input-row">
+                <i class="fa-solid fa-magnifying-glass cmdk-search-icon" aria-hidden="true"></i>
+                <input id="commandPaletteInput" type="search" class="cmdk-input" autocomplete="off" spellcheck="false"
+                       placeholder="输入题号（如 #12）、关键词或命令…" aria-label="搜索题目或命令"
+                       aria-autocomplete="list" aria-controls="commandPaletteResults">
+                <kbd class="ui-kbd">Esc</kbd>
+            </div>
+            <div id="commandPaletteResults" class="cmdk-results" role="listbox" aria-label="命令与题目结果"></div>
+            <div class="cmdk-footer">
+                <span><kbd class="ui-kbd">↑↓</kbd> 选择</span>
+                <span><kbd class="ui-kbd">Enter</kbd> 执行</span>
+                <span><kbd class="ui-kbd">Esc</kbd> 关闭</span>
             </div>
         </div>
     </div>

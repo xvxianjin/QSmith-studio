@@ -142,6 +142,13 @@
             status.className = 'app-course-status ' + (writable ? 'is-open' : 'is-readonly');
         }
         host.title = `${active.courseName} · ${active.curriculumName}`;
+        const courseCrumb = document.getElementById('shellCourseCrumb');
+        if (courseCrumb) {
+            courseCrumb.textContent = active.courseId === 'ap_physics_c_em'
+                ? 'AP Physics C: E&M'
+                : active.courseName;
+            courseCrumb.title = active.courseName;
+        }
     }
 
     async function activate(courseId, options = {}) {

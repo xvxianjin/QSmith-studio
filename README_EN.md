@@ -14,7 +14,7 @@ Mathematics is the default, with domestic high-school physics and AP Physics C M
 - **Paper assembly**: an A4 simulation canvas, drag-and-drop ordering, 0–30 cm answer space, one-click A3 answer sheet and the 19-question Gaokao preset.
 - **Export and diagnostics**: high-resolution PDF, editable-formula Word and a complete LaTeX source package, with real PDF pagination and missing-glyph diagnostics before delivery.
 - **Data and sharing**: full backup and restore, question-bank sharing ZIPs, command-line search and a read-only Agent API.
-- **Local first**: the frontend is plain JavaScript with no build step; AI tasks work through the external APIs you configure.
+- **Local first**: the frontend uses plain JavaScript with no build step, offering light and dark workbench themes plus a `Ctrl+K` command palette; AI tasks work through the external APIs you configure.
 
 ## Screenshots
 
@@ -66,7 +66,7 @@ Open `http://127.0.0.1:8000`. Development dependencies, LaTeX/Pandoc, Word impor
 |---|---|
 | [Architecture Overview](docs/architecture/index.md) | Current structure and the AGENTS.md split |
 | [Modules and Packages](docs/architecture/modules.md) | Current modules, per-package README and contract entry points |
-| [Frontend Scripts and Load Order](docs/architecture/frontend.md) | The 12 classic scripts, actual order and dependency boundaries |
+| [Frontend Scripts and Load Order](docs/architecture/frontend.md) | Classic scripts, actual load order and dependency boundaries |
 | [Dependency Direction](docs/architecture/dependencies.md) | Allowed direction, forbidden reverse imports, cycle rules |
 | [Sources of Truth](docs/architecture/sources-of-truth.md) | Paths, version, curriculum resources, documentation boundary |
 | [Release and Privacy](docs/architecture/release-privacy.md) | Git tracking, ignore list, portable package allowlist |

@@ -1587,9 +1587,9 @@ def test_application_shell_navigation_reuses_peer_workspaces():
 
     assert "AP Physics C: E&M" in course_source
     assert "status.hidden = writable" in course_source
-    assert "app-course-heading" in index_source
-    assert "app-course-field" in index_source
-    assert "app-course-chevron" in index_source
+    assert "app-course-heading" in css_source
+    assert "app-course-field" in css_source
+    assert "app-course-chevron" in css_source
 
 
 def test_dashboard_workspace_reuses_read_only_metrics_and_existing_workflows():
@@ -3296,3 +3296,19 @@ def test_generated_tailwind_classes_use_configured_scales():
         )
     }
     assert used_standard_steps <= standard_steps
+
+
+def test_workbench_tokens_and_command_palette_wiring():
+    index_source = _read(INDEX_PATH)
+    css_source = _read(CSS_PATH)
+    runtime_source = _read(PROJECT_ROOT / "qsmith" / "app" / "routes" / "runtime.py")
+
+    assert "--ui-bg:" in css_source
+    assert "--ui-ac:" in css_source
+    assert ".theme-indigo" in css_source
+    assert 'id="commandPaletteModal"' in index_source
+    assert 'id="bankViewSwitcher"' in index_source
+    assert 'id="shellBreadcrumb"' in index_source
+    assert index_source.index("/static/js/command-palette.js") > index_source.index("/static/js/workspace.js")
+    assert "'command-palette.js'" in runtime_source
+

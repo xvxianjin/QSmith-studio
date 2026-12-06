@@ -14,7 +14,7 @@
 - **组卷排版**：A4 仿真画布，拖拽排序，解答题留白 0–30 cm，一键切换 A3 答题卡和高考 19 题预设。
 - **导出与诊断**：高清 PDF、可编辑公式 Word、完整 LaTeX 源码包；导出前可查看实际 PDF 分页和缺字诊断。
 - **数据与分享**：完整备份、恢复、题库分享 ZIP、命令行检索和只读 Agent 取题接口。
-- **本地优先**：前端使用原生 JavaScript，无构建步骤；AI 任务通过你配置的外部 API 工作。
+- **本地优先**：前端使用原生 JavaScript，无构建步骤，提供浅色与深色工作台主题及 `Ctrl+K` 命令面板；AI 任务通过你配置的外部 API 工作。
 
 ## 界面展示
 
@@ -66,7 +66,7 @@ python -m uvicorn main:app --reload
 |---|---|
 | [架构文档总览](docs/architecture/index.md) | 当前结构与 AGENTS.md 的分工 |
 | [模块职责与分包](docs/architecture/modules.md) | 现有模块、各包 README 与 contract 入口 |
-| [前端脚本职责与加载顺序](docs/architecture/frontend.md) | 12 个经典脚本的职责、实际顺序与依赖边界 |
+| [前端脚本职责与加载顺序](docs/architecture/frontend.md) | 经典脚本的职责、实际加载顺序与依赖边界 |
 | [依赖方向与反向禁止](docs/architecture/dependencies.md) | 允许方向、禁止反向依赖、循环判定 |
 | [单一来源](docs/architecture/sources-of-truth.md) | 路径、版本、课程资源、文档边界 |
 | [发布与隐私边界](docs/architecture/release-privacy.md) | Git 跟踪、忽略清单、便携包白名单 |

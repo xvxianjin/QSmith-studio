@@ -2076,7 +2076,36 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
         window.showBankDetail = showBankDetail;
         window.closeBankDetail = closeBankDetail;
 
+        const BANK_VIEW_STORAGE_KEY = 'qsmith_bank_view_mode';
+
+        function resolveBankViewMode(mode) {
+            return ['card', 'compact', 'table'].includes(mode) ? mode : 'card';
+        }
+
+        function setBankViewMode(mode, persist = true) {
+            const resolved = resolveBankViewMode(mode);
+            const list = document.getElementById('questionsList');
+            if (list) list.dataset.view = resolved;
+            document.querySelectorAll('#bankViewSwitcher button[data-bank-view]').forEach(btn => {
+                btn.setAttribute('aria-pressed', String(btn.dataset.bankView === resolved));
+            });
+            if (persist) {
+                try { localStorage.setItem(BANK_VIEW_STORAGE_KEY, resolved); } catch (e) {}
+            }
+            if (list && resolved !== 'table' && typeof adaptChoicesGridLayout === 'function') {
+                requestAnimationFrame(() => adaptChoicesGridLayout(list));
+            }
+        }
+        window.setBankViewMode = setBankViewMode;
+
+        function initBankViewMode() {
+            let saved = 'card';
+            try { saved = localStorage.getItem(BANK_VIEW_STORAGE_KEY) || 'card'; } catch (e) {}
+            setBankViewMode(saved, false);
+        }
+
         document.addEventListener('DOMContentLoaded', () => {
+            initBankViewMode();
             setupBankSearchControls();
             setupSourceFilterAutocomplete();
             initResizers();
@@ -2630,7 +2659,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                 itemCard.setAttribute('data-draft-id', item.id);
                 
                 const isActive = EditorState.draftId === item.id;
-                itemCard.className = `p-3.5 mx-1.5 rounded-xl border glass-card hover:bg-white cursor-pointer transition-all duration-200 shadow-sm flex flex-col space-y-2 select-none group relative ${isActive ? 'border-emerald-500 bg-white ring-2 ring-emerald-100 shadow-md' : 'border-slate-200'}`;
+                itemCard.className = `question-card bank-question-card bank-draft-card flex flex-col select-none group relative ${isActive ? 'active is-draft-active' : ''}`;
                 
                 const cleanContent = parseMarkdownWithMath(item.content || '', item.image_layouts || {});
                 
@@ -2642,15 +2671,15 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                         const hiddenCount = tagList.length - 2;
                         
                         displayTags.forEach(tag => {
-                            tagsHtml += `<span class="text-[9px] font-bold text-amber-600 bg-amber-50 border border-amber-300/60 px-1.5 py-0.5 rounded-full flex items-center space-x-0.5"><i class="fa-solid fa-tag text-[7px] text-amber-500 mr-0.5"></i><span class="max-w-[80px] truncate">${window.QSmithSafe.escapeText(tag)}</span></span>`;
+                            tagsHtml += `<span class="ui-tag ui-tag-warn bank-question-tag-pill"><i class="fa-solid fa-tag text-[8px] mr-0.5" aria-hidden="true"></i><span class="max-w-[80px] truncate">${window.QSmithSafe.escapeText(tag)}</span></span>`;
                         });
                         
                         if (hiddenCount > 0) {
-                            const fullTagsHtml = tagList.map(tag => `<span class="inline-flex items-center whitespace-nowrap"><i class="fa-solid fa-tag text-[7px] text-amber-500/80 mr-1"></i>${window.QSmithSafe.escapeText(tag)}</span>`).join('<span class="mx-1.5 text-amber-300/50">|</span>');
+                            const fullTagsHtml = tagList.map(tag => `<span class="inline-flex items-center whitespace-nowrap"><i class="fa-solid fa-tag text-[8px] mr-1" aria-hidden="true"></i>${window.QSmithSafe.escapeText(tag)}</span>`).join('<span class="mx-1.5 opacity-40">|</span>');
                             tagsHtml += `
                             <div class="relative flex items-center" onclick="event.stopPropagation()">
-                                <span class="peer text-[9px] font-bold text-amber-600 bg-amber-100 border border-amber-300/60 px-1.5 py-0.5 rounded-full cursor-default flex items-center shadow-sm hover:bg-amber-200 transition-colors">+${hiddenCount}</span>
-                                <div class="absolute top-full right-0 mt-1.5 w-max max-w-[220px] bg-amber-50 border border-amber-200/80 text-amber-800 text-[10px] px-2.5 py-1.5 rounded-lg shadow-md opacity-0 pointer-events-none peer-hover:opacity-100 transition-opacity duration-150 z-50 font-medium invisible peer-hover:visible">
+                                <span class="peer ui-tag ui-tag-warn cursor-default">+${hiddenCount}</span>
+                                <div class="bank-tag-overflow-popover absolute top-full right-0 mt-1.5 w-max max-w-[220px] px-2.5 py-1.5 rounded-lg opacity-0 pointer-events-none peer-hover:opacity-100 transition-opacity duration-150 z-50 invisible peer-hover:visible">
                                     <div class="flex flex-wrap items-center leading-relaxed">
                                         ${fullTagsHtml}
                                     </div>
@@ -2661,22 +2690,23 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                 }
 
                 itemCard.innerHTML = `
-                    <div class="flex items-start justify-between">
-                        <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 shrink-0 mt-0.5">草稿 • ${window.QSmithSafe.escapeText(typeText)}</span>
-                        <div class="flex items-center gap-1.5 justify-end flex-wrap flex-1 ml-2">
-                            ${tagsHtml}
+                    <div class="bank-question-card-header flex items-center justify-between">
+                        <div class="bank-question-leading">
+                            <span class="ui-tag ui-tag-ok">草稿 · ${window.QSmithSafe.escapeText(typeText)}</span>
+                        </div>
+                        <div class="bank-question-badges flex items-center gap-1.5 justify-end flex-wrap flex-1 ml-2">
+                            <div class="bank-question-tags">${tagsHtml}</div>
                             ${difficultyBadge}
-                            <!-- Delete Button -->
-                            <button type="button" aria-label="删除草稿" class="delete-draft-btn text-slate-400 hover:text-red-500 p-0.5 rounded hover:bg-slate-100 transition-all opacity-0 group-hover:opacity-100" title="删除草稿">
-                                <i class="fa-solid fa-trash-can text-[10px]"></i>
+                            <button type="button" aria-label="删除草稿" class="delete-draft-btn bank-card-delete-btn opacity-0 group-hover:opacity-100" title="删除草稿">
+                                <i class="fa-solid fa-trash-can text-[11px]" aria-hidden="true"></i>
                             </button>
                         </div>
                     </div>
-                    <div class="text-xs text-slate-700 leading-relaxed font-medium ${cleanContent.includes('choices-grid') ? 'question-choice-preview' : 'line-clamp-2'} card-formula-render">${cleanContent || '[未填题干]'}</div>
-                    <div class="flex justify-between items-center text-[9px] text-slate-400 border-t pt-1.5">
-                        <span class="truncate max-w-[170px] font-semibold text-emerald-600" title="${window.QSmithSafe.escapeAttribute([item.category_compulsory, item.category_chapter, item.category_knowledge].filter(Boolean).join(' / '))}"><i class="fa-solid fa-box mr-0.5"></i>${window.QSmithSafe.escapeText([item.category_compulsory, item.category_chapter, item.category_knowledge].filter(Boolean).join(' / ') || '未分类')}</span>
-                        <span class="text-[9px] font-bold text-sky-700">${window.QSmithSafe.escapeText(examTypeLabel(item.exam_type))}</span>
-                        <span class="font-mono text-slate-400">${window.QSmithSafe.escapeText(item.source ? item.source.substring(0, 12) : '草稿暂存')}</span>
+                    <div class="bank-question-excerpt ${cleanContent.includes('choices-grid') ? 'question-choice-preview' : 'line-clamp-2'} card-formula-render">${cleanContent || '[未填题干]'}</div>
+                    <div class="bank-question-meta flex justify-between items-center">
+                        <span class="truncate max-w-[170px]" title="${window.QSmithSafe.escapeAttribute([item.category_compulsory, item.category_chapter, item.category_knowledge].filter(Boolean).join(' / '))}"><i class="fa-solid fa-box mr-1" aria-hidden="true"></i>${window.QSmithSafe.escapeText([item.category_compulsory, item.category_chapter, item.category_knowledge].filter(Boolean).join(' / ') || '未分类')}</span>
+                        <span class="ui-tag ${item.exam_type === 'real_exam' ? 'ui-tag-ok' : item.exam_type === 'unknown' ? 'ui-tag-warn' : 'ui-tag-muted'} shrink-0">${window.QSmithSafe.escapeText(examTypeLabel(item.exam_type))}</span>
+                        <span class="bank-question-source">${window.QSmithSafe.escapeText(item.source ? item.source.substring(0, 12) : '草稿暂存')}</span>
                     </div>
                     ${renderSubKnowledgeBadges(item.sub_knowledge, true)}
                 `;
@@ -3225,10 +3255,15 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                         const typeText = getTypeText(item.question_type);
                         
                         const itemCard = document.createElement('div');
-                        itemCard.className = `question-card bank-question-card p-3.5 mx-1.5 flex flex-col space-y-2 select-none group relative ${EditorState.questionId === item.id ? 'active' : ''}`;
+                        itemCard.className = `question-card bank-question-card flex flex-col select-none group relative ${EditorState.questionId === item.id ? 'active' : ''}`;
                         itemCard.dataset.id = item.id;
                         
                         const cleanContent = parseMarkdownWithMath(item.content || '', item.image_layouts || {});
+                        const examTagClass = item.exam_type === 'real_exam'
+                            ? 'ui-tag-ok'
+                            : item.exam_type === 'unknown' ? 'ui-tag-warn' : 'ui-tag-muted';
+                        const categoryPath = [item.category_compulsory, item.category_chapter, item.category_knowledge].filter(Boolean).join(' / ') || '未分类';
+                        const chapterLabel = item.category_chapter || item.category_compulsory || '未分类';
                         
                         let tagsHtml = '';
                         if (item.tags) {
@@ -3238,15 +3273,15 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                                 const hiddenCount = tagList.length - 2;
                                 
                                 displayTags.forEach(tag => {
-                                    tagsHtml += `<span class="text-[9px] font-bold text-amber-600 bg-amber-50 border border-amber-300/60 px-1.5 py-0.5 rounded-full flex items-center space-x-0.5"><i class="fa-solid fa-tag text-[7px] text-amber-500 mr-0.5"></i><span class="max-w-[80px] truncate">${window.QSmithSafe.escapeText(tag)}</span></span>`;
+                                    tagsHtml += `<span class="ui-tag ui-tag-warn bank-question-tag-pill"><i class="fa-solid fa-tag text-[8px] mr-0.5" aria-hidden="true"></i><span class="max-w-[80px] truncate">${window.QSmithSafe.escapeText(tag)}</span></span>`;
                                 });
                                 
                                 if (hiddenCount > 0) {
-                                    const fullTagsHtml = tagList.map(tag => `<span class="inline-flex items-center whitespace-nowrap"><i class="fa-solid fa-tag text-[7px] text-amber-500/80 mr-1"></i>${window.QSmithSafe.escapeText(tag)}</span>`).join('<span class="mx-1.5 text-amber-300/50">|</span>');
+                                    const fullTagsHtml = tagList.map(tag => `<span class="inline-flex items-center whitespace-nowrap"><i class="fa-solid fa-tag text-[8px] mr-1" aria-hidden="true"></i>${window.QSmithSafe.escapeText(tag)}</span>`).join('<span class="mx-1.5 opacity-40">|</span>');
                                     tagsHtml += `
                                     <div class="relative flex items-center" onclick="event.stopPropagation()">
-                                        <span class="peer text-[9px] font-bold text-amber-600 bg-amber-100 border border-amber-300/60 px-1.5 py-0.5 rounded-full cursor-default flex items-center shadow-sm hover:bg-amber-200 transition-colors">+${hiddenCount}</span>
-                                        <div class="absolute top-full right-0 mt-1.5 w-max max-w-[220px] bg-amber-50 border border-amber-200/80 text-amber-800 text-[10px] px-2.5 py-1.5 rounded-lg shadow-md opacity-0 pointer-events-none peer-hover:opacity-100 transition-opacity duration-150 z-50 font-medium invisible peer-hover:visible">
+                                        <span class="peer ui-tag ui-tag-warn cursor-default">+${hiddenCount}</span>
+                                        <div class="bank-tag-overflow-popover absolute top-full right-0 mt-1.5 w-max max-w-[220px] px-2.5 py-1.5 rounded-lg opacity-0 pointer-events-none peer-hover:opacity-100 transition-opacity duration-150 z-50 invisible peer-hover:visible">
                                             <div class="flex flex-wrap items-center leading-relaxed">
                                                 ${fullTagsHtml}
                                             </div>
@@ -3257,28 +3292,28 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                         }
 
                         itemCard.innerHTML = `
-                            <div class="bank-question-card-header flex items-start justify-between">
+                            <div class="bank-question-card-header flex items-center justify-between">
                                 <div class="bank-question-leading">
                                     <input type="checkbox" class="bank-question-select" data-question-id="${item.id}"
                                            aria-label="选择第 #${window.QSmithSafe.escapeAttribute(item.seq_num)} 题">
-                                    <span class="bank-question-type text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-500 shrink-0 mt-0.5">${window.QSmithSafe.escapeText(typeText)}</span>
+                                    <span class="bank-question-id">#${window.QSmithSafe.escapeText(item.seq_num)}</span>
+                                    <span class="ui-tag ui-tag-ac bank-question-chapter" title="${window.QSmithSafe.escapeAttribute(categoryPath)}">${window.QSmithSafe.escapeText(chapterLabel)}</span>
+                                    <span class="bank-question-type ui-tag ui-tag-muted shrink-0">${window.QSmithSafe.escapeText(typeText)}</span>
+                                    <span class="ui-tag ${examTagClass} bank-question-exam shrink-0">${window.QSmithSafe.escapeText(examTypeLabel(item.exam_type))}</span>
                                 </div>
-                                <div class="bank-question-badges flex items-center gap-1.5 justify-end flex-wrap flex-1 ml-2">
+                                <div class="bank-question-badges flex items-center gap-1.5 justify-end flex-wrap ml-2">
                                     <div class="bank-question-tags">${tagsHtml}</div>
                                     ${difficultyBadge}
-                                    <span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-brand-50 text-brand-600 shadow-sm">#${window.QSmithSafe.escapeText(item.seq_num)}</span>
-                                    <!-- Delete Button -->
-                                    <button type="button" aria-label="删除题目" onclick="event.stopPropagation(); deleteQuestion(${item.id})" class="text-slate-400 hover:text-red-500 p-0.5 rounded hover:bg-slate-100 transition-all opacity-0 group-hover:opacity-100" title="删除">
-                                        <i class="fa-solid fa-trash-can text-[10px]"></i>
+                                    <time class="bank-question-time" title="录入于 ${window.QSmithSafe.escapeText(formatChineseDate(item.created_at))}">${window.QSmithSafe.escapeText(String(item.created_at || '').slice(0, 10))}</time>
+                                    <button type="button" aria-label="删除题目" onclick="event.stopPropagation(); deleteQuestion(${item.id})" class="bank-card-delete-btn opacity-0 group-hover:opacity-100" title="删除">
+                                        <i class="fa-solid fa-trash-can text-[11px]" aria-hidden="true"></i>
                                     </button>
                                 </div>
                             </div>
-                            <div class="bank-question-excerpt text-xs text-slate-700 leading-relaxed font-medium ${cleanContent.includes('choices-grid') ? 'question-choice-preview' : 'line-clamp-2'} card-formula-render">${cleanContent || '[空白题干]'}</div>
-                            <div class="bank-question-meta flex justify-between items-center text-[9px] text-slate-400 border-t pt-1.5">
-                                <span class="truncate max-w-[180px] font-semibold" title="${window.QSmithSafe.escapeAttribute([item.category_compulsory, item.category_chapter, item.category_knowledge].filter(Boolean).join(' / '))}"><i class="fa-solid fa-folder-open mr-0.5"></i>${window.QSmithSafe.escapeText([item.category_compulsory, item.category_chapter, item.category_knowledge].filter(Boolean).join(' / ') || '未分类')}</span>
-                                <span class="font-bold text-sky-700 shrink-0">${window.QSmithSafe.escapeText(examTypeLabel(item.exam_type))}</span>
-                                <span class="font-mono text-slate-400">${window.QSmithSafe.escapeText(item.source ? item.source.substring(0, 12) : '本地录入')}</span>
-                                <time class="bank-question-time" title="录入于 ${window.QSmithSafe.escapeText(formatChineseDate(item.created_at))}">${window.QSmithSafe.escapeText(String(item.created_at || '').slice(0, 10))}</time>
+                            <div class="bank-question-excerpt ${cleanContent.includes('choices-grid') ? 'question-choice-preview' : 'line-clamp-2'} card-formula-render">${cleanContent || '[空白题干]'}</div>
+                            <div class="bank-question-meta flex justify-between items-center">
+                                <span class="truncate max-w-[220px]" title="${window.QSmithSafe.escapeAttribute(categoryPath)}"><i class="fa-solid fa-folder-open mr-1" aria-hidden="true"></i>${window.QSmithSafe.escapeText(categoryPath)}</span>
+                                <span class="bank-question-source">${window.QSmithSafe.escapeText(item.source ? item.source.substring(0, 18) : '本地录入')}</span>
                             </div>
                             ${renderSubKnowledgeBadges(item.sub_knowledge, true)}
                         `;
@@ -3449,11 +3484,11 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             }
 
             const seqBadge = EditorState.seqNum != null
-                ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700">编号：#${escapeEditorMetaText(EditorState.seqNum)}</span>`
-                : '<span class="text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-200 text-slate-500">编号：新题目</span>';
+                ? `<span class="ui-tag ui-tag-muted bank-detail-seq">#${escapeEditorMetaText(EditorState.seqNum)}</span>`
+                : '<span class="ui-tag ui-tag-muted bank-detail-seq">新题目</span>';
 
             const createdAtBadge = EditorState.createdAt
-                ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 inline-flex items-center"><i class="fa-regular fa-clock mr-1"></i>${escapeEditorMetaText(String(EditorState.createdAt).slice(0, 10))}</span>`
+                ? `<span class="ui-tag ui-tag-muted inline-flex items-center"><i class="fa-regular fa-clock mr-1" aria-hidden="true"></i>${escapeEditorMetaText(String(EditorState.createdAt).slice(0, 10))}</span>`
                 : '';
 
             let paperTagsHtml = '';
@@ -3461,19 +3496,21 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             if (tagsVal) {
                 const tagList = tagsVal.split(/[,，]+/).map(tag => tag.trim()).filter(tag => tag.length > 0);
                 tagList.forEach(tag => {
-                    paperTagsHtml += `<span class="text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-50 text-amber-600 border border-amber-300/60 flex items-center space-x-0.5"><i class="fa-solid fa-tag text-[8px] text-amber-500 mr-1"></i>${escapeEditorMetaText(tag)}</span>`;
+                    paperTagsHtml += `<span class="ui-tag ui-tag-warn inline-flex items-center"><i class="fa-solid fa-tag text-[9px] mr-1" aria-hidden="true"></i>${escapeEditorMetaText(tag)}</span>`;
                 });
             }
 
             const diffColor = (typeof getDifficultyColor === 'function')
                 ? getDifficultyColor(editDifficulty.value)
-                : 'bg-indigo-50 text-indigo-700';
+                : 'ui-tag ui-tag-muted';
+            const examVal = editExamType?.value || 'unknown';
+            const examTagClass = examVal === 'real_exam' ? 'ui-tag-ok' : examVal === 'unknown' ? 'ui-tag-warn' : 'ui-tag-muted';
 
             badges.innerHTML = `
                 ${seqBadge}
-                <span class="text-[10px] font-bold px-2 py-0.5 rounded-md bg-brand-50 text-brand-700">题型：${escapeEditorMetaText(getTypeText(editQType.value))}</span>
-                <span class="text-[10px] font-bold px-2 py-0.5 rounded-md ${diffColor}">难度：${escapeEditorMetaText(getDifficultyText(editDifficulty.value))}</span>
-                <span class="text-[10px] font-bold px-2 py-0.5 rounded-md bg-sky-50 text-sky-700">${escapeEditorMetaText(examTypeLabel(editExamType?.value || 'unknown'))}</span>
+                <span class="ui-tag ui-tag-ac">题型：${escapeEditorMetaText(getTypeText(editQType.value))}</span>
+                <span class="${diffColor}">难度：${escapeEditorMetaText(getDifficultyText(editDifficulty.value))}</span>
+                <span class="ui-tag ${examTagClass}">${escapeEditorMetaText(examTypeLabel(examVal))}</span>
                 ${createdAtBadge}
                 ${paperTagsHtml}
             `;
