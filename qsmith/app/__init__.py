@@ -5103,6 +5103,7 @@ def run_pdf_parsing_task(
             )
         else:
             parsed_questions = full_split(max_attempts=1 if split_retry else 2, preserve_source_answers=False)
+            diagnostics["pdf_tabular_choice_options"] = normalize_tabular_choice_options(parsed_questions)
         DOCUMENT_TASKS.check_cancelled(task_id)
         final_questions = post_process_pdf_parsed_questions(
             parsed_questions,
@@ -5179,6 +5180,9 @@ def run_pdf_parsing_task(
             enforced = enforce_source_fields(final_questions, source_content, layout_result)
             if any(enforced.values()):
                 diagnostics["pdf_source_fields_reapplied"] = enforced
+            reapplied_tabular = normalize_tabular_choice_options(final_questions)
+            if reapplied_tabular.get("normalized"):
+                diagnostics["pdf_tabular_choice_options_reapplied"] = reapplied_tabular
         DOCUMENT_TASKS.check_cancelled(task_id)
         if recovery is not None:
             final_questions, uncertain = merge_recovered_questions(recovery.get("cards") or [], final_questions,

@@ -178,6 +178,19 @@ def test_does_not_wrap_plain_chinese_or_ordinary_english_words():
     assert normalize_question_math_markdown(source) == source
 
 
+def test_spacing_commands_do_not_turn_english_choices_into_math():
+    source = (
+        "\\textbf{Box} \\qquad \\textbf{Floor}\n\n"
+        "\\begin{choices}\n"
+        "\\item None \\qquad None\n"
+        "\\item To the right \\quad To the left\n"
+        "\\item To the left \\hspace{2em} To the right\n"
+        "\\end{choices}"
+    )
+    assert normalize_question_math_markdown(source) == source
+    assert normalize_question_math_markdown(r"由 x = 1 \quad y = 2 得") == r"由 $x = 1 \quad y = 2$ 得"
+
+
 def test_parse_paper_postprocesses_future_imports_without_touching_database():
     from types import SimpleNamespace
     from unittest.mock import MagicMock, patch

@@ -11,7 +11,7 @@ PDF 导入领域包。B8 把原来位于 `qsmith/` 顶层的 54 个 PDF 模块�
 - **拆题与题卡**：`pdf_hybrid_plan`、`pdf_hybrid_request`、`pdf_full_context_split`、`pdf_fragment_draft`、`pdf_fragment_sources`、`pdf_local_draft`、`pdf_local_structure`、`pdf_legacy_parse` 把原生文本和机器转录整理成可编辑题目。
 - **图形与公式**：`pdf_figures`、`pdf_layout`、`pdf_figure_pipeline`、`pdf_figure_review`、`pdf_figure_recovery`、`pdf_native_regions`、`pdf_raster_guard`、`pdf_formula_review`、`pdf_formula_structure` 负责图框定位、裁图、复核和公式修复；`pdf_formula_structure` 单独承担「LaTeX 结构 vs 原页几何证据」的判定，不发起请求。
 - **题组共用材料**：`pdf_question_groups` 识别「Questions 24-25」「第 24～25 题」这类范围小标题及其共用文字、共用插图，并把材料补到组内每道缺它的题目之前。纯文本规则，不调用模型。
-- **表格选项归属与还原**：选项行按最近的上方题号归属，允许比题号缩进不超过页面宽度的 22%，避免 AP 两列表格被拆到题外。拆题后如果仍是「表头 `tabular` + 每个选项 `tabular`」，统一改写为「列名: 值; 列名: 值」，并删除重复表头，不改变答案。
+- **表格选项归属与还原**：选项行按最近的上方题号归属，允许比题号缩进不超过页面宽度的 22%，避免 AP 两列表格被拆到题外。拆题后如果仍是「表头 `tabular` + 每个选项 `tabular`」或「独立多列表头行 + `\quad`/`\qquad`/`\hspace`/宽空格分列选项」，统一改写为「列名: 值; 列名: 值」，并删除重复表头，不改变答案。
 - **来源与质量**：`pdf_source_verify`、`pdf_source_scopes`、`pdf_source_metadata`、`pdf_source_numbers`、`pdf_symbol_risks`、`pdf_fidelity`、`pdf_transcript_quality`、`pdf_transcript_recovery`、`pdf_transcription_checkpoint`、`pdf_transcription_scopes` 维护来源证据、符号风险、转录质量和复核范围。
 - **原生符号编码检查**：`pdf_inspector_helper` 同时检查原页字体与原始字符。Symbol 字体含私用编码或缺失字形时，即使归一化文本已变成可读的 `q`、`m` 等普通字母，也不能判为可靠原生页；该页进入现有视觉识别流程，本地结构修复不能绕过此检查。正常 Unicode 希腊字母和普通字体不因此转入视觉。此策略增加风险页的识图请求，不按题意全局替换字母。专项为 `tests/test_pdf_native_quality.py`。
 - **断点与恢复**：`pdf_task_resume`、`pdf_partial`、`pdf_ocr_protocol_recovery`、`pdf_split_parallel`、`pdf_blank_pages` 保留可续跑边界、部分页恢复、空页判定和同任务拆题重试。

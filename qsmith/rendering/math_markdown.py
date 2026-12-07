@@ -33,7 +33,10 @@ _NON_MATH_COMMANDS = {
     "centering",
     "cline",
     "end",
+    "enspace",
+    "hfill",
     "hline",
+    "hspace",
     "item",
     "fillin",
     "includegraphics",
@@ -41,8 +44,11 @@ _NON_MATH_COMMANDS = {
     "multicolumn",
     "multirow",
     "paren",
+    "qquad",
+    "quad",
     "renewcommand",
     "textbf",
+    "thinspace",
     "toprule",
 }
 

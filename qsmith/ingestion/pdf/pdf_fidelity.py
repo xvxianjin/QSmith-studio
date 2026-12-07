@@ -15,7 +15,17 @@ _TABULAR = re.compile(r"\\begin\{tabular\}(?:\[[^\]\n]*\])?[\s\S]*?\\end\{tabula
 _TABULAR_HEAD = re.compile(r"\\begin\{tabular\}(?:\[[^\]\n]*\])?[ \t]*")
 _LETTER = re.compile(r"(?m)^[ \t]*(?:[(（]([A-E])[)）]|([A-E])[.．、])[ \t]*")
 # 纯排版间距命令，不代表公式语义；判断"格子是纯文字"时要先剔掉。
-_SPACING = re.compile(r"\\(?:quad|qquad|,|;|:|!)(?![A-Za-z])")
+_SPACING = re.compile(r"\\(?:quad|qquad|enspace|thinspace|hfill|,|;|:|!)(?![A-Za-z])|\\hspace\*?\{[^{}]*\}")
+_COLUMN_GAP = re.compile(
+    r"(?:[ \t]*\\(?:qquad|quad|hfill)(?![A-Za-z])[ \t]*|[ \t]*\\hspace\*?\{[^{}]*\}[ \t]*)+"
+)
+_WIDE_GAP = re.compile(r"(?:[ \t]{3,}|\t+)")
+_ALIGN_BLOCK_END = re.compile(
+    r"\\begin\{(center|flushleft|flushright)\}[ \t]*\n?[ \t]*([^\n]*\S[^\n]*)\n?[ \t]*\\end\{\1\}[ \t\n]*$"
+)
+_HEADER_FORBIDDEN = re.compile(r"!\[|\[\[MBM_|\\(?:begin|end|item)\b|https?://", re.IGNORECASE)
+_HEADER_BAD_END = re.compile(r"[.?!。？！;；,，:：]$")
+_HEADER_LETTER = re.compile(r"[A-Za-z\u3400-\u9fff]")
 _QUESTION = re.compile(r"^(\d{1,3})[.．、][ \t]*")
 _FORBIDDEN = re.compile(r"\\(?:text|mbox|verb|operatorname)(?![A-Za-z])")
 _ANSWER_LINE = re.compile(r"(?m)^[ \t]*【答案】[ \t]*([^\n]+)")
@@ -303,6 +313,36 @@ def _close_math(piece):
     return "$" + piece if piece.endswith("$") else piece + "$"
 
 
+def _rebalance_split_math(pieces):
+    """Restore math delimiters only when a single `$...$` span was split across columns."""
+    if all(piece.count("$") % 2 == 0 for piece in pieces):
+        return pieces
+    if len(pieces) == 2 and all(piece.count("$") % 2 == 1 for piece in pieces):
+        return [_close_math(piece) for piece in pieces]
+    if (len(pieces) >= 3 and pieces[0].startswith("$") and pieces[0].count("$") % 2 == 1
+            and pieces[-1].endswith("$") and pieces[-1].count("$") % 2 == 1
+            and all(piece.count("$") == 0 for piece in pieces[1:-1])):
+        return [pieces[0] + "$", *(f"${piece}$" for piece in pieces[1:-1]), "$" + pieces[-1]]
+    return None
+
+
+def _split_spaced_cells(value, expected_count=None):
+    """Split a single-line multi-column option separated by TeX or wide spacing."""
+    stripped = str(value or "").strip()
+    if not stripped or "\n" in stripped:
+        return None
+    for splitter in (_COLUMN_GAP, _WIDE_GAP):
+        pieces = [piece.strip() for piece in splitter.split(stripped) if piece.strip()]
+        if len(pieces) < 2:
+            continue
+        if expected_count is not None and len(pieces) != expected_count:
+            continue
+        balanced = _rebalance_split_math(pieces)
+        if balanced is not None:
+            return balanced
+    return None
+
+
 def _labeled_option(headers, values=None, current=""):
     """Join header names with values already present in the text.
 
@@ -317,7 +357,7 @@ def _labeled_option(headers, values=None, current=""):
     cells = _tabular_cells(current)
     if cells is not None:
         cells = [re.sub(r"\\hline|\\\\", " ", cell).strip() for cell in cells]
-        if len(cells) == len(headers) == 2 and all(cells):
+        if len(cells) == len(headers) >= 2 and all(cells):
             return "; ".join(f"{head.strip()}: {cell}" for head, cell in zip(headers, cells))
     plain = r"[0-9A-Za-z][0-9A-Za-z ./°-]*"
     # `\quad`、`\,` 只是排版间距，出现它不代表格子里有公式。
@@ -326,18 +366,19 @@ def _labeled_option(headers, values=None, current=""):
             and all(re.fullmatch(plain, head.strip()) for head in headers)
             and all(re.fullmatch(plain, value.strip()) for value in values)):
         return "; ".join(f"{head.strip()}: {value.strip()}" for head, value in zip(headers, values))
-    pieces = [piece.strip() for piece in re.split(r"\\quad(?![A-Za-z])|\\qquad(?![A-Za-z])", current)
-              if piece.strip()]
-    if len(pieces) == len(headers) == 2:
-        if all(re.search(r"[$\\]", piece) for piece in pieces):
-            pieces = [_close_math(piece) for piece in pieces]
-            return "; ".join(f"{head.strip()}: {piece}" for head, piece in zip(headers, pieces))
-        if not re.search(r"[\\$]", naked):
-            return "; ".join(f"{head.strip()}: {piece}" for head, piece in zip(headers, pieces))
-    wide = [piece.strip() for piece in re.split(r"\s{3,}", current) if piece.strip()]
-    if len(wide) == len(headers) == 2 and all(re.search(r"[$\\]", piece) for piece in wide):
-        wide = [_close_math(piece) for piece in wide]
-        return "; ".join(f"{head.strip()}: {piece}" for head, piece in zip(headers, wide))
+    pieces = [piece.strip() for piece in _COLUMN_GAP.split(current) if piece.strip()]
+    if len(pieces) == len(headers) >= 2:
+        balanced = _rebalance_split_math(pieces)
+        if balanced is not None and (
+            not re.search(r"[\\$]", naked)
+            or any(re.search(r"[$\\]", piece) for piece in balanced)
+        ):
+            return "; ".join(f"{head.strip()}: {piece}" for head, piece in zip(headers, balanced))
+    wide = [piece.strip() for piece in _WIDE_GAP.split(current) if piece.strip()]
+    if len(wide) == len(headers) >= 2 and all(re.search(r"[$\\]", piece) for piece in wide):
+        balanced = _rebalance_split_math(wide)
+        if balanced is not None:
+            return "; ".join(f"{head.strip()}: {piece}" for head, piece in zip(headers, balanced))
     if len(headers) == 2 and (values is None or len(values) == 2) and "，" not in current:
         # 逗号或 and 是两列的分隔符；LaTeX 细间距 `\,` 里的逗号不算。
         pieces = [piece.strip() for piece in re.split(r"(?<!\\),", current)]
@@ -439,16 +480,70 @@ def _table_header_text(value):
                   r"\1", str(value or ""))
     text = re.sub(r"\\[A-Za-z]+", " ", text)
     text = re.sub(r"[{}$\\]", " ", text)
-    return " ".join(text.split()).strip()
+    text = re.sub(r"(?:\*\*|__|~~)", "", text)
+    return " ".join(text.split()).strip(" *")
+
+
+def _extract_trailing_tabular_headers(before):
+    """Extract column names when a tabular header sits right before choices."""
+    tables = list(_TABULAR.finditer(before))
+    if not tables:
+        return [], False
+    header_table = tables[-1]
+    tail = before[header_table.end():]
+    closing = re.match(r"\s*\\end\{(?:center|flushleft|flushright)\}\s*", tail)
+    rest = tail[closing.end():] if closing else tail
+    is_trailing = not rest.strip()
+    cells = _tabular_cells(header_table.group(0))
+    headers = [_table_header_text(cell) for cell in cells or ()]
+    if len(headers) < 2 or any(not header for header in headers):
+        return [], False
+    return headers, is_trailing
+
+
+def _extract_standalone_column_headers(before):
+    """Extract column names from a standalone spacing-separated header line."""
+    align_match = _ALIGN_BLOCK_END.search(before)
+    if align_match:
+        prefix = before[:align_match.start()]
+        line = align_match.group(2).strip()
+    else:
+        trimmed = before.rstrip()
+        newline = trimmed.rfind("\n")
+        if newline < 0:
+            return []
+        prefix = trimmed[:newline]
+        line = trimmed[newline + 1:].strip()
+    if not prefix.strip() or not line:
+        return []
+    line = re.sub(r"^#{1,6}[ \t]+", "", line).strip()
+    if _QUESTION.match(line) or _HEADER_FORBIDDEN.search(line):
+        return []
+    raw_cells = None
+    for splitter in (_COLUMN_GAP, _WIDE_GAP):
+        parts = [part.strip() for part in splitter.split(line) if part.strip()]
+        if 2 <= len(parts) <= 4:
+            raw_cells = parts
+            break
+    if not raw_cells:
+        return []
+    headers = [_table_header_text(cell) for cell in raw_cells]
+    if any(not header or len(header) > 48 or len(header.split()) > 6
+           or _HEADER_BAD_END.search(header) or not _HEADER_LETTER.search(header)
+           for header in headers):
+        return []
+    return headers
 
 
 def normalize_tabular_choice_options(questions):
-    """Convert header table + tabular choices to the product's one-line form.
+    """Convert multi-column header + tabular/spaced choices to one-line form.
 
-    Visual transcription sometimes keeps a two-column option table as a header
-    ``tabular`` followed by one ``tabular`` per choice.  The product already
-    renders such choices as ``Box: ...; Floor: ...`` so this pass makes that
-    representation deterministic without a second model request.
+    Visual transcription may keep a multi-column option table either as a header
+    ``tabular`` followed by one ``tabular`` per choice, or as a standalone
+    column-header line (e.g. ``\\textbf{Box} \\qquad \\textbf{Floor}``) followed
+    by spacing-separated choices. The product renders such choices as
+    ``Box: ...; Floor: ...`` so this pass makes that representation
+    deterministic without a second model request.
     """
     normalized = 0
     for question in questions or ():
@@ -458,27 +553,33 @@ def normalize_tabular_choice_options(questions):
             continue
         env = environments[0]
         before = value[:env.start()]
-        tables = list(_TABULAR.finditer(before))
-        if not tables:
-            continue
-        header_table = tables[-1]
-        cells = _tabular_cells(header_table.group(0))
-        headers = [_table_header_text(cell) for cell in cells or ()]
-        if len(headers) < 2 or any(not header for header in headers):
-            continue
         bounds = _choices(value)
         if bounds is None:
+            continue
+        tabular_headers, is_trailing_tabular = _extract_trailing_tabular_headers(before)
+        allow_spaced = True
+        if tabular_headers and is_trailing_tabular:
+            headers = tabular_headers
+        else:
+            headers = _extract_standalone_column_headers(before)
+            if not headers and tabular_headers:
+                # An earlier stem table only counts as a choice header when every
+                # choice itself is still wrapped in a matching tabular.
+                headers = tabular_headers
+                allow_spaced = False
+        if len(headers) < 2:
             continue
         replacements = []
         for index, (left, right) in enumerate(bounds):
             option_text = value[left:right].strip()
             option_cells = _tabular_cells(option_text)
-            if option_cells is None:
-                replacements = []
-                break
-            option_cells = [re.sub(r"\\hline|\\\\", " ", cell).strip()
-                            for cell in option_cells]
-            if len(option_cells) != len(headers) or any(not cell for cell in option_cells):
+            if option_cells is not None:
+                option_cells = [re.sub(r"\\hline|\\\\", " ", cell).strip()
+                                for cell in option_cells]
+            elif allow_spaced and not option_text.startswith(f"{headers[0]}:"):
+                option_cells = _split_spaced_cells(option_text, len(headers))
+            if (option_cells is None or len(option_cells) != len(headers)
+                    or any(not cell for cell in option_cells)):
                 replacements = []
                 break
             replacements.append((index, "; ".join(
@@ -522,29 +623,34 @@ def _column_header_span(value, headers):
         # 标题表常被 \begin{center} 包住；标签前的 \begin{choices} 不能删除。
         closing = re.match(r"\s*\\end\{(?:center|flushleft|flushright)\}\s*", tail)
         rest = tail[closing.end():] if closing else tail
-        if not re.fullmatch(r"\s*(?:\\begin\{(?:choices|enumerate|itemize)\}\s*)?", rest):
-            return None
-        cells = _tabular_cells(outside[block.start():block.end()])
-        if cells is None:
-            return None
-        start, end, source = block.start(), block.end(), " ".join(cells)
-        opener = re.search(r"\\begin\{(?:center|flushleft|flushright)\}[ \t]*\n?[ \t]*$",
-                           outside[:start])
-        if opener:
-            start = opener.start()
-            end += closing.end() if closing else 0
-    else:
-        lines = list(re.finditer(r"(?m)^[ \t]*(?:#{1,6}[ \t]*)?[^\n]*\S[^\n]*$", outside))
-        if not lines:
-            return None
-        line = lines[-1]
-        if outside[line.end():].strip():
-            return None
-        start, source = line.start(), line.group(0)
-        # 标题行与选项之间的空行一起删掉，避免选项前多出一段空白。
-        end = len(outside)
-    # 环境名与命令名不算列名文字；\underline{Speed} 仍保留 Speed 参与比对。
-    plain = re.sub(r"\\(?:begin|end)\{[^{}]*\}", " ", source)
+        if re.fullmatch(r"\s*(?:\\begin\{(?:choices|enumerate|itemize)\}\s*)?", rest):
+            cells = _tabular_cells(outside[block.start():block.end()])
+            if cells is None:
+                return None
+            start, end, source = block.start(), block.end(), " ".join(cells)
+            opener = re.search(r"\\begin\{(?:center|flushleft|flushright)\}[ \t]*\n?[ \t]*$",
+                               outside[:start])
+            if opener:
+                start = opener.start()
+                end += closing.end() if closing else 0
+        else:
+            blocks = []
+    if not blocks:
+        align_match = _ALIGN_BLOCK_END.search(outside)
+        if align_match:
+            start, end, source = align_match.start(), len(outside), align_match.group(2)
+        else:
+            lines = list(re.finditer(r"(?m)^[ \t]*(?:#{1,6}[ \t]*)?[^\n]*\S[^\n]*$", outside))
+            if not lines:
+                return None
+            line = lines[-1]
+            if outside[line.end():].strip():
+                return None
+            start, source = line.start(), line.group(0)
+            # 标题行与选项之间的空行一起删掉，避免选项前多出一段空白。
+            end = len(outside)
+    # 环境名、间距参数与命令名不算列名文字；\underline{Speed} 仍保留 Speed 参与比对。
+    plain = re.sub(r"\\(?:begin|end)\{[^{}]*\}|\\hspace\*?\{[^{}]*\}", " ", source)
     words = Counter(re.findall(r"[0-9A-Za-z\u3400-\u9fff]+", re.sub(r"\\[A-Za-z]+", " ", plain)))
     expected = Counter(re.findall(r"[0-9A-Za-z\u3400-\u9fff]+", " ".join(headers)))
     if words and words == expected:

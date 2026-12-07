@@ -450,3 +450,22 @@ assert.equal(parsedFormulas(preprocessFormulaForKaTeX(table)).length, 4);
 const untrusted = katex.renderToString(String.raw`\href{javascript:alert(1)}{\parallelogram}`, {throwOnError: false, trust: false});
 assert(!untrusted.includes('<a '), 'symbol support enabled untrusted HTML commands');
 ''')
+
+
+def test_spacing_commands_keep_english_options_out_of_math_mode():
+    run_preview_script(r'''
+const source = String.raw`\textbf{Box} \qquad \textbf{Floor}
+
+\begin{choices}
+\item None \qquad None
+\item To the right \qquad To the right
+\item To the right \quad To the left
+\item To the left \hspace{2em} None
+\end{choices}`;
+const html = preprocessFormulaForKaTeX(source);
+assert.deepEqual(parsedFormulas(html), []);
+assert(html.includes('<strong>Box</strong>') && html.includes('<strong>Floor</strong>'), html);
+assert(html.includes('To the right') && html.includes('To the left'), html);
+assert(!html.includes('\\qquad') && !html.includes('\\quad') && !html.includes('\\hspace'), html);
+assert.deepEqual(parsedFormulas(preprocessFormulaForKaTeX(String.raw`由 x = 1 \quad y = 2 得`)), [String.raw`x = 1 \quad y = 2`]);
+''')

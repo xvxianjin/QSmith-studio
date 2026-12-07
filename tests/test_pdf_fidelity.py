@@ -459,3 +459,64 @@ def test_unnumbered_transcript_still_gets_column_names():
             setattr(pdf_fidelity, name, value)
     assert "Velocity: $0$; Acceleration: $0$" in layout["page_texts"][0]
     assert layout["page_texts"][0].count("Velocity: $0$") == 5
+
+
+def test_spaced_column_header_and_choices_are_normalized():
+    question = {"content": (
+        "A $20\\text{ kg}$ box slides to the right on a horizontal floor.\n\n"
+        "Which of the following best describes the frictional forces exerted "
+        "on the box and on the floor while the box is sliding?\n\n"
+        "\\textbf{Box} \\qquad \\textbf{Floor}\n\n"
+        "\\begin{choices}\n"
+        "\\item None \\qquad None\n"
+        "\\item To the right \\qquad To the right\n"
+        "\\item To the right \\qquad To the left\n"
+        "\\item To the left \\qquad None\n"
+        "\\item To the left \\qquad To the right\n"
+        "\\end{choices}"
+    )}
+    assert normalize_tabular_choice_options([question]) == {"normalized": 1}
+    assert "\\textbf{Box}" not in question["content"]
+    assert "\\qquad" not in question["content"]
+    assert "Box: None; Floor: None" in question["content"]
+    assert "Box: To the right; Floor: To the right" in question["content"]
+    assert "Box: To the left; Floor: To the right" in question["content"]
+    assert normalize_tabular_choice_options([question]) == {"normalized": 0}
+
+
+def test_centered_hspace_header_and_mixed_math_options_are_normalized_without_touching_stem_table():
+    question = {"content": (
+        "Experimental data:\n\n"
+        "\\begin{tabular}{cc}Trial & Mass \\\\ 1 & 2\\end{tabular}\n\n"
+        "Which row matches the motion?\n\n"
+        "\\begin{center}\n"
+        "**Velocity** \\hspace{2em} **Direction**\n"
+        "\\end{center}\n\n"
+        "\\begin{choices}\n"
+        "\\item $0$ \\qquad None\n"
+        "\\item $v_0\\cos\\theta$ \\qquad To the right\n"
+        "\\item $v_0\\sin\\theta$ \\qquad To the left\n"
+        "\\item $2v_0$ \\qquad To the right\n"
+        "\\end{choices}"
+    )}
+    assert normalize_tabular_choice_options([question]) == {"normalized": 1}
+    assert "\\begin{tabular}{cc}Trial & Mass \\\\ 1 & 2\\end{tabular}" in question["content"]
+    assert "\\begin{center}" not in question["content"]
+    assert "Velocity: $0$; Direction: None" in question["content"]
+    assert "Velocity: $v_0\\cos\\theta$; Direction: To the right" in question["content"]
+    assert normalize_tabular_choice_options([question]) == {"normalized": 0}
+
+
+def test_ordinary_choices_are_not_mistaken_for_spaced_column_options():
+    question = {"content": (
+        "Which of the following is true?\n\n"
+        "\\begin{choices}\n"
+        "\\item $x = 1$\n"
+        "\\item $x = 2$\n"
+        "\\item $x = 3$\n"
+        "\\item $x = 4$\n"
+        "\\end{choices}"
+    )}
+    original = question["content"]
+    assert normalize_tabular_choice_options([question]) == {"normalized": 0}
+    assert question["content"] == original

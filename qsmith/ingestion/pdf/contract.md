@@ -52,7 +52,7 @@
 - `pdf_legacy_parse` / `pdf_local_structure` 的阶段名与 schema 由各模块常量固定；调用方不得用自由字符串替代。
 - `pdf_formula_structure` 是纯函数模块，只做结构判定：`validate_structure(latex, block, produced_alnum=None)` 返回 `(ok, reason, status)`，`status` 取 `verified` / `uncertain` / `rejected` / `not_formula`。判定必须同时看 LaTeX 结构和原页几何证据（`kind`、`rows`、`fraction_bar`、`scripts`、`glyphs`）：没有横线的候选不能产出 `\frac`/`\dfrac`，可见 `√` 必须对应 `\sqrt`，分式与根号的参数不能是英文短语，题号不能当分子。`not_formula` 表示按原样本就不是公式，调用方保留原文且不加标记；`rejected` 表示像公式但结构不成立，调用方保留原文并追加 `[公式待核对]`。两种状态都不允许删除或改写原文。
 - `pdf_question_groups.detect_question_groups(source)` 只识别「Questions 24-25」「第 24～25 题」这类范围小标题，要求首个子题题号等于区间起点、材料非空、材料内不含本组题号。`expand_shared_pdf_groups(...)` 把材料补到组内每个还缺它的题目前面，报告 `groups_detected` / `groups_expanded` / `questions_updated` / `groups` / `skipped` / `validation`。约束：补入文本逐字取自原文；共用材料里的公式编号先还原成可见 LaTeX 再复制，同一编号不得出现在两道题；不删除上一题的原文，只在 `adjacent_with_stimulus` 记录；同组可定位的题目不足 2 道时整组跳过（`children_not_found`）。已有至少一个可靠来源映射时，缺少映射的子题可以用题干与原文子题段的唯一匹配补回；完全没有可靠映射时直接返回，不按题号猜。该阶段在 `enforce_source_fields` 之后、`apply_pdf_layout_reviews` 之前执行，异常只写 `diagnostics["pdf_question_groups"]`，不改变原拆分结果。
-- `pdf_fidelity.normalize_tabular_choice_options(questions)` 处理拆题后仍是「表头 `tabular` + 每个选项 `tabular`」的选择题：所有选项列数一致时，把每项改写成 `列名: 值; 列名: 值`，并删除只重复列名的表头。该函数幂等，不修改答案；执行结果写入 `diagnostics["pdf_tabular_choice_options"]`。
+- `pdf_fidelity.normalize_tabular_choice_options(questions)` 处理拆题后仍是「表头 `tabular` + 每个选项 `tabular`」或「独立多列表头行 + 间距分列选项（`\quad`/`\qquad`/`\hspace`/宽空格）」的选择题：所有选项列数一致时，把每项改写成 `列名: 值; 列名: 值`，并删除只重复列名的表头。该函数幂等，不修改答案；执行结果写入 `diagnostics["pdf_tabular_choice_options"]`。
 
 ## 错误契约
 

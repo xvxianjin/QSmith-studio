@@ -4175,9 +4175,10 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                 const core = raw.trim();
                 if (!core) return raw;
                 const nonMathCommands = new Set([
-                    'begin', 'bottomrule', 'centering', 'cline', 'end', 'fillin',
-                    'hline', 'includegraphics', 'item', 'midrule', 'multicolumn',
-                    'multirow', 'paren', 'renewcommand', 'textbf', 'toprule'
+                    'begin', 'bottomrule', 'centering', 'cline', 'end', 'enspace',
+                    'fillin', 'hfill', 'hline', 'hspace', 'includegraphics', 'item',
+                    'midrule', 'multicolumn', 'multirow', 'paren', 'qquad', 'quad',
+                    'renewcommand', 'textbf', 'thinspace', 'toprule'
                 ]);
                 const commands = core.match(/\\[A-Za-z]+/g) || [];
                 const hasMathCommand = commands.some(command => !nonMathCommands.has(command.slice(1).toLowerCase()));
@@ -5109,10 +5110,14 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             tempText = tempText.replace(/\\textbf\s*\{([^{}]*?)\}/g, '<strong>$1</strong>');
 
             // Replace spacing commands outside math blocks with non-breaking spaces for a clean sidebar preview
-            tempText = tempText.replace(/\\\\qquad/g, '&nbsp;&nbsp;&nbsp;&nbsp;')
-                               .replace(/\\\\quad/g, '&nbsp;&nbsp;')
-                               .replace(/\\qquad/g, '&nbsp;&nbsp;&nbsp;&nbsp;')
-                               .replace(/\\quad/g, '&nbsp;&nbsp;')
+            tempText = tempText.replace(/\\\\qquad\b/g, '&nbsp;&nbsp;&nbsp;&nbsp;')
+                               .replace(/\\\\quad\b/g, '&nbsp;&nbsp;')
+                               .replace(/\\qquad\b/g, '&nbsp;&nbsp;&nbsp;&nbsp;')
+                               .replace(/\\quad\b/g, '&nbsp;&nbsp;')
+                               .replace(/\\enspace\b/g, '&nbsp;')
+                               .replace(/\\thinspace\b/g, '&nbsp;')
+                               .replace(/\\hfill\b/g, '&nbsp;&nbsp;&nbsp;&nbsp;')
+                               .replace(/\\hspace\*?\{[^{}]*\}/g, '&nbsp;&nbsp;&nbsp;&nbsp;')
                                .replace(/(\\+) /g, function(match, slashes) {
                                    // Only an unpaired final slash is a TeX space;
                                    // paired slashes remain available as hard breaks.
