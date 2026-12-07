@@ -2,7 +2,7 @@
 
 ## 职责
 
-`static/` 保存网页入口、离线样式、字体、第三方浏览器库和按顺序加载的前端脚本。页面不引入构建链，也不使用 ESM 或前端框架。
+`static/` 保存网页入口、预编译离线样式、字体、第三方浏览器库和按顺序加载的前端脚本。Tailwind CSS 在源码维护阶段通过 `python -m scripts.build_tailwind` 编译到 `static/css/tailwind.css`；页面不使用 ESM 或前端框架。
 
 ## 入口
 
@@ -18,7 +18,7 @@
 
 源码检出环境会自动监听 `app.css` 的资源版本。样式变化时只替换样式表，不刷新页面，因此当前导入解析和题卡校对状态不会被清空；正式打包环境不启用。JavaScript 或 HTML 修改仍需刷新页面。
 
-桌面主导航固定 256px，主导航文字 14px、分组标题 11px，点击高度不少于 42px。课程切换器使用完整课程名；`AP Physics C: E&M` 使用官方常见短名，悬停仍显示完整名称。`已开放` 状态徽标不再占用空间，只有只读课程显示“只读”。
+桌面主导航固定 256px，主导航文字 14px、分组标题 12px，点击高度不少于 42px。课程切换器使用完整课程名；`AP Physics C: E&M` 使用官方常见短名，悬停仍显示完整名称。`已开放` 状态徽标不再占用空间，只有只读课程显示“只读”。
 
 界面统一采用 `static/css/app.css` 顶部的 `--ui-*` 工作台设计令牌（默认 `indigo` 强调色，支持浅色与深色模式，初次未指定时跟随系统主题），覆盖工作台、题库、导入中心、智能组卷、试卷记录、QA 问答以及编辑/裁剪/TikZ/设置/统计/AI 分类等弹窗。`.glass-panel`、`.glass-card`、`.glass-sidebar`、`.glass-modal` 默认收敛为克制的扁平中性表面与细边框（保留 `#parsedDuplicateReviewModal` 显式对比度规则及组卷 `.a4-paper-sheet` 在深/浅色下均为纯白纸面深色字）。`static/js/command-palette.js` 在 `workspace.js` 之后加载，提供 `Ctrl+K` 全局命令面板，支持页面导航、快捷操作和分页题目跳转（`page=1&page_size=6`）。
 
@@ -32,7 +32,7 @@
 
 ## 依赖
 
-只依赖浏览器原生能力和仓库内已下载的离线库；不依赖 Node.js 运行时、包管理器或构建产物。
+运行时只依赖浏览器原生能力和仓库内已下载的离线库；用户使用正式静态文件时不依赖 Node.js 运行时或包管理器。开发者修改 Tailwind 样式后通过 `python -m scripts.build_tailwind` 生成 `static/css/tailwind.css`。
 
 ## 验证
 
@@ -54,7 +54,7 @@
 <!-- S5 id=22 source=AGENTS.md L30 owner=static:core action=迁 type=契约 -->
 ### L30 · 契约
 
-- **前端样式与字体**：Tailwind CSS + FontAwesome 图标库 + Inter/Outfit 字体包（均已下载至本地 `/static/lib` 支持 100% 离线使用与跨平台系统降级）。
+- **前端样式与字体**：Tailwind CSS 在源码维护阶段通过 `python -m scripts.build_tailwind` 预编译到 `static/css/tailwind.css`，再与 FontAwesome 图标库及 Inter/Outfit 字体包一起从本地资源加载，支持 100% 离线使用与跨平台系统降级。
 
 <!-- S5 id=28 source=AGENTS.md L36 owner=static:core action=迁 type=契约 -->
 ### L36 · 契约

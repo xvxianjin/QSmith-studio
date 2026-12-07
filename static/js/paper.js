@@ -2047,12 +2047,12 @@
         let html = `
             <!-- Part 3 Stream Header Bar -->
             <div id="paperQuestionStreamTop" class="flex flex-wrap items-center justify-between gap-2 pb-3 mb-4 border-b border-slate-200/60 dark:border-slate-700/60">
-                <div class="flex items-center space-x-1.5 bg-slate-200/60 p-1 rounded-xl dark:bg-slate-800">
-                    <button type="button" onclick="switchPaperStreamTab('all')" aria-pressed="${currentTab === 'all'}"
+                <div class="ui-seg paper-stream-tabs" role="tablist">
+                    <button type="button" onclick="switchPaperStreamTab('all')" aria-selected="${currentTab === 'all'}" role="tab"
                         class="px-3 py-1 rounded-lg text-xs font-bold transition-all ${currentTab === 'all' ? 'bg-white text-brand-600 shadow-sm dark:bg-slate-700 dark:text-brand-200' : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'}">
                         ${candidateLabel} (${Number.isInteger(pagination.all.total) ? pagination.all.total : '—'})
                     </button>
-                    <button type="button" onclick="switchPaperStreamTab('selected')" aria-pressed="${currentTab === 'selected'}"
+                    <button type="button" onclick="switchPaperStreamTab('selected')" aria-selected="${currentTab === 'selected'}" role="tab"
                         class="px-3 py-1 rounded-lg text-xs font-bold transition-all ${currentTab === 'selected' ? 'bg-white text-brand-600 shadow-sm dark:bg-slate-700 dark:text-brand-200' : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'}">
                         已选试题 (${cart.length})
                     </button>
@@ -2380,7 +2380,7 @@
                             <i class="fa-solid fa-brain text-brand-500"></i>
                             <span>选题依据与覆盖情况 (${escapeHtml(meta.ai_model_used || 'AI')})</span>
                         </div>
-                        <button onclick="window.clearAiAnalysis()" class="text-[10px] text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 px-1.5 py-0.5 rounded-md hover:bg-slate-200/60 font-medium transition-all" title="关闭分析框">
+                        <button onclick="window.clearAiAnalysis()" class="text-xs text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 px-1.5 py-0.5 rounded-md hover:bg-slate-200/60 font-medium transition-all" title="关闭分析框">
                             <i class="fa-solid fa-xmark mr-1"></i>关闭分析
                         </button>
                     </div>
@@ -2404,17 +2404,17 @@
             <div class="paper-preview-actions w-full shrink-0 mb-3">
                 ${aiAnalysisBanner}
                 ${cartLoadBanner}
-                <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-3 rounded-2xl flex flex-col space-y-2.5 shadow-sm">
+                <div class="paper-preview-action-card">
                     <!-- Row 1: Header Stats & Solution Space Config -->
-                    <div class="flex items-center justify-between flex-wrap gap-2 pb-2 border-b border-slate-100 dark:border-slate-800/60">
-                        <div class="flex items-center space-x-3">
+                    <div class="paper-preview-stats-row">
+                        <div class="paper-preview-stats-inner">
                             <div class="flex items-center space-x-1.5 px-3 py-1 rounded-xl bg-brand-50 text-brand-700 font-bold text-sm border border-brand-200/60 dark:bg-brand-900/40 dark:text-brand-200 dark:border-brand-900">
                                 <span>${cartIncomplete ? '已加载总分' : '总分'}: ${totalScore} 分</span>
                                 <span class="text-slate-400 font-normal">|</span>
                                 <span>${cartIncomplete ? `已加载 ${totalCount} / 已选 ${cart.length} 题` : `${totalCount} 题`}</span>
                             </div>
                             <!-- Difficulty ratio bar -->
-                            <div class="hidden xl:flex items-center space-x-1.5 text-sm">
+                            <div class="paper-difficulty-summary">
                                 <span class="text-slate-400 font-medium">难度比:</span>
                                 <div class="w-20 h-2 rounded-full bg-slate-200 overflow-hidden flex dark:bg-slate-700" title="普通题: ${easyPct}% | 挑战题: ${medPct}% | 强基题: ${hardPct}%">
                                     <div class="bg-emerald-500 h-full" style="width: ${easyPct}%"></div>
@@ -2423,7 +2423,7 @@
                                 </div>
                             </div>
                             <!-- Solution Space Selector -->
-                            <div class="flex items-center space-x-1 text-sm">
+                            <div class="paper-solution-space-control">
                                 <span class="text-slate-500 font-semibold dark:text-slate-300 flex items-center space-x-1">
                                     <i class="fa-solid fa-arrows-up-down text-brand-500"></i>
                                     <span>留白:</span>
@@ -2444,18 +2444,7 @@
                         </div>
                     </div>
 
-                    <div class="paper-primary-actions">
-                        <button type="button" onclick="window.clearCart()" ${cart.length ? '' : 'disabled'} class="glass-btn paper-clear-action" title="清空当前已选题目"><i class="fa-solid fa-trash-can" aria-hidden="true"></i><span>清空卷面</span></button>
-                        <button type="button" onclick="savePaperToDb()" ${cart.length ? '' : 'disabled'} class="glass-btn-primary" title="保存当前试卷至本地数据库"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i><span>保存试卷</span></button>
-                    </div>
-                    <div class="paper-export-actions">
-                        <button type="button" onclick="exportPaperPdf('paper')" ${totalCount > 0 && !cartIncomplete ? '' : 'disabled'} class="glass-btn" title="编译并打开试卷 PDF 预览"><i class="fa-solid fa-file-pdf" aria-hidden="true"></i><span>PDF 预览</span></button>
-                        <button type="button" onclick="exportPaperWord()" ${totalCount > 0 && !cartIncomplete ? '' : 'disabled'} class="glass-btn" title="导出可编辑 Word 试卷正文"><i class="fa-solid fa-file-word" aria-hidden="true"></i><span>Word 导出</span></button>
-                        <button type="button" onclick="exportPaperBundle()" ${totalCount > 0 && !cartIncomplete ? '' : 'disabled'} class="glass-btn" title="打包导出 LaTeX 源码、插图及编译好的 PDF"><i class="fa-solid fa-box-archive" aria-hidden="true"></i><span>LaTeX 打包</span></button>
-                    </div>
-                    ${meta.paper_type === 'exam_19' ? `
-                        <button type="button" onclick="exportPaperPdf('sheet')" ${totalCount > 0 && !cartIncomplete ? '' : 'disabled'} class="glass-btn paper-answer-sheet-action" title="编译并打开 A3 双面答题卡 PDF 预览"><i class="fa-solid fa-file-lines" aria-hidden="true"></i><span>答题卡 PDF 预览</span></button>
-                    ` : ''}
+                    <div class="paper-preview-action-row paper-preview-export-row"><div class="paper-export-actions"><button type="button" onclick="exportPaperPdf('paper')" ${totalCount > 0 && !cartIncomplete ? '' : 'disabled'} class="glass-btn"><i class="fa-solid fa-file-pdf"></i><span>PDF 预览</span></button><button type="button" onclick="exportPaperWord()" ${totalCount > 0 && !cartIncomplete ? '' : 'disabled'} class="glass-btn"><i class="fa-solid fa-file-word"></i><span>Word 导出</span></button><button type="button" onclick="exportPaperBundle()" ${totalCount > 0 && !cartIncomplete ? '' : 'disabled'} class="glass-btn"><i class="fa-solid fa-box-archive"></i><span>LaTeX 打包</span></button>${meta.paper_type === 'exam_19' ? `<button type="button" onclick="exportPaperPdf('sheet')" ${totalCount > 0 && !cartIncomplete ? '' : 'disabled'} class="glass-btn"><i class="fa-solid fa-file-lines"></i><span>答题卡 PDF</span></button>` : ''}</div><div class="paper-primary-actions"><button type="button" onclick="window.clearCart()" ${cart.length ? '' : 'disabled'} class="glass-btn paper-clear-action"><i class="fa-solid fa-trash-can"></i><span>清空卷面</span></button><button type="button" onclick="savePaperToDb()" ${cart.length ? '' : 'disabled'} class="glass-btn-primary"><i class="fa-solid fa-floppy-disk"></i><span>保存试卷</span></button></div></div>
                     ${cart.length ? '' : '<p class="paper-empty-hint">从左侧加入题目后，即可保存和导出。</p>'}
 
                 </div>
@@ -2468,7 +2457,7 @@
                         <p class="text-sm font-semibold">卷面题目尚未完整加载</p>
                         <p class="mt-1 text-xs opacity-80">重新加载成功后才会显示完整 A4 预览。</p>
                     </div>
-                ` : cart.length === 0 ? '<div class="paper-start-hint"><i class="fa-solid fa-file-circle-plus" aria-hidden="true"></i><strong>先选几道题，开始组卷</strong><p>在左侧点击“加入试卷”，这里会显示实时卷面。</p></div>' : generateA4PaperPagesHtml(cart, meta, totalCount, totalScore)}
+                ` : cart.length === 0 ? '<div class="paper-empty-skeleton"><div class="paper-skeleton-lines"><i></i><i></i><i></i></div><div class="ui-state ui-state-empty"><strong class="ui-state-title">先选几道题，开始组卷</strong><span class="ui-state-description">在左侧点击“加入试卷”，这里会显示实时卷面。</span></div></div>' : generateA4PaperPagesHtml(cart, meta, totalCount, totalScore)}
             </div>
         `;
 
@@ -2572,7 +2561,7 @@
                         <span>绝密★启用前</span>
                         <button type="button" onclick="updatePaperMeta('show_secret', false)" 
                                 title="点击移除绝密标记"
-                                class="opacity-0 group-hover:opacity-100 absolute top-0.5 right-1 bg-amber-500 hover:bg-amber-600 text-white text-[10px] font-sans px-2 py-0.5 rounded-full shadow-md transition-all duration-200 flex items-center space-x-1 cursor-pointer z-20">
+                                class="opacity-0 group-hover:opacity-100 absolute top-0.5 right-1 bg-amber-500 hover:bg-amber-600 text-white text-xs font-sans px-2 py-0.5 rounded-full shadow-md transition-all duration-200 flex items-center space-x-1 cursor-pointer z-20">
                             <i class="fa-solid fa-eye-slash text-[9px]"></i>
                             <span>移除标记</span>
                         </button>
@@ -2581,8 +2570,8 @@
                     <div onclick="updatePaperMeta('show_secret', true)" 
                          title="点击恢复绝密标记"
                          class="paper-header-restore-control paper-secret-restore mb-3 border border-dashed border-slate-300 hover:border-brand-500 bg-slate-50/50 hover:bg-brand-50/50 rounded-lg py-0.5 px-2 text-xs text-slate-400 hover:text-brand-600 cursor-pointer transition-all duration-200 group select-none flex items-center space-x-1.5 w-fit">
-                        <i class="fa-solid fa-circle-plus text-slate-400 group-hover:text-brand-500 text-xs group-hover:scale-110 transition-transform"></i>
-                        <span class="font-sans font-medium text-[10px]">已移除绝密标记 (点击在此恢复)</span>
+                        <i class="fa-solid fa-circle-plus text-slate-400 group-hover:text-brand-500 text-xs transition-transform"></i>
+                        <span class="font-sans font-medium text-xs">已移除绝密标记 (点击在此恢复)</span>
                     </div>
                 `}
             ` : ''}
@@ -2622,7 +2611,7 @@
                     <div class="group relative mb-5 text-[11.5px] leading-relaxed font-serif text-slate-800 border border-transparent hover:border-amber-300 hover:bg-amber-50/40 p-2.5 rounded-xl transition-all duration-200 cursor-default">
                         <button type="button" onclick="updatePaperMeta('show_notice', false)" 
                                 title="点击移除注意事项"
-                                class="opacity-0 group-hover:opacity-100 absolute -top-2.5 right-2 bg-amber-500 hover:bg-amber-600 text-white text-[10px] font-sans px-2.5 py-0.5 rounded-full shadow-md transition-all duration-200 flex items-center space-x-1 cursor-pointer z-20">
+                                class="opacity-0 group-hover:opacity-100 absolute -top-2.5 right-2 bg-amber-500 hover:bg-amber-600 text-white text-xs font-sans px-2.5 py-0.5 rounded-full shadow-md transition-all duration-200 flex items-center space-x-1 cursor-pointer z-20">
                             <i class="fa-solid fa-eye-slash text-[9px]"></i>
                             <span>移除注意事项</span>
                         </button>
@@ -2637,8 +2626,8 @@
                     <div onclick="updatePaperMeta('show_notice', true)" 
                          title="点击恢复注意事项"
                          class="paper-header-restore-control paper-notice-restore mb-4 my-2 border border-dashed border-slate-300 hover:border-brand-500 bg-slate-50/50 hover:bg-brand-50/50 rounded-xl p-2 text-center text-xs text-slate-400 hover:text-brand-600 cursor-pointer transition-all duration-200 group select-none flex items-center justify-center space-x-1.5">
-                        <i class="fa-solid fa-circle-plus text-slate-400 group-hover:text-brand-500 text-sm group-hover:scale-110 transition-transform"></i>
-                        <span class="font-sans font-medium text-[10px]">已移除注意事项 (点击在此恢复)</span>
+                        <i class="fa-solid fa-circle-plus text-slate-400 group-hover:text-brand-500 text-sm transition-transform"></i>
+                        <span class="font-sans font-medium text-xs">已移除注意事项 (点击在此恢复)</span>
                     </div>
                 `}
             ` : ''}
@@ -3151,7 +3140,7 @@
                             ${embeddedImgContainer}
                             <!-- Anchor controls to the zone's top edge. They stay out
                                  of document flow, so preview pagination remains stable. -->
-                            <div class="solution-space-controls absolute right-2 top-2 opacity-0 group-hover/blank:opacity-100 focus-within:opacity-100 transition-opacity flex items-center space-x-1 whitespace-nowrap bg-white/95 backdrop-blur-sm px-2 py-0.5 rounded-lg border border-slate-200 shadow-sm text-[10px] font-sans select-none z-20" data-solution-space-controls-qid="${q ? q.id : 0}">
+                            <div class="solution-space-controls absolute right-2 top-2 opacity-0 group-hover/blank:opacity-100 focus-within:opacity-100 transition-opacity flex items-center space-x-1 whitespace-nowrap bg-white/95 backdrop-blur-sm px-2 py-0.5 rounded-lg border border-slate-200 shadow-sm text-xs font-sans select-none z-20" data-solution-space-controls-qid="${q ? q.id : 0}">
                                 <span class="text-slate-400 mr-1 font-medium">留白微调:</span>
                                 <button type="button" data-solution-space-delta="-1" onclick="event.stopPropagation(); window.updateQuestionSolutionSpace(${q ? q.id : 0}, -1.0)" class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 hover:bg-brand-100 hover:text-brand-700 font-bold transition-all" title="减少 1cm 留白">
                                     - 1cm
@@ -3168,7 +3157,7 @@
                                 </button>
                             </div>
                             <div class="absolute inset-0 flex items-center justify-center pointer-events-none ${isZero ? 'opacity-0 group-hover/blank:opacity-70' : 'opacity-40 group-hover/blank:opacity-80'} transition-opacity">
-                                <span class="text-[10px] font-sans text-sky-700 font-medium tracking-wider select-none">
+                                <span class="text-xs font-sans text-sky-700 font-medium tracking-wider select-none">
                                     <i class="fa-solid fa-pen-ruler mr-1"></i> ${typeLabel}留白区域 (${solSpaceCm.toFixed(1)} cm)
                                 </span>
                             </div>
@@ -3190,7 +3179,7 @@
                         ondrop="onPaperCanvasDrop(event)">
 
                         <!-- Hover Action Bar: Drag Handle & Quick Move/Remove Buttons -->
-                        <div class="paper-canvas-toolbar absolute right-2 top-2 opacity-0 group-hover:opacity-100 transition-opacity flex items-center space-x-1.5 px-2.5 py-1 rounded-lg text-[10px] font-sans select-none z-10">
+                        <div class="paper-canvas-toolbar absolute right-2 top-2 opacity-0 group-hover:opacity-100 transition-opacity flex items-center space-x-1.5 px-2.5 py-1 rounded-lg text-xs font-sans select-none z-10">
                             <span class="toolbar-label font-medium mr-0.5"><i class="fa-solid fa-grip-vertical"></i> 按住拖拽排序</span>
                             <button onclick="event.stopPropagation(); window.movePaperQuestionWithinType(this.closest('[data-qtype]').dataset.qtype, ${subIdx}, 'up')" ${subIdx === 0 ? 'disabled' : ''} class="toolbar-btn p-0.5 disabled:opacity-30" title="上移">
                                 <i class="fa-solid fa-chevron-up"></i>
@@ -3877,12 +3866,12 @@
             modal.classList.add('flex');
             requestAnimationFrame(() => {
                 modal.classList.remove('opacity-0');
-                if (surface) surface.classList.remove('scale-95');
+                if (surface) surface.classList.remove('scale-[0.98]');
             });
             modal.setAttribute('aria-hidden', 'false');
         } else {
             modal.classList.add('opacity-0');
-            if (surface) surface.classList.add('scale-95');
+            if (surface) surface.classList.add('scale-[0.98]');
             modal.setAttribute('aria-hidden', 'true');
             setTimeout(() => {
                 modal.classList.add('hidden');
@@ -4507,13 +4496,7 @@
 
                 if (papers.length === 0) {
                     container.innerHTML = `
-                        <div class="text-center py-16">
-                            <div class="w-14 h-14 mx-auto rounded-3xl bg-slate-100 dark:bg-slate-800 text-slate-300 dark:text-slate-600 flex items-center justify-center text-2xl mb-3">
-                                <i class="fa-solid fa-box-open"></i>
-                            </div>
-                            <p class="text-sm font-semibold text-slate-500 dark:text-slate-400">暂无保存的历史试卷</p>
-                            <p class="text-xs text-slate-400 mt-1">在组卷工作台中挑选题目后点击“保存试卷”即可归档在此处</p>
-                        </div>
+                        <div class="ui-state ui-state-empty" role="status"><span class="ui-state-icon"><i class="fa-solid fa-box-open"></i></span><strong class="ui-state-title">暂无保存的历史试卷</strong><span class="ui-state-description">在组卷工作台中挑选题目后点击“保存试卷”即可归档在此处</span><button type="button" class="ui-state-action" onclick="selectWorkspace('paper', '智能组卷')">去智能组卷</button></div>
                     `;
                     return;
                 }
@@ -4536,7 +4519,7 @@
                         <div class="bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-700/60 rounded-2xl p-4 flex items-center justify-between hover:border-brand-200 dark:hover:border-brand-600 hover:shadow-md transition-all group">
                             <div class="flex-1 min-w-0 pr-4">
                                 <div class="flex items-center space-x-2 mb-1">
-                                    <span class="inline-flex items-center text-[10px] font-semibold px-2 py-0.5 rounded-full border ${typeInfo.color}">
+                                    <span class="inline-flex items-center text-xs font-semibold px-2 py-0.5 rounded-full border ${typeInfo.color}">
                                         ${typeInfo.label}
                                     </span>
                                     <h4 class="font-bold text-slate-800 dark:text-slate-100 text-sm truncate group-hover:text-brand-600 transition-colors">${escapeHtml(p.title)}</h4>
@@ -4549,11 +4532,11 @@
                                 ${p.subtitle ? `<p class="text-xs text-slate-400 mt-1 truncate italic">备注: ${escapeHtml(p.subtitle)}</p>` : ''}
                             </div>
                             <div class="flex items-center space-x-2 shrink-0">
-                                <button onclick="loadSavedPaper(${p.id})" class="px-3 py-1.5 rounded-xl bg-brand-500 hover:bg-brand-600 active:scale-95 text-white text-xs font-semibold shadow-sm transition-all flex items-center space-x-1" title="载入试卷至工作台">
+                                <button onclick="loadSavedPaper(${p.id})" class="records-primary-action" title="载入试卷至工作台">
                                     <i class="fa-solid fa-arrow-right-to-bracket text-[11px]"></i>
                                     <span>载入试卷</span>
                                 </button>
-                                <button onclick="quickExportPaperPdf(${p.id})" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs font-semibold shadow-sm transition-all flex items-center space-x-1" title="快速编译 PDF">
+                                <button onclick="quickExportPaperPdf(${p.id})" class="saved-paper-pdf-action" title="快速编译 PDF">
                                     <i class="fa-solid fa-file-pdf text-[11px]"></i>
                                     <span>PDF</span>
                                 </button>
@@ -5160,7 +5143,7 @@
         popover.style.top = `${top}px`;
 
         popover.innerHTML = `
-            <div class="px-2 py-1 text-[11px] font-bold text-slate-400 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between">
+            <div class="px-2 py-1 text-xs font-bold text-slate-400 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between">
                 <span><i class="fa-solid fa-sliders text-brand-500 mr-1"></i> 调整插图排版</span>
                 <button onclick="document.getElementById('figureAlignPopoverMenu').remove()" aria-label="关闭插图排版" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"><i class="fa-solid fa-xmark"></i></button>
             </div>
@@ -5184,14 +5167,14 @@
                 ${currentAlign === 'bottom_right' ? '<i class="fa-solid fa-check text-xs"></i>' : ''}
             </button>
             <div class="mt-1 border-t border-slate-100 px-1 pt-2 dark:border-slate-700">
-                <div class="mb-1 flex items-center justify-between px-1 text-[10px] text-slate-400">
+                <div class="mb-1 flex items-center justify-between px-1 text-xs text-slate-400">
                     <span>尺寸</span>
                     <span>${currentAlign === 'right' ? '中/大图自动改为下方居右' : '下方布局生效'}</span>
                 </div>
                 <div class="flex items-center gap-1">
                     ${FIGURE_SIZE_VALUES.map(size => `
                         <button type="button" onclick="window.setFigureSize(${qid}, '${size}')"
-                            class="min-w-0 flex-1 rounded-md border px-1.5 py-1 text-center text-[10px] transition-colors ${currentSize === size ? 'border-brand-200 bg-brand-50 font-bold text-brand-700' : 'border-slate-200 bg-white text-slate-500 hover:border-brand-200 hover:text-brand-600 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300'}"
+                            class="min-w-0 flex-1 rounded-md border px-1.5 py-1 text-center text-xs transition-colors ${currentSize === size ? 'border-brand-200 bg-brand-50 font-bold text-brand-700' : 'border-slate-200 bg-white text-slate-500 hover:border-brand-200 hover:text-brand-600 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300'}"
                             title="${currentAlign === 'right' && ['medium', 'large'].includes(size) ? '为避免挤压题干，将自动改为下方居右' : `插图尺寸：${FIGURE_SIZE_LABELS[size]}`}"
                             aria-label="插图尺寸：${FIGURE_SIZE_LABELS[size]}" aria-pressed="${currentSize === size ? 'true' : 'false'}">${FIGURE_SIZE_LABELS[size]}</button>
                     `).join('')}
@@ -5514,7 +5497,7 @@
 
             const btnHtml = showControls ? `
                 <div class="mt-1 ${effectiveAlign === 'center' ? 'text-center' : (effectiveAlign === 'bottom_left' ? 'text-left' : 'text-right')}">
-                    <button onclick="event.stopPropagation(); window.showFigureAlignPopover(event, ${qidAttr})" class="inline-flex items-center text-[10px] font-sans text-brand-700 bg-brand-50 hover:bg-brand-100 border border-brand-200/80 rounded-md px-1.5 py-0.5 transition-colors shadow-sm">
+                    <button onclick="event.stopPropagation(); window.showFigureAlignPopover(event, ${qidAttr})" class="inline-flex items-center text-xs font-sans text-brand-700 bg-brand-50 hover:bg-brand-100 border border-brand-200/80 rounded-md px-1.5 py-0.5 transition-colors shadow-sm">
                         <i class="fa-solid ${iconClass} text-[9px] mr-1 text-brand-500"></i> ${currentLabel} · ${currentSizeLabel}${countTag} <i class="fa-solid fa-chevron-down text-[8px] ml-1 opacity-70"></i>
                     </button>
                 </div>

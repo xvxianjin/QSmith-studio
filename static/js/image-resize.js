@@ -35,7 +35,7 @@
                     ${current === value ? '<i class="fa-solid fa-check text-[11px]"></i>' : ''}
                 </button>
             `).join('')}
-            <div class="px-2 pt-1 text-[9px] leading-relaxed text-slate-400">仅调整题目配图，选项中的图片保持原位</div>
+            <div class="px-2 pt-1 text-xs leading-relaxed text-slate-400">仅调整题目配图，选项中的图片保持原位</div>
         `;
         const bounds = event.currentTarget?.getBoundingClientRect?.() || image.getBoundingClientRect();
         popover.style.left = `${Math.max(8, Math.min(bounds.left, window.innerWidth - 232))}px`;

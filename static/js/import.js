@@ -751,11 +751,11 @@
                             item.onclick = () => selectQuestionById(q.id);
                             item.innerHTML = `
                                 <div class="truncate pr-2">
-                                    <span class="font-bold text-brand-600 bg-brand-50 px-1.5 py-0.5 rounded text-[10px] mr-1.5 shadow-sm">#${window.QSmithSafe.escapeText(q.seq_num)}</span>
-                                    <span class="text-[10px] bg-slate-100 px-1.5 py-0.5 rounded text-slate-500 mr-1.5">${window.QSmithSafe.escapeText(getTypeText(q.question_type))}</span>
+                                    <span class="font-bold text-brand-600 bg-brand-50 px-1.5 py-0.5 rounded text-xs mr-1.5 shadow-sm">#${window.QSmithSafe.escapeText(q.seq_num)}</span>
+                                    <span class="text-xs bg-slate-100 px-1.5 py-0.5 rounded text-slate-500 mr-1.5">${window.QSmithSafe.escapeText(getTypeText(q.question_type))}</span>
                                     <span>${window.QSmithSafe.escapeText(cleanContent)}</span>
                                 </div>
-                                <i class="fa-solid fa-chevron-right text-[9px] text-slate-400 shrink-0"></i>
+                                <i class="fa-solid fa-chevron-right text-xs text-slate-400 shrink-0"></i>
                             `;
                             if (container) container.appendChild(item);
                         });
@@ -1517,7 +1517,7 @@
                     updateClassifyPointsApplyEnabled();
                 });
                 label.append(include, knowledgePointNode('span', item.name || item.code));
-                const role = document.createElement('select'); role.className = 'glass-select text-[11px]';
+                const role = document.createElement('select'); role.className = 'glass-select text-xs';
                 role.setAttribute('aria-label', (item.name || item.code) + '考查作用');
                 [['main', '主要考查'], ['auxiliary', '辅助涉及']].forEach(([value, text]) => {
                     const option = knowledgePointNode('option', text); option.value = value; role.append(option);
@@ -1528,7 +1528,7 @@
                 });
                 label.append(role); row.append(label);
                 if (item.evidence || item.reason) {
-                    const details = document.createElement('details'); details.className = 'text-[11px] text-slate-500';
+                    const details = document.createElement('details'); details.className = 'text-xs text-slate-500';
                     details.append(knowledgePointNode('summary', '查看依据'));
                     if (typeof item.evidence === 'string') details.append(knowledgePointNode('p', item.evidence));
                     if (typeof item.reason === 'string') details.append(knowledgePointNode('p', item.reason));
@@ -1694,7 +1694,7 @@
             
             setTimeout(() => {
                 modal.classList.remove('opacity-0');
-                modal.querySelector('div').classList.remove('scale-95');
+                modal.querySelector('div').classList.remove('scale-[0.98]');
                 modal.querySelector('div').classList.add('scale-100');
             }, 50);
         }
@@ -1715,7 +1715,7 @@
             window.QSmithModal.close(modal);
             modal.classList.add('opacity-0');
             modal.querySelector('div').classList.remove('scale-100');
-            modal.querySelector('div').classList.add('scale-95');
+            modal.querySelector('div').classList.add('scale-[0.98]');
             setTimeout(() => {
                 if (!modal.dataset.classifyOpen) modal.classList.add('hidden');
             }, 300);
@@ -2638,7 +2638,7 @@
             }
             if (!panel) {
                 panel = document.createElement('div');
-                panel.className = 'card-classification-review rounded-lg px-3 py-2 text-[10px]';
+                panel.className = 'card-classification-review rounded-lg px-3 py-2 text-xs';
                 const status = document.createElement('p');
                 status.className = 'card-classification-status font-semibold';
                 panel.appendChild(status);
@@ -2675,7 +2675,7 @@
                 else card.prepend(panel);
             }
             panel.dataset.classificationRequired = String(required);
-            panel.className = 'card-classification-review rounded-lg px-3 py-2 text-[10px] ' +
+            panel.className = 'card-classification-review rounded-lg px-3 py-2 text-xs ' +
                 (required ? 'border border-amber-200 bg-amber-50 text-amber-800' : 'text-slate-500');
             panel.querySelector('.card-classification-status').textContent = required ? '分类待确认'
                 : (review.confirmed_by === 'user' ? '分类已人工确认' : '分类名称已匹配当前目录');
@@ -2899,7 +2899,7 @@
                 list.className = 'pdf-figure-review-items space-y-2';
                 panel.appendChild(list);
                 const note = document.createElement('p');
-                note.className = 'text-[11px] text-slate-600';
+                note.className = 'text-xs text-slate-600';
                 note.textContent = '可先导入题文；待补图可对照原页后手动截图，不需要逐题确认。';
                 panel.appendChild(note);
                 wrapper.insertBefore(panel, wrapper.firstChild);
@@ -4458,7 +4458,7 @@
             setTimeout(() => {
                 if (window.activePdfCropSession !== openingSession || openingSession.closed) return;
                 modal.classList.remove('opacity-0');
-                modal.querySelector('div').classList.remove('scale-95');
+                modal.querySelector('div').classList.remove('scale-[0.98]');
                 modal.querySelector('div').classList.add('scale-100');
                 applyPdfCropFocusForSession();
             }, 50);
@@ -4474,7 +4474,7 @@
             window.QSmithModal.close(modal);
             modal.classList.add('opacity-0');
             modal.querySelector('div').classList.remove('scale-100');
-            modal.querySelector('div').classList.add('scale-95');
+            modal.querySelector('div').classList.add('scale-[0.98]');
             setTimeout(() => {
                 if (window.activePdfCropSession !== closingSession || !closingSession?.closed) return;
                 modal.classList.add('hidden');
@@ -4493,7 +4493,7 @@
                 thumb.className = `cursor-pointer border-2 rounded-lg overflow-hidden transition-all duration-200 aspect-[3/4] relative group hover:border-brand-500 bg-white ${i === activePageIndex ? 'border-brand-500 shadow-md ring-2 ring-brand-500/20' : 'border-slate-200'}`;
                 thumb.innerHTML = `
                     <img src="${window.QSmithSafe.escapeAttribute(safeUrl)}" class="w-full h-full object-cover" loading="lazy" decoding="async">
-                    <div class="absolute bottom-1 right-1 bg-black/60 text-white text-[8px] px-1 rounded font-bold">P${originalPdfPageNumber(i)}</div>
+                    <div class="absolute bottom-1 right-1 bg-black/60 text-white text-xs px-1 rounded font-bold">P${originalPdfPageNumber(i)}</div>
                 `;
                 thumb.onclick = () => {
                     loadPdfCropPage(i);
@@ -5955,7 +5955,7 @@
                     if (!resetBtn) {
                         resetBtn = document.createElement('button');
                         resetBtn.id = 'resetImportBtn';
-                        resetBtn.className = 'mt-4 px-6 py-2.5 rounded-xl bg-gradient-to-r from-slate-500 to-slate-600 hover:from-slate-600 hover:to-slate-700 text-white font-bold text-xs shadow-lg transition-all active:scale-95 flex items-center space-x-2';
+                        resetBtn.className = 'mt-4 px-6 py-2.5 rounded-xl bg-gradient-to-r from-slate-500 to-slate-600 hover:from-slate-600 hover:to-slate-700 text-white font-bold text-xs shadow-lg transition-all flex items-center space-x-2';
                         resetBtn.innerHTML = '<i class="fa-solid fa-arrow-rotate-left"></i><span>重置并重新开始</span>';
                         resetBtn.onclick = resetImportState;
                         loadingState.appendChild(resetBtn);
@@ -6058,7 +6058,7 @@
                     if (!resetBtn) {
                         resetBtn = document.createElement('button');
                         resetBtn.id = 'resetImportBtn';
-                        resetBtn.className = 'mt-4 px-6 py-2.5 rounded-xl bg-gradient-to-r from-slate-500 to-slate-600 hover:from-slate-600 hover:to-slate-700 text-white font-bold text-xs shadow-lg transition-all active:scale-95 flex items-center space-x-2';
+                        resetBtn.className = 'mt-4 px-6 py-2.5 rounded-xl bg-gradient-to-r from-slate-500 to-slate-600 hover:from-slate-600 hover:to-slate-700 text-white font-bold text-xs shadow-lg transition-all flex items-center space-x-2';
                         resetBtn.innerHTML = '<i class="fa-solid fa-arrow-rotate-left"></i><span>重置并重新开始</span>';
                         resetBtn.onclick = resetImportState;
                         loadingState.appendChild(resetBtn);
@@ -6186,7 +6186,7 @@
                     if (!resetBtn) {
                         resetBtn = document.createElement('button');
                         resetBtn.id = 'resetImportBtn';
-                        resetBtn.className = 'mt-4 px-6 py-2.5 rounded-xl bg-gradient-to-r from-slate-500 to-slate-600 hover:from-slate-600 hover:to-slate-700 text-white font-bold text-xs shadow-lg transition-all active:scale-95 flex items-center space-x-2';
+                        resetBtn.className = 'mt-4 px-6 py-2.5 rounded-xl bg-gradient-to-r from-slate-500 to-slate-600 hover:from-slate-600 hover:to-slate-700 text-white font-bold text-xs shadow-lg transition-all flex items-center space-x-2';
                         resetBtn.innerHTML = '<i class="fa-solid fa-arrow-rotate-left"></i><span>重置并重新开始</span>';
                         resetBtn.onclick = resetImportState;
                         loadingState.appendChild(resetBtn);
@@ -6599,7 +6599,7 @@
                         if (!resetBtn) {
                             resetBtn = document.createElement('button');
                             resetBtn.id = 'resetImportBtn';
-                            resetBtn.className = 'mt-4 px-6 py-2.5 rounded-xl bg-gradient-to-r from-slate-500 to-slate-600 hover:from-slate-600 hover:to-slate-700 text-white font-bold text-xs shadow-lg transition-all active:scale-95 flex items-center space-x-2';
+                            resetBtn.className = 'mt-4 px-6 py-2.5 rounded-xl bg-gradient-to-r from-slate-500 to-slate-600 hover:from-slate-600 hover:to-slate-700 text-white font-bold text-xs shadow-lg transition-all flex items-center space-x-2';
                             resetBtn.innerHTML = '<i class="fa-solid fa-arrow-rotate-left"></i><span>重置并重新开始</span>';
                             resetBtn.onclick = resetImportState;
                             loadingState.appendChild(resetBtn);
@@ -6671,7 +6671,7 @@
 
             batchSelectedImages.forEach((file, index) => {
                 const item = document.createElement('div');
-                item.className = "relative group flex items-center justify-between bg-white border border-slate-200 rounded-lg px-2 py-0.5 text-[10px] text-slate-600 space-x-1.5 shrink-0 max-w-[140px]";
+                item.className = "relative group flex items-center justify-between bg-white border border-slate-200 rounded-lg px-2 py-0.5 text-xs text-slate-600 space-x-1.5 shrink-0 max-w-[140px]";
                 const name = document.createElement('span');
                 name.className = 'truncate font-semibold max-w-[90px]';
                 name.textContent = file.name;
@@ -6825,7 +6825,7 @@
             filename = window.QSmithSafe.sanitizePlainText(filename);
 
             const badge = document.createElement('div');
-            badge.className = 'parsed-card-image-badge flex items-center space-x-1 px-2 py-0.5 bg-slate-100 border rounded-full text-[9px] font-semibold text-slate-500 hover:bg-white transition-colors cursor-pointer select-none';
+            badge.className = 'parsed-card-image-badge flex items-center space-x-1 px-2 py-0.5 bg-slate-100 border rounded-full text-xs font-semibold text-slate-500 hover:bg-white transition-colors cursor-pointer select-none';
             const icon = document.createElement('i');
             icon.className = 'fa-solid fa-image text-slate-400';
             const label = document.createElement('span');
@@ -7044,24 +7044,24 @@
             if (!duplicateResultHasSignal(result)) {
                 return {
                     text: '未发现重复',
-                    className: 'card-duplicate-badge hidden min-h-11 px-3 text-[9px] font-semibold rounded border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400'
+                    className: 'card-duplicate-badge hidden min-h-11 px-3 text-xs font-semibold rounded border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400'
                 };
             }
             if (duplicateResultIsExact(result)) {
                 return {
                     text: '疑似已收录',
-                    className: 'card-duplicate-badge min-h-11 px-3 text-[9px] font-semibold rounded border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-200 dark:hover:bg-rose-500/25'
+                    className: 'card-duplicate-badge min-h-11 px-3 text-xs font-semibold rounded border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-200 dark:hover:bg-rose-500/25'
                 };
             }
             if (result && result.needs_visual_review) {
                 return {
                     text: '配图待核对',
-                    className: 'card-duplicate-badge min-h-11 px-3 text-[9px] font-semibold rounded border border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-200 dark:hover:bg-amber-500/25'
+                    className: 'card-duplicate-badge min-h-11 px-3 text-xs font-semibold rounded border border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-200 dark:hover:bg-amber-500/25'
                 };
             }
             return {
                 text: '可能重复',
-                className: 'card-duplicate-badge min-h-11 px-3 text-[9px] font-semibold rounded border border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-200 dark:hover:bg-amber-500/25'
+                className: 'card-duplicate-badge min-h-11 px-3 text-xs font-semibold rounded border border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-200 dark:hover:bg-amber-500/25'
             };
         }
 
@@ -7075,8 +7075,8 @@
                 const isChecking = parsedDuplicateCheckStatus === 'checking';
                 badge.textContent = isChecking ? '查重中' : '';
                 badge.className = isChecking
-                    ? 'card-duplicate-badge min-h-11 px-3 text-[9px] font-semibold rounded border border-slate-200 bg-slate-50 text-slate-500 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300'
-                    : 'card-duplicate-badge hidden min-h-11 px-3 text-[9px] font-semibold rounded border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400';
+                    ? 'card-duplicate-badge min-h-11 px-3 text-xs font-semibold rounded border border-slate-200 bg-slate-50 text-slate-500 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300'
+                    : 'card-duplicate-badge hidden min-h-11 px-3 text-xs font-semibold rounded border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400';
                 badge.disabled = isChecking;
                 badge.setAttribute('aria-busy', isChecking ? 'true' : 'false');
                 badge.setAttribute('aria-label', isChecking ? '正在查重' : '');
@@ -7216,7 +7216,7 @@
                 const previousBadge = previousCard && previousCard.querySelector('.card-duplicate-badge');
                 if (previousBadge) {
                     previousBadge.textContent = '';
-                    previousBadge.className = 'card-duplicate-badge hidden min-h-11 px-3 text-[9px] font-semibold rounded border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400';
+                    previousBadge.className = 'card-duplicate-badge hidden min-h-11 px-3 text-xs font-semibold rounded border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400';
                     previousBadge.disabled = false;
                     previousBadge.setAttribute('aria-busy', 'false');
                     previousBadge.setAttribute('aria-label', '');
@@ -7403,7 +7403,7 @@
             const row = document.createElement('div');
             row.className = 'rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900/80';
             const title = document.createElement('div');
-            title.className = 'flex flex-wrap items-center gap-2 text-[10px] font-bold text-slate-600 dark:text-slate-200';
+            title.className = 'flex flex-wrap items-center gap-2 text-xs font-bold text-slate-600 dark:text-slate-200';
             const seq = candidate.seq_num || candidate.id || '?';
             const source = window.QSmithSafe.sanitizePlainText(String(candidate.source || '来源未标注'));
             title.textContent = `已收录 #${seq} · ${source} · 相似度 ${Math.round(Number(candidate.score || 0) * 100)}%`;
@@ -7412,10 +7412,10 @@
                 const details = document.createElement('details');
                 details.className = 'mt-2 rounded-lg border border-slate-200 p-2 dark:border-slate-700';
                 const summary = document.createElement('summary');
-                summary.className = 'min-h-11 cursor-pointer py-3 text-[10px] font-bold text-brand-600 dark:text-brand-200';
+                summary.className = 'min-h-11 cursor-pointer py-3 text-xs font-bold text-brand-600 dark:text-brand-200';
                 summary.textContent = '点击加载并渲染完整题干';
                 const fullContent = document.createElement('div');
-                fullContent.className = 'mt-2 break-words text-[11px] leading-5 text-slate-700 dark:text-slate-200';
+                fullContent.className = 'mt-2 break-words text-xs leading-5 text-slate-700 dark:text-slate-200';
                 fullContent.textContent = '展开后加载完整题干…';
                 let mathRendered = false;
                 details.addEventListener('toggle', async () => {
@@ -7442,7 +7442,7 @@
                 row.appendChild(details);
             } else {
                 const renderedContent = document.createElement('div');
-                renderedContent.className = 'mt-2 break-words text-[11px] leading-5 text-slate-700 dark:text-slate-200';
+                renderedContent.className = 'mt-2 break-words text-xs leading-5 text-slate-700 dark:text-slate-200';
                 renderedContent.setAttribute('aria-busy', 'true');
                 renderedContent.textContent = '进入可见区域后自动渲染题干…';
                 scheduleParsedDuplicateCandidateRender(
@@ -7480,7 +7480,7 @@
             const reasons = Array.isArray(candidate.reasons) ? candidate.reasons.filter(Boolean) : [];
             if (reasons.length) {
                 const reasonText = document.createElement('p');
-                reasonText.className = 'mt-2 text-[9px] font-semibold text-amber-700 dark:text-amber-200';
+                reasonText.className = 'mt-2 text-xs font-semibold text-amber-700 dark:text-amber-200';
                 reasonText.textContent = reasons.map(duplicateReasonLabel).join(' · ');
                 row.appendChild(reasonText);
             }
@@ -7522,7 +7522,7 @@
                 const candidates = Array.isArray(result.candidates) ? result.candidates : [];
                 const batchMatches = Array.isArray(result.batch_matches) ? result.batch_matches : [];
                 const meta = document.createElement('p');
-                meta.className = 'mt-1 text-[10px] leading-5 text-slate-600 dark:text-slate-300';
+                meta.className = 'mt-1 text-xs leading-5 text-slate-600 dark:text-slate-300';
                 const visualNote = result.needs_visual_review ? '；配图需人工核对' : '';
                 meta.textContent = `题库候选 ${candidates.length} 道，本批重复 ${batchMatches.length || duplicateBatchMatchCount(result)} 道${visualNote}`;
                 section.appendChild(meta);
@@ -7530,7 +7530,7 @@
                 candidates.forEach(candidate => appendDuplicateCandidate(section, candidate));
                 batchMatches.forEach(match => {
                     const note = document.createElement('p');
-                    note.className = 'mt-2 rounded-lg border border-indigo-100 bg-indigo-50 px-3 py-2 text-[10px] font-semibold text-indigo-700 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-200';
+                    note.className = 'mt-2 rounded-lg border border-indigo-100 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-700 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-200';
                     let targetLabel = '本批另一道题';
                     const targetKey = typeof match === 'string'
                         ? match
@@ -7577,7 +7577,7 @@
                 modal.classList.remove('opacity-0');
                 const surface = modal.querySelector('[data-modal-surface]');
                 if (surface) {
-                    surface.classList.remove('scale-95');
+                    surface.classList.remove('scale-[0.98]');
                     surface.classList.add('scale-100');
                 }
             }, 20);
@@ -7600,7 +7600,7 @@
                 const surface = modal.querySelector('[data-modal-surface]');
                 if (surface) {
                     surface.classList.remove('scale-100');
-                    surface.classList.add('scale-95');
+                    surface.classList.add('scale-[0.98]');
                 }
                 setTimeout(() => {
                     modal.classList.add('hidden');
@@ -7731,9 +7731,9 @@
                 window.QSmithDocumentImportSession?.saveSoon();
             };
             labels.forEach(item => {
-                const row = knowledgePointNode('div', '', 'flex flex-wrap items-center gap-2 text-[11px]');
+                const row = knowledgePointNode('div', '', 'flex flex-wrap items-center gap-2 text-xs');
                 row.append(knowledgePointNode('span', item.name || item.code));
-                const role = document.createElement('select'); role.className = 'glass-select text-[11px]';
+                const role = document.createElement('select'); role.className = 'glass-select text-xs';
                 role.setAttribute('aria-label', (item.name || item.code) + '考查作用');
                 [['main', '主要考查'], ['auxiliary', '辅助涉及']].forEach(([value, text]) => {
                     const option = knowledgePointNode('option', text); option.value = value; role.append(option);
@@ -7751,7 +7751,7 @@
                 }
                 host.append(row);
             });
-            warnings.forEach(message => host.append(knowledgePointNode('p', message, 'text-[11px] text-amber-700')));
+            warnings.forEach(message => host.append(knowledgePointNode('p', message, 'text-xs text-amber-700')));
         }
 
         function updateParsedCountBadge() {
@@ -8029,35 +8029,35 @@
                     <div class="grid grid-cols-2 sm:grid-cols-6 gap-2 border-b pb-3 shrink-0">
                         <div class="flex items-center space-x-2 select-none text-slate-700 text-xs font-bold">
                             <input type="checkbox" data-index="${index}" class="card-select-checkbox h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500 cursor-pointer transition-colors" ${q.saved ? 'disabled' : ((typeof q.document_import_selected === 'boolean' ? q.document_import_selected : q.classification_review?.required !== true) ? 'checked' : '')} onclick="event.stopPropagation()">
-                            <span class="h-5 w-5 bg-brand-50 text-brand-600 rounded-full flex items-center justify-center text-[10px] font-bold border border-brand-100">${index + 1}</span>
+                            <span class="h-5 w-5 bg-brand-50 text-brand-600 rounded-full flex items-center justify-center text-xs font-bold border border-brand-100">${index + 1}</span>
                             <span>题型与难度</span>
                         </div>
-                        <select class="card-qtype glass-select px-2 py-1.5 rounded-lg text-[10px] font-semibold">
+                        <select class="card-qtype glass-select px-2 py-1.5 rounded-lg text-xs font-semibold">
                             ${qTypeOptionsHtml}
                         </select>
-                        <select class="card-difficulty glass-select px-2 py-1.5 rounded-lg text-[10px] font-semibold">
+                        <select class="card-difficulty glass-select px-2 py-1.5 rounded-lg text-xs font-semibold">
                             ${difficultyOptionsHtml}
                         </select>
-                        <select class="card-exam-type glass-select px-2 py-1.5 rounded-lg text-[10px] font-semibold" aria-label="真题类型">
+                        <select class="card-exam-type glass-select px-2 py-1.5 rounded-lg text-xs font-semibold" aria-label="真题类型">
                             ${examTypeOptionsHtml}
                         </select>
-                        <input type="text" class="card-source glass-input px-2.5 py-1.5 rounded-lg text-[10px] font-semibold" placeholder="题目来源">
+                        <input type="text" class="card-source glass-input px-2.5 py-1.5 rounded-lg text-xs font-semibold" placeholder="题目来源">
                         <!-- Success / Saved indicator -->
                         <div class="flex flex-wrap items-center justify-end gap-1.5">
-                            <button type="button" onclick="openParsedDuplicateReview(${index})" class="card-duplicate-badge hidden min-h-11 px-3 text-[9px] font-semibold rounded border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"></button>
-                            <span class="card-status-badge text-[10px] font-bold px-2 py-0.5 rounded ${q.saved ? 'bg-green-50 text-green-700 border border-green-200' : 'bg-slate-100 text-slate-500'}">${q.saved ? '已导入' : '待导入'}</span>
+                            <button type="button" onclick="openParsedDuplicateReview(${index})" class="card-duplicate-badge hidden min-h-11 px-3 text-xs font-semibold rounded border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"></button>
+                            <span class="card-status-badge text-xs font-bold px-2 py-0.5 rounded ${q.saved ? 'bg-green-50 text-green-700 border border-green-200' : 'bg-slate-100 text-slate-500'}">${q.saved ? '已导入' : '待导入'}</span>
                         </div>
                     </div>
 
                     <!-- Curriculum linkage section -->
                     <div class="grid grid-cols-3 gap-2 border-b pb-3 shrink-0">
-                        <select class="card-compulsory glass-select px-2 py-1.5 rounded-lg text-[10px] font-semibold">
+                        <select class="card-compulsory glass-select px-2 py-1.5 rounded-lg text-xs font-semibold">
                             <option value="">所有学段</option>
                         </select>
-                        <select class="card-chapter glass-select px-2 py-1.5 rounded-lg text-[10px] font-semibold">
+                        <select class="card-chapter glass-select px-2 py-1.5 rounded-lg text-xs font-semibold">
                             <option value="">所有章节</option>
                         </select>
-                        <select class="card-knowledge glass-select px-2 py-1.5 rounded-lg text-[10px] font-semibold">
+                        <select class="card-knowledge glass-select px-2 py-1.5 rounded-lg text-xs font-semibold">
                             <option value="">所有小节</option>
                         </select>
                     </div>
@@ -8087,15 +8087,15 @@
                         <!-- Left Side: Inputs -->
                         <div class="parsed-card-editors flex flex-col">
                             <div class="parsed-card-editor-pane parsed-card-content-pane">
-                                <div class="flex items-center justify-between gap-2"><label class="text-[9px] font-bold text-slate-500 tracking-wider">题干编辑</label>${(window.pdfPageImages?.length || window.currentDocumentType === 'docx') ? `<button type="button" onclick="openPdfCropModalForQuestion(${index}, {targetField:'content'})" class="text-[10px] font-semibold text-amber-700">题干截图</button>` : ''}</div>
-                                <textarea class="card-content-textarea glass-input w-full h-24 p-2.5 rounded-lg font-mono text-[10px] resize-none custom-scrollbar"></textarea>
+                                <div class="flex items-center justify-between gap-2"><label class="text-xs font-bold text-slate-500 tracking-wider">题干编辑</label>${(window.pdfPageImages?.length || window.currentDocumentType === 'docx') ? `<button type="button" onclick="openPdfCropModalForQuestion(${index}, {targetField:'content'})" class="text-xs font-semibold text-amber-700">题干截图</button>` : ''}</div>
+                                <textarea class="card-content-textarea glass-input w-full h-24 p-2.5 rounded-lg font-mono text-xs resize-none custom-scrollbar"></textarea>
                             </div>
                             <div class="parsed-card-editors-splitter" role="separator" aria-label="调整题干编辑与答案编辑高度" aria-orientation="horizontal" aria-valuemin="22" aria-valuemax="78" aria-valuenow="50" tabindex="0" title="拖动调整题干与答案编辑高度，双击恢复默认">
                                 <span class="parsed-card-editors-splitter-grip" aria-hidden="true"></span>
                             </div>
                             <div class="parsed-card-editor-pane parsed-card-answer-pane">
-                                <div class="flex items-center justify-between gap-2"><label class="text-[9px] font-bold text-slate-500 tracking-wider">答案与解析编辑</label>${(window.pdfPageImages?.length || window.currentDocumentType === 'docx') ? `<button type="button" onclick="openPdfCropModalForQuestion(${index}, {targetField:'answer_markdown'})" class="text-[10px] font-semibold text-amber-700">答案截图</button>` : ''}</div>
-                                <textarea class="card-answer-textarea glass-input w-full h-24 p-2.5 rounded-lg font-mono text-[10px] resize-none custom-scrollbar"></textarea>
+                                <div class="flex items-center justify-between gap-2"><label class="text-xs font-bold text-slate-500 tracking-wider">答案与解析编辑</label>${(window.pdfPageImages?.length || window.currentDocumentType === 'docx') ? `<button type="button" onclick="openPdfCropModalForQuestion(${index}, {targetField:'answer_markdown'})" class="text-xs font-semibold text-amber-700">答案截图</button>` : ''}</div>
+                                <textarea class="card-answer-textarea glass-input w-full h-24 p-2.5 rounded-lg font-mono text-xs resize-none custom-scrollbar"></textarea>
                             </div>
                         </div>
 
@@ -8118,34 +8118,34 @@
                             <div class="parsed-card-source-review-slot"></div>
                             <div class="parsed-card-action-buttons">
                             ${(window.pdfPageImages && window.pdfPageImages.length > 0) || window.currentDocumentType === 'docx' ? `
-                                <button onclick="openPdfCropModalForQuestion(${index}, {reocrMode:'question'})" class="card-reocr-question glass-btn text-amber-700 font-bold px-3 py-1.5 rounded-lg text-[10px] flex items-center space-x-1 shrink-0 whitespace-nowrap" title="框选完整题目，重新 OCR 并替换题干">
+                                <button onclick="openPdfCropModalForQuestion(${index}, {reocrMode:'question'})" class="card-reocr-question glass-btn text-amber-700 font-bold px-3 py-1.5 rounded-lg text-xs flex items-center space-x-1 shrink-0 whitespace-nowrap" title="框选完整题目，重新 OCR 并替换题干">
                                     <i class="fa-solid fa-arrows-rotate"></i>
                                     <span>整题重识别</span>
                                 </button>
-                                <button onclick="openPdfCropModalForQuestion(${index}, {reocrMode:'options'})" class="card-reocr-options glass-btn text-amber-700 font-bold px-3 py-1.5 rounded-lg text-[10px] flex items-center space-x-1 shrink-0 whitespace-nowrap" style="${['single_choice', 'multi_choice'].includes(q.question_type) ? '' : 'display:none'}" title="框选本题全部选项，一次重新识别所有选项">
+                                <button onclick="openPdfCropModalForQuestion(${index}, {reocrMode:'options'})" class="card-reocr-options glass-btn text-amber-700 font-bold px-3 py-1.5 rounded-lg text-xs flex items-center space-x-1 shrink-0 whitespace-nowrap" style="${['single_choice', 'multi_choice'].includes(q.question_type) ? '' : 'display:none'}" title="框选本题全部选项，一次重新识别所有选项">
                                     <i class="fa-solid fa-list-check"></i>
                                     <span>选项重识别</span>
                                 </button>
-                                <button onclick="openPdfCropModalForQuestion(${index})" class="glass-btn text-amber-700 font-bold px-3 py-1.5 rounded-lg text-[10px] flex items-center space-x-1 shrink-0 whitespace-nowrap" title="查看 PDF 页面并拖拽框选截图">
+                                <button onclick="openPdfCropModalForQuestion(${index})" class="glass-btn text-amber-700 font-bold px-3 py-1.5 rounded-lg text-xs flex items-center space-x-1 shrink-0 whitespace-nowrap" title="查看 PDF 页面并拖拽框选截图">
                                     <i class="fa-solid fa-scissors"></i>
                                     <span>手动截图</span>
                                 </button>
                             ` : ''}
                             ${(window.pdfPageImages && window.pdfPageImages.length > 0) || window.currentDocumentType === 'docx' ? `
-                                <button onclick="openPdfCropModalForQuestion(${index}, {reocrMode:'answer'})" class="card-reocr-answer glass-btn text-teal-700 font-bold px-3 py-1.5 rounded-lg text-[10px] flex items-center space-x-1 shrink-0 whitespace-nowrap" title="框选答案与解析区域，重新 OCR 并替换解析">
+                                <button onclick="openPdfCropModalForQuestion(${index}, {reocrMode:'answer'})" class="card-reocr-answer glass-btn text-teal-700 font-bold px-3 py-1.5 rounded-lg text-xs flex items-center space-x-1 shrink-0 whitespace-nowrap" title="框选答案与解析区域，重新 OCR 并替换解析">
                                     <i class="fa-solid fa-arrows-rotate"></i>
                                     <span>解析重识别</span>
                                 </button>
                             ` : ''}
-                            <button onclick="classifyParsedQuestion(${index})" class="card-classify-btn glass-btn text-sky-700 font-bold px-3 py-1.5 rounded-lg text-[10px] flex items-center space-x-1 shrink-0 whitespace-nowrap" title="只补全本题的教材分类和知识点，不重新识别题干">
+                            <button onclick="classifyParsedQuestion(${index})" class="card-classify-btn glass-btn text-sky-700 font-bold px-3 py-1.5 rounded-lg text-xs flex items-center space-x-1 shrink-0 whitespace-nowrap" title="只补全本题的教材分类和知识点，不重新识别题干">
                                 <i class="fa-solid fa-tags text-sky-600"></i>
                                 <span>智能分类</span>
                             </button>
-                            <button onclick="generateSingleAnswer(${index})" class="card-solve-btn glass-btn text-indigo-700 font-bold px-3 py-1.5 rounded-lg text-[10px] flex items-center space-x-1 shrink-0" title="对本题单独调用 AI 生成详细解答与解析">
+                            <button onclick="generateSingleAnswer(${index})" class="card-solve-btn glass-btn text-indigo-700 font-bold px-3 py-1.5 rounded-lg text-xs flex items-center space-x-1 shrink-0" title="对本题单独调用 AI 生成详细解答与解析">
                                 <i class="fa-solid fa-wand-magic-sparkles text-indigo-500"></i>
                                 <span>${q.answer_markdown ? '重生成解析' : 'AI 生成解析'}</span>
                             </button>
-                            <button onclick="saveParsedQuestion(${index})" class="card-save-btn px-4 py-1.5 rounded-lg text-[10px] flex items-center space-x-1 shrink-0 ${q.saved ? 'bg-emerald-50 text-emerald-700 font-bold border border-emerald-300 hover:bg-emerald-100' : 'glass-btn text-brand-700 font-bold'}">
+                            <button onclick="saveParsedQuestion(${index})" class="card-save-btn px-4 py-1.5 rounded-lg text-xs flex items-center space-x-1 shrink-0 ${q.saved ? 'bg-emerald-50 text-emerald-700 font-bold border border-emerald-300 hover:bg-emerald-100' : 'glass-btn text-brand-700 font-bold'}">
                                 <i class="fa-solid ${q.saved ? 'fa-rotate-right' : 'fa-file-arrow-up'}"></i>
                                 <span>${q.saved ? '再次导入' : '导入此题'}</span>
                             </button>
@@ -8491,7 +8491,7 @@
             const answerFormulas = prepareParsedFormulaPreview(q, 'answer_markdown', answerText);
             // For content
             if (!contentText.trim()) {
-                contentPrev.innerHTML = '<span class="text-slate-400 italic text-[10px]">题干预览将在此实时渲染...</span>';
+                contentPrev.innerHTML = '<span class="text-slate-400 italic text-xs">题干预览将在此实时渲染...</span>';
             } else {
                 try {
                     let processedContent = contentFormulas.source;
@@ -8553,7 +8553,7 @@
 
             // For answer
             if (!answerText.trim()) {
-                answerPrev.innerHTML = '<span class="text-slate-400 italic text-[10px]">解析预览将在此实时渲染...</span>';
+                answerPrev.innerHTML = '<span class="text-slate-400 italic text-xs">解析预览将在此实时渲染...</span>';
             } else {
                 try {
                     answerPrev.innerHTML = parseMarkdownWithMath(answerFormulas.source, q?.image_layouts || {});
@@ -8708,7 +8708,7 @@
             const badge = card.querySelector('.card-status-badge');
             if (badge) {
                 badge.textContent = q.saved ? '已导入' : '仍有修改待导入';
-                badge.className = 'card-status-badge text-[10px] font-bold px-2 py-0.5 rounded border ' +
+                badge.className = 'card-status-badge text-xs font-bold px-2 py-0.5 rounded border ' +
                     (q.saved ? 'text-emerald-700 border-emerald-200' : 'text-amber-700 border-amber-200');
             }
             const checkbox = card.querySelector('.card-select-checkbox');
@@ -8957,11 +8957,11 @@
                 q.duplicateIndexWarning = String(data.warning || '');
                 const statusBadge = card.querySelector('.card-status-badge');
                 statusBadge.textContent = q.saved ? '已导入' : '仍有修改待导入';
-                statusBadge.className = 'card-status-badge text-[10px] font-bold px-2 py-0.5 rounded border ' +
+                statusBadge.className = 'card-status-badge text-xs font-bold px-2 py-0.5 rounded border ' +
                     (q.saved ? 'bg-green-50 text-green-700 border-green-200 animate-pulse' : 'bg-amber-50 text-amber-700 border-amber-200');
                 saveBtn.className = q.saved
-                    ? 'card-save-btn px-4 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 font-bold text-[10px] border border-emerald-300 hover:bg-emerald-100 transition-colors'
-                    : 'card-save-btn glass-btn text-brand-700 font-bold px-4 py-1.5 rounded-lg text-[10px]';
+                    ? 'card-save-btn px-4 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 font-bold text-xs border border-emerald-300 hover:bg-emerald-100 transition-colors'
+                    : 'card-save-btn glass-btn text-brand-700 font-bold px-4 py-1.5 rounded-lg text-xs';
                 saveBtn.innerHTML = q.saved ? '<i class="fa-solid fa-rotate-right"></i> <span>再次导入</span>'
                     : '<i class="fa-solid fa-file-arrow-up"></i> <span>导入此题</span>';
                 saveBtn.disabled = false;
@@ -9185,7 +9185,7 @@
                     saveAllBtn.className = "flex items-center space-x-1.5 px-4 py-2 rounded-xl bg-slate-100 text-slate-400 font-bold text-xs border border-slate-200 shadow-sm cursor-not-allowed transition-all";
                 } else {
                     saveAllBtn.disabled = false;
-                    saveAllBtn.className = "flex items-center space-x-1.5 px-4 py-2 rounded-xl bg-brand-600/80 hover:bg-brand-600 text-white font-bold text-xs backdrop-blur-sm border border-brand-500/20 shadow-sm transition-all active:scale-95 cursor-pointer";
+                    saveAllBtn.className = "flex items-center space-x-1.5 px-4 py-2 rounded-xl bg-brand-600/80 hover:bg-brand-600 text-white font-bold text-xs backdrop-blur-sm border border-brand-500/20 shadow-sm transition-all cursor-pointer";
                 }
             }
             renderParsedImportOutcomes();
@@ -9611,7 +9611,7 @@
                     error: 'bg-red-50 text-red-700',
                     warning: 'bg-amber-50 text-amber-700'
                 };
-                status.className = `rounded-md px-2 py-1 text-[10px] font-semibold ${tones[tone] || tones.idle}`;
+                status.className = `rounded-md px-2 py-1 text-xs font-semibold ${tones[tone] || tones.idle}`;
             }
 
             function setTikzWorkbenchBusy(isBusy, message = '') {
@@ -9825,10 +9825,10 @@
                     const label = document.createElement('span');
                     label.className = 'min-w-0 max-w-[140px]';
                     const labelTitle = document.createElement('span');
-                    labelTitle.className = 'block truncate text-[11px] font-semibold';
+                    labelTitle.className = 'block truncate text-xs font-semibold';
                     labelTitle.textContent = `${isContent ? '题干' : '解答'} TikZ 绘图 ${index + 1}`;
                     const labelMeta = document.createElement('span');
-                    labelMeta.className = 'mt-0.5 block truncate text-[9px] text-slate-500';
+                    labelMeta.className = 'mt-0.5 block truncate text-xs text-slate-500';
                     labelMeta.textContent = asset.reference_image_path
                         ? (isContent ? '已绑定题目参考图' : '已绑定解答参考图')
                         : '可继续编辑';
@@ -9945,7 +9945,7 @@
                 window.QSmithModal.open(modal, { onEscape: window.closeTikzWorkbench });
                 requestAnimationFrame(() => {
                     modal.classList.remove('opacity-0');
-                    surface.classList.remove('scale-95');
+                    surface.classList.remove('scale-[0.98]');
                     surface.classList.add('scale-100');
                 });
             };
@@ -9970,7 +9970,7 @@
                 modal.classList.add('opacity-0');
                 if (surface) {
                     surface.classList.remove('scale-100');
-                    surface.classList.add('scale-95');
+                    surface.classList.add('scale-[0.98]');
                 }
                 setTimeout(() => {
                     modal.classList.add('hidden');
@@ -10456,7 +10456,7 @@
                 if (card) {
                     const answerPrev = card.querySelector('.card-answer-preview');
                     if (answerPrev) {
-                        answerPrev.innerHTML = '<div class="flex items-center space-x-1.5 text-indigo-600 font-bold text-[10px] py-1 animate-pulse"><i class="fa-solid fa-spinner animate-spin"></i><span>AI 队列排队中，准备推导解答...</span></div>';
+                        answerPrev.innerHTML = '<div class="flex items-center space-x-1.5 text-indigo-600 font-bold text-xs py-1 animate-pulse"><i class="fa-solid fa-spinner animate-spin"></i><span>AI 队列排队中，准备推导解答...</span></div>';
                     }
                 }
             });
@@ -10485,7 +10485,7 @@
                     if (card) {
                         const answerPrev = card.querySelector('.card-answer-preview');
                         if (answerPrev) {
-                            answerPrev.innerHTML = '<div class="flex items-center space-x-1.5 text-indigo-600 font-bold text-[10px] py-1"><i class="fa-solid fa-brain animate-bounce"></i><span>AI 正在深入推导解答...</span></div>';
+                            answerPrev.innerHTML = '<div class="flex items-center space-x-1.5 text-indigo-600 font-bold text-xs py-1"><i class="fa-solid fa-brain animate-bounce"></i><span>AI 正在深入推导解答...</span></div>';
                         }
                     }
 
@@ -10568,3 +10568,34 @@
         window.closeParsedDuplicateReviewModal = closeParsedDuplicateReviewModal;
         window.associateRelatedQuestion = associateRelatedQuestion;
         window.clearRelatedQuestion = clearRelatedQuestion;
+
+// 步骤状态从现有导入视图推导，不改变任务或折叠行为。
+(function bindImportWorkspaceSteps() {
+    function bind() {
+        const steps = document.querySelectorAll('#importWorkspaceSteps li');
+        const review = document.getElementById('parsedQuestionsWrapper');
+        const loading = document.getElementById('importLoadingState');
+        const input = document.getElementById('importInputPane');
+        if (!steps.length || !review || !loading || !input) return;
+        function update() {
+            const source = document.getElementById('importLatexContent');
+            const current = !review.classList.contains('hidden') ? 3 : !loading.classList.contains('hidden') ? 2
+                : (source?.value.trim() || window.currentPdfFile || window.currentDocxFile ? 1 : 0);
+            steps.forEach((step, index) => {
+                step.classList.toggle('is-current', index === current);
+                step.classList.toggle('is-done', index < current);
+                if (index === current) step.setAttribute('aria-current', 'step');
+                else step.removeAttribute('aria-current');
+            });
+        }
+        const observer = new MutationObserver(update);
+        observer.observe(review, {attributes: true, attributeFilter: ['class']});
+        observer.observe(loading, {attributes: true, attributeFilter: ['class']});
+        observer.observe(input, {childList: true, subtree: true});
+        input.addEventListener('input', update);
+        input.addEventListener('change', update);
+        update();
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind);
+    else bind();
+})();

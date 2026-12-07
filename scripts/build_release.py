@@ -308,6 +308,7 @@ INTERNAL_TOOL_RELEASE_PATHS = frozenset({
     "scripts/resources",
     "scripts/migrate_word_math_private_chars.py",
     "scripts/build_release.py",
+    "scripts/build_tailwind.py",
 })
 FORBIDDEN_RELEASE_PARTS = {
     ".DS_Store",

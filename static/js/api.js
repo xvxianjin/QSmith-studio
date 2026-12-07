@@ -1828,7 +1828,7 @@
             window.QSmithModal.open(modal, { onEscape: closeSettingsModal });
             setTimeout(() => {
                 modal.classList.remove('opacity-0');
-                modal.querySelector('div').classList.remove('scale-95');
+                modal.querySelector('div').classList.remove('scale-[0.98]');
                 modal.querySelector('div').classList.add('scale-100');
             }, 50);
         }
@@ -1840,7 +1840,7 @@
             
             modal.classList.add('opacity-0');
             modal.querySelector('div').classList.remove('scale-100');
-            modal.querySelector('div').classList.add('scale-95');
+            modal.querySelector('div').classList.add('scale-[0.98]');
             setTimeout(() => {
                 modal.classList.add('hidden');
                 // 弹窗关闭后，如果状态灯是绿色的，恢复呼吸闪烁
@@ -1875,9 +1875,9 @@
                             </p>
                         </div>
                         <div class="border-t border-slate-800 pt-4 text-left">
-                            <p class="text-[11px] text-slate-500 mb-2 font-semibold">🔄 如何重新启动系统？</p>
-                            <p class="text-[10px] text-slate-400 leading-normal">
-                                如果需要重新开始研讨与录题，请再次双击执行工作空间下的 <code class="bg-slate-900 px-1.5 py-0.5 rounded text-red-300 font-mono text-[9px]">启动题库系统.command</code> 脚本即可。
+                            <p class="text-xs text-slate-500 mb-2 font-semibold">🔄 如何重新启动系统？</p>
+                            <p class="text-xs text-slate-400 leading-normal">
+                                如果需要重新开始研讨与录题，请再次双击执行工作空间下的 <code class="bg-slate-900 px-1.5 py-0.5 rounded text-red-300 font-mono text-xs">启动题库系统.command</code> 脚本即可。
                             </p>
                         </div>
                     </div>
@@ -2116,7 +2116,7 @@
                 const wrap = document.createElement('label');
                 wrap.className = 'space-y-1';
                 const title = document.createElement('span');
-                title.className = 'block text-[11px] font-semibold text-slate-500';
+                title.className = 'block text-xs font-semibold text-slate-500';
                 title.textContent = labels[option.field] || option.field;
                 const row = document.createElement('div');
                 row.className = 'flex items-center gap-1';
@@ -2134,7 +2134,7 @@
                 row.appendChild(input);
                 if (option.unit) {
                     const unit = document.createElement('span');
-                    unit.className = 'text-[10px] text-slate-400 shrink-0';
+                    unit.className = 'text-xs text-slate-400 shrink-0';
                     unit.textContent = option.unit;
                     row.appendChild(unit);
                 }
@@ -3378,7 +3378,7 @@
             setTimeout(() => {
                 modal.classList.remove('opacity-0');
                 const content = modal.querySelector('.glass-modal');
-                if (content) content.classList.remove('scale-95');
+                if (content) content.classList.remove('scale-[0.98]');
             }, 10);
         };
 
@@ -3388,7 +3388,7 @@
             window.QSmithModal.close(modal);
             modal.classList.add('opacity-0');
             const content = modal.querySelector('.glass-modal');
-            if (content) content.classList.add('scale-95');
+            if (content) content.classList.add('scale-[0.98]');
             setTimeout(() => {
                 modal.classList.add('hidden');
             }, 300);

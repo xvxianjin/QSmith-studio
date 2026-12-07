@@ -1331,6 +1331,18 @@ window.visualViewport?.addEventListener('resize', repositionKnowledgePointPicker
 window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPickers);
 
 
+        function syncBankDetailEmptyState() {
+            const empty = document.getElementById('bankDetailEmptyState');
+            const card = document.querySelector('#previewSection .paper-card');
+            const content = document.getElementById('editContent');
+            if (!empty || !card) return;
+            const hasSelection = EditorState.questionId != null || EditorState.draftId != null;
+            const hasContent = Boolean(content && content.value.trim());
+            empty.hidden = hasSelection || hasContent;
+            card.classList.toggle('hidden', !hasSelection && !hasContent);
+        }
+        window.syncBankDetailEmptyState = syncBankDetailEmptyState;
+
         function initResizers() {
             const workspace = document.getElementById('bankWorkspaceSection');
             const sidebar = document.getElementById('sidebarSection');
@@ -1340,7 +1352,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
 
             const minRatio = Number(resizer1.getAttribute('aria-valuemin')) || 34;
             const maxRatio = Number(resizer1.getAttribute('aria-valuemax')) || 72;
-            const defaultRatio = 45;
+            const defaultRatio = 42;
             let isDragging = false;
 
             function setBankSplitRatio(value, { notify = false } = {}) {
@@ -1420,7 +1432,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             navigator.clipboard.writeText(text).then(() => {
                 const btn = document.getElementById('copyContentBtn');
                 const originalHTML = btn.innerHTML;
-                btn.innerHTML = `<i class="fa-solid fa-check text-green-500"></i><span class="text-[9px] font-bold text-green-500">已复制</span>`;
+                btn.innerHTML = `<i class="fa-solid fa-check text-green-500"></i><span class="text-xs font-medium text-green-500">已复制</span>`;
                 showToast('题干 LaTeX 代码已成功复制！', 'success');
                 setTimeout(() => {
                     btn.innerHTML = originalHTML;
@@ -1440,7 +1452,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             navigator.clipboard.writeText(text).then(() => {
                 const btn = document.getElementById('copyAnalysisBtn');
                 const originalHTML = btn.innerHTML;
-                btn.innerHTML = `<i class="fa-solid fa-check text-green-500"></i><span class="text-[9px] font-bold text-green-500">已复制</span>`;
+                btn.innerHTML = `<i class="fa-solid fa-check text-green-500"></i><span class="text-xs font-medium text-green-500">已复制</span>`;
                 showToast('答案解析 LaTeX 代码已成功复制！', 'success');
                 setTimeout(() => {
                     btn.innerHTML = originalHTML;
@@ -1668,35 +1680,39 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
         function showUnsavedChangesModal() {
             return new Promise((resolve) => {
                 const modalDiv = document.createElement('div');
-                modalDiv.className = "fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center select-none";
+                modalDiv.className = "fixed inset-0 glass-modal-overlay z-50 flex items-center justify-center p-4 select-none";
                 modalDiv.setAttribute('role', 'dialog');
                 modalDiv.setAttribute('aria-modal', 'true');
                 modalDiv.setAttribute('aria-labelledby', 'unsavedChangesModalTitle');
                 modalDiv.innerHTML = `
-                    <div class="bg-white rounded-2xl w-full max-w-sm shadow-2xl p-6 space-y-4 transform scale-100 transition-all border border-slate-100">
-                        <div class="flex items-center space-x-2 pb-2 border-b">
-                            <i class="fa-solid fa-circle-question text-brand-600 text-base animate-pulse"></i>
-                            <h3 id="unsavedChangesModalTitle" class="font-bold text-sm text-slate-800">当前编辑内容有未保存的修改</h3>
+                    <div class="ui-modal rounded-xl w-full max-w-sm overflow-hidden">
+                        <div class="ui-modal-header">
+                            <h3 id="unsavedChangesModalTitle" class="ui-modal-title flex items-center gap-2">
+                                <i class="fa-solid fa-circle-question text-brand-600 text-sm" aria-hidden="true"></i>
+                                <span>当前编辑内容有未保存的修改</span>
+                            </h3>
                         </div>
-                        <p class="text-xs text-slate-500 leading-relaxed">
-                            您刚才编辑的题目尚未存入正式题库。请选择您希望如何处理这些修改？
-                        </p>
-                        <div class="flex flex-col space-y-2 pt-2">
-                            <button id="saveToBankBtn" type="button" class="w-full px-4 py-2 bg-brand-600/80 hover:bg-brand-600 text-white rounded-xl font-semibold transition-all text-xs flex items-center justify-center space-x-1.5 backdrop-blur-sm border border-brand-500/20 shadow-sm">
-                                <i class="fa-solid fa-cloud-arrow-up"></i>
-                                <span>存入本地库 (正式题库)</span>
-                            </button>
-                            <button id="saveToDraftsBtn" type="button" class="w-full px-4 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-xl font-semibold transition-all text-xs flex items-center justify-center space-x-1.5 active:scale-[0.98]">
-                                <i class="fa-solid fa-box-archive"></i>
-                                <span>暂存至草稿箱</span>
-                            </button>
-                            <button id="discardBtn" type="button" class="w-full px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-semibold transition-all text-xs flex items-center justify-center space-x-1.5 active:scale-[0.98]">
-                                <i class="fa-solid fa-trash-can"></i>
-                                <span>直接离开 (不保存)</span>
-                            </button>
+                        <div class="ui-modal-body space-y-4">
+                            <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                                您刚才编辑的题目尚未存入正式题库。请选择您希望如何处理这些修改？
+                            </p>
+                            <div class="flex flex-col gap-2">
+                                <button id="saveToBankBtn" type="button" class="ui-btn ui-btn-primary w-full text-xs font-semibold">
+                                    <i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i>
+                                    <span>存入本地库 (正式题库)</span>
+                                </button>
+                                <button id="saveToDraftsBtn" type="button" class="ui-btn ui-btn-secondary w-full text-xs font-medium">
+                                    <i class="fa-solid fa-box-archive" aria-hidden="true"></i>
+                                    <span>暂存至草稿箱</span>
+                                </button>
+                                <button id="discardBtn" type="button" class="ui-btn ui-btn-ghost w-full text-xs font-medium text-rose-600 dark:text-rose-400">
+                                    <i class="fa-solid fa-trash-can" aria-hidden="true"></i>
+                                    <span>直接离开 (不保存)</span>
+                                </button>
+                            </div>
                         </div>
-                        <div class="flex justify-end pt-2 border-t">
-                            <button id="cancelBtn" type="button" class="px-4 py-1.5 border border-slate-300 rounded-xl text-slate-600 hover:bg-slate-50 transition-all text-[10px] font-medium">
+                        <div class="ui-modal-footer">
+                            <button id="cancelBtn" type="button" class="ui-btn ui-btn-secondary text-xs font-medium">
                                 返回编辑
                             </button>
                         </div>
@@ -1729,40 +1745,44 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             });
         }
 
-        // Custom Premium Confirmation Modal for Missing School Phase (Compulsory)
+        // Custom Confirmation Modal for Missing School Phase (Compulsory)
         function showMissingCompulsoryModal() {
             return new Promise((resolve) => {
                 const modalDiv = document.createElement('div');
-                modalDiv.className = "fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center select-none opacity-0 transition-opacity duration-300";
+                modalDiv.className = "fixed inset-0 glass-modal-overlay z-50 flex items-center justify-center p-4 select-none opacity-0 transition-opacity duration-200";
                 modalDiv.setAttribute('role', 'dialog');
                 modalDiv.setAttribute('aria-modal', 'true');
                 modalDiv.setAttribute('aria-labelledby', 'missingClassificationModalTitle');
                 modalDiv.innerHTML = `
-                    <div class="bg-white rounded-2xl w-full max-w-md shadow-2xl p-6 space-y-4 transform scale-95 transition-all duration-300 border border-slate-100/55">
-                        <div class="flex items-center space-x-2.5 pb-2.5 border-b border-slate-100">
-                            <div class="w-8 h-8 rounded-xl bg-brand-50 flex items-center justify-center">
-                                <i class="fa-solid fa-wand-magic-sparkles text-brand-600 text-sm animate-pulse"></i>
-                            </div>
-                            <div>
-                                <h3 id="missingClassificationModalTitle" class="font-bold text-sm text-slate-800">题目分类信息不完整</h3>
-                                <p class="text-[10px] text-slate-400">QSmith 教研分类指引</p>
+                    <div class="ui-modal rounded-xl w-full max-w-md overflow-hidden">
+                        <div class="ui-modal-header">
+                            <div class="flex items-center gap-2.5 min-w-0">
+                                <span class="w-8 h-8 rounded-lg bg-brand-50 dark:bg-brand-500/15 text-brand-600 dark:text-brand-200 flex items-center justify-center shrink-0">
+                                    <i class="fa-solid fa-wand-magic-sparkles text-sm" aria-hidden="true"></i>
+                                </span>
+                                <div class="min-w-0">
+                                    <h3 id="missingClassificationModalTitle" class="ui-modal-title">题目分类信息不完整</h3>
+                                    <p class="text-xs text-slate-500 dark:text-slate-400">QSmith 教研分类指引</p>
+                                </div>
                             </div>
                         </div>
-                        <p class="text-xs text-slate-500 leading-relaxed">
-                            为了确保题目能够被精准定位和检索，每道题都需要分配<strong>学段 / 单元</strong>与<strong>章节 / 主题</strong>。您可以选择：
-                        </p>
-                        <div class="flex flex-col space-y-2 pt-1">
-                            <button id="manualCompulsoryBtn" type="button" class="w-full px-4 py-2.5 bg-slate-50 hover:bg-slate-100 active:scale-[0.99] text-slate-700 rounded-xl font-semibold transition-all text-xs flex items-center justify-center space-x-2 border border-slate-200/50">
-                                <i class="fa-solid fa-pen-to-square text-slate-500"></i>
-                                <span>手动选择 / 输入教材定位</span>
-                            </button>
-                            <button id="autoSaveClassifyBtn" type="button" class="w-full px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 active:scale-[0.99] text-white rounded-xl font-bold transition-all text-xs flex items-center justify-center space-x-2 shadow-sm">
-                                <i class="fa-solid fa-wand-magic-sparkles"></i>
-                                <span>交给系统自动分析并定位</span>
-                            </button>
+                        <div class="ui-modal-body space-y-4">
+                            <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                                为了确保题目能够被精准定位和检索，每道题都需要分配<strong>学段 / 单元</strong>与<strong>章节 / 主题</strong>。您可以选择：
+                            </p>
+                            <div class="flex flex-col gap-2">
+                                <button id="manualCompulsoryBtn" type="button" class="ui-btn ui-btn-secondary w-full text-xs font-medium">
+                                    <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>
+                                    <span>手动选择 / 输入教材定位</span>
+                                </button>
+                                <button id="autoSaveClassifyBtn" type="button" class="ui-btn ui-btn-primary w-full text-xs font-semibold">
+                                    <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>
+                                    <span>交给系统自动分析并定位</span>
+                                </button>
+                            </div>
                         </div>
-                        <div class="flex justify-end pt-2 border-t border-slate-100">
-                            <button id="cancelCompulsoryBtn" type="button" class="px-4 py-2 border border-slate-200 rounded-xl text-slate-500 hover:bg-slate-50 transition-all text-[11px] font-medium active:scale-[0.98]">
+                        <div class="ui-modal-footer">
+                            <button id="cancelCompulsoryBtn" type="button" class="ui-btn ui-btn-secondary text-xs font-medium">
                                 取消保存
                             </button>
                         </div>
@@ -1770,22 +1790,18 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                 `;
                 document.body.appendChild(modalDiv);
 
-                // Add fade-in transition
+                // Fade-in transition
                 setTimeout(() => {
                     modalDiv.classList.remove('opacity-0');
-                    modalDiv.querySelector('div').classList.remove('scale-95');
-                    modalDiv.querySelector('div').classList.add('scale-100');
-                }, 50);
+                }, 20);
 
                 const closeModal = (result) => {
                     window.QSmithModal.close(modalDiv);
                     modalDiv.classList.add('opacity-0');
-                    modalDiv.querySelector('div').classList.remove('scale-100');
-                    modalDiv.querySelector('div').classList.add('scale-95');
                     setTimeout(() => {
-                        document.body.removeChild(modalDiv);
+                        if (modalDiv.isConnected) document.body.removeChild(modalDiv);
                         resolve(result);
-                    }, 300);
+                    }, 200);
                 };
                 window.QSmithModal.open(modalDiv, { onEscape: () => closeModal('cancel') });
 
@@ -1874,7 +1890,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             function renderSuggestions(list) {
                 suggestionsDiv.innerHTML = '';
                 if (list.length === 0) {
-                    suggestionsDiv.innerHTML = '<div class="px-3 py-2 text-[10px] text-slate-400 italic text-center select-none">无匹配来源</div>';
+                    suggestionsDiv.innerHTML = '<div class="px-3 py-2 text-xs text-slate-400 italic text-center select-none">无匹配来源</div>';
                     suggestionsDiv.classList.remove('hidden');
                     chevronIcon.classList.add('rotate-180');
                     return;
@@ -2191,7 +2207,11 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             requestAnimationFrame(() => {
                 const activeStep = modal.querySelector('[data-editor-panel-target].active');
                 const title = document.getElementById('editorTitle');
-                if (title) { title.tabIndex = -1; title.focus({ preventScroll: true }); }
+                if (title) {
+                    title.tabIndex = -1;
+                    title.setAttribute('data-modal-initial-focus', 'true');
+                    title.focus({ preventScroll: true });
+                }
             });
             delete modal.dataset.allowNewQuestion;
             delete modal.dataset.validationAttempted;
@@ -2423,6 +2443,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             
             // Populate form fields
             document.getElementById('editContent').value = draft.content || '';
+            if (typeof syncBankDetailEmptyState === 'function') syncBankDetailEmptyState();
             setEditorMetadataValue(document.getElementById('editQType'), draft.question_type || 'single_choice');
             setEditorMetadataValue(document.getElementById('editDifficulty'), draft.difficulty || 'easy_error');
             setEditorMetadataValue(document.getElementById('editExamType'), draft.exam_type || 'unknown');
@@ -2826,7 +2847,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                         });
                         setTimeout(() => {
                             modal.classList.remove('opacity-0');
-                            modal.querySelector('div').classList.remove('scale-95');
+                            modal.querySelector('div').classList.remove('scale-[0.98]');
                             modal.querySelector('div').classList.add('scale-100');
                         }, 50);
                     } else {
@@ -2851,7 +2872,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             
             modal.classList.add('opacity-0');
             modal.querySelector('div').classList.remove('scale-100');
-            modal.querySelector('div').classList.add('scale-95');
+            modal.querySelector('div').classList.add('scale-[0.98]');
             setTimeout(() => {
                 modal.classList.add('hidden');
             }, 300);
@@ -2911,7 +2932,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             params.append('chapter', chapVal);
             
             const listContainer = document.getElementById('statsQueryKnowledgeList');
-            listContainer.innerHTML = '<div class="text-[10px] text-slate-400 py-4 text-center"><i class="fa-solid fa-spinner animate-spin mr-1"></i>正在计算知识点分布...</div>';
+            listContainer.innerHTML = '<div class="text-xs text-slate-400 py-4 text-center"><i class="fa-solid fa-spinner animate-spin mr-1"></i>正在计算知识点分布...</div>';
             
             try {
                 if (window.QSmithCourse) window.QSmithCourse.appendTo(params);
@@ -2927,15 +2948,15 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                 
                 listContainer.innerHTML = '';
                 if (Object.keys(knowStats).length === 0) {
-                    listContainer.innerHTML = '<div class="text-[10px] text-slate-500 text-center py-4">本章暂无细分知识点</div>';
+                    listContainer.innerHTML = '<div class="text-xs text-slate-500 text-center py-4">本章暂无细分知识点</div>';
                 } else {
                     Object.entries(knowStats).forEach(([know, knCount]) => {
                         const pct = Math.round((knCount / count) * 100);
                         listContainer.innerHTML += `
                             <div class="space-y-1 bg-slate-50/70 dark:bg-slate-800/50 p-2 rounded-lg border border-slate-100 dark:border-slate-700/60">
-                                <div class="flex justify-between items-center text-[10px] font-semibold text-slate-700 dark:text-slate-200">
+                                <div class="flex justify-between items-center text-xs font-medium text-slate-700 dark:text-slate-200">
                                     <span class="truncate pr-2">${window.QSmithSafe.escapeText(know)}</span>
-                                    <span class="font-mono text-slate-600 dark:text-slate-400 text-[10px]">${knCount} 题 (${pct}%)</span>
+                                    <span class="tabular-nums text-slate-600 dark:text-slate-400 text-xs shrink-0">${knCount} 题 (${pct}%)</span>
                                 </div>
                                 <div class="w-full bg-slate-200 dark:bg-slate-700 h-1.5 rounded-full overflow-hidden">
                                     <div class="bg-brand-500 h-1.5 rounded-full" style="width: ${pct}%"></div>
@@ -2945,7 +2966,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                     });
                 }
             } catch (err) {
-                listContainer.innerHTML = '<div class="text-[10px] text-red-500 py-4 text-center">加载失败</div>';
+                listContainer.innerHTML = '<div class="text-xs text-red-500 py-4 text-center">加载失败</div>';
             }
         }
 
@@ -2953,71 +2974,73 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             const year = parseInt(document.getElementById('statsYearSelect').value);
             const month = parseInt(document.getElementById('statsMonthSelect').value);
             const grid = document.getElementById('statsCalendarGrid');
-            
+            if (!grid) return;
+
             grid.innerHTML = '';
-            
+
             // Get first day of month (0 = Sunday, 6 = Saturday)
             const firstDayIndex = new Date(year, month - 1, 1).getDay();
             // Get total days in month
             const daysInMonth = new Date(year, month, 0).getDate();
-            
+
             // Pre-fill empty days for previous month alignment
             for (let i = 0; i < firstDayIndex; i++) {
                 const emptyCell = document.createElement('div');
-                emptyCell.className = "bg-slate-100/30 dark:bg-slate-800/20 rounded-lg border border-transparent";
+                emptyCell.className = 'stats-cal-cell is-empty';
                 grid.appendChild(emptyCell);
             }
-            
+
             // Daily additions data
             const dailyAdds = (globalStatsData && globalStatsData.daily_adds) ? globalStatsData.daily_adds : {};
-            
+            const now = new Date();
+
             // Generate cells
             for (let day = 1; day <= daysInMonth; day++) {
                 const dayCell = document.createElement('div');
-                
+
                 // Format YYYY-MM-DD
                 const mStr = String(month).padStart(2, '0');
                 const dStr = String(day).padStart(2, '0');
                 const dateStr = `${year}-${mStr}-${dStr}`;
-                
+
                 const count = dailyAdds[dateStr] || 0;
-                
-                const isToday = (new Date().getFullYear() === year && new Date().getMonth() + 1 === month && new Date().getDate() === day);
-                
+                const isToday = (now.getFullYear() === year && now.getMonth() + 1 === month && now.getDate() === day);
+
+                const classes = ['stats-cal-cell'];
+                if (count >= 15) {
+                    classes.push('is-heat-3');
+                } else if (count >= 5) {
+                    classes.push('is-heat-2');
+                } else if (count >= 1) {
+                    classes.push('is-heat-1');
+                }
+                if (isToday) {
+                    classes.push('is-today');
+                }
+                dayCell.className = classes.join(' ');
+
                 if (count > 0) {
-                    dayCell.className = `p-1 bg-rose-50/80 dark:bg-rose-500/15 border border-rose-200/60 dark:border-rose-500/30 hover:bg-rose-100/80 dark:hover:bg-rose-500/25 rounded-lg flex flex-col justify-between items-center transition-all shadow-sm cursor-help select-none ${isToday ? 'ring-2 ring-rose-400 dark:ring-rose-400' : ''}`;
                     dayCell.title = `当天最终录入：${count} 道题目`;
                     dayCell.innerHTML = `
-                        <span class="text-[10px] font-bold text-rose-800 dark:text-rose-200 ${isToday ? 'bg-rose-200 dark:bg-rose-500/30 px-1 py-0.5 rounded-md' : ''}">${day}</span>
-                        <span class="text-[10px] font-extrabold text-rose-600 dark:text-rose-400 font-mono animate-[bounce_1.5s_infinite]">+${count}</span>
+                        <span class="stats-cal-day">${day}</span>
+                        <span class="stats-cal-count">+${count}</span>
                     `;
                 } else {
-                    dayCell.className = `p-1 bg-white dark:bg-slate-900/50 border border-slate-200/40 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/60 rounded-lg flex flex-col justify-start items-center transition-all select-none ${isToday ? 'ring-2 ring-brand-500 border-brand-200 dark:ring-brand-500' : ''}`;
                     dayCell.innerHTML = `
-                        <span class="text-[10px] font-medium text-slate-600 dark:text-slate-300 ${isToday ? 'bg-brand-100 dark:bg-brand-900/60 text-brand-700 dark:text-brand-200 px-1 py-0.5 rounded-md font-bold' : ''}">${day}</span>
+                        <span class="stats-cal-day">${day}</span>
                     `;
                 }
-                
+
                 grid.appendChild(dayCell);
             }
-            
-            // Fill remaining grid spaces to keep calendar layout perfect
+
+            // Fill remaining spaces in the final week to keep calendar rows uniform
             const totalCellsUsed = firstDayIndex + daysInMonth;
-            const remainingCells = 42 - totalCellsUsed;
-            if (remainingCells > 0 && remainingCells < 7) {
-                const limit = totalCellsUsed <= 35 ? 35 : 42;
-                const pad = limit - totalCellsUsed;
-                for (let i = 0; i < pad; i++) {
-                    const emptyCell = document.createElement('div');
-                    emptyCell.className = "bg-slate-100/30 dark:bg-slate-800/20 rounded-lg border border-transparent";
-                    grid.appendChild(emptyCell);
-                }
-            } else {
-                for (let i = 0; i < remainingCells; i++) {
-                    const emptyCell = document.createElement('div');
-                    emptyCell.className = "bg-slate-100/30 dark:bg-slate-800/20 rounded-lg border border-transparent";
-                    grid.appendChild(emptyCell);
-                }
+            const trailingCells = (7 - (totalCellsUsed % 7)) % 7;
+            for (let i = 0; i < trailingCells; i++) {
+                const emptyCell = document.createElement('div');
+                emptyCell.className = 'stats-cal-cell is-empty';
+                grid.appendChild(emptyCell);
             }
         }
 
@@ -3517,6 +3540,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             badges.insertAdjacentHTML('beforeend', renderSubKnowledgeBadges(getEditorSubKnowledge(), true));
             renderKnowledgePointBadges(badges, KnowledgePointState.snapshot(), KnowledgePointState.filter('bank'));
             sourceEl.textContent = `来源: ${editSource.value || '本地教研录入'}`;
+            if (typeof syncBankDetailEmptyState === 'function') syncBankDetailEmptyState();
         }
         window.renderEditorPaperMeta = renderEditorPaperMeta;
 
@@ -5471,3 +5495,5 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
         setInterval(() => {
             fetch('/api/heartbeat', { method: 'POST' }).catch(() => {});
         }, 15000);
+
+document.addEventListener('DOMContentLoaded', () => { if (typeof syncBankDetailEmptyState === 'function') syncBankDetailEmptyState(); });

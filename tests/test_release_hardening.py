@@ -38,6 +38,7 @@ INTERNAL_TOOL_MODULE_PATHS = tuple(
 NON_RUNTIME_RELEASE_SCRIPT_PATHS = (
     "scripts/migrate_word_math_private_chars.py",
     "scripts/build_release.py",
+    "scripts/build_tailwind.py",
 )
 INTERNAL_TOOL_FORBIDDEN_MEMBERS = (
     *INTERNAL_TOOL_MODULE_PATHS,

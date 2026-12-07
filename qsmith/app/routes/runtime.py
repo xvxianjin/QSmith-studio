@@ -49,9 +49,10 @@ def read_index():
             mtime = int(_core.os.path.getmtime(js_path)) if _core.os.path.exists(js_path) else 0
             html_content = html_content.replace(f'/static/js/{js}?v=1.0.1', f'/static/js/{js}?v={mtime}')
             html_content = html_content.replace(f'src="/static/js/{js}"', f'src="/static/js/{js}?v={mtime}"')
-        css_path = str(_core.STATIC_CSS_DIR / 'app.css')
-        css_mtime = int(_core.os.path.getmtime(css_path)) if _core.os.path.exists(css_path) else 0
-        html_content = html_content.replace('/static/css/app.css', f'/static/css/app.css?v={css_mtime}')
+        for css in ('tailwind.css', 'app.css'):
+            css_path = str(_core.STATIC_CSS_DIR / css)
+            css_mtime = int(_core.os.path.getmtime(css_path)) if _core.os.path.exists(css_path) else 0
+            html_content = html_content.replace(f'/static/css/{css}', f'/static/css/{css}?v={css_mtime}')
         fav_path = str(_core.STATIC_DIR / 'favicon.png')
         fav_mtime = int(_core.os.path.getmtime(fav_path)) if _core.os.path.exists(fav_path) else 0
         html_content = html_content.replace('/static/favicon.png', f'/static/favicon.png?v={fav_mtime}')

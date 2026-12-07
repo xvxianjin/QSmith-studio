@@ -744,12 +744,12 @@
                 <button type="button" onclick="window.setEditorFigureLayout('align', '${align}')"
                     aria-label="插图位置：${alignLabels[align]}"
                     aria-pressed="${layout.align === align ? 'true' : 'false'}"
-                    class="min-w-0 rounded-md border px-2 py-1.5 text-[10px] ${layout.align === align ? 'border-brand-200 bg-brand-50 font-bold text-brand-700' : 'border-slate-200 text-slate-500 hover:border-brand-200 hover:text-brand-600 dark:border-slate-600 dark:text-slate-300'}">${alignLabels[align]}</button>
+                    class="min-w-0 rounded-md border px-2 py-1.5 text-xs ${layout.align === align ? 'border-brand-200 bg-brand-50 font-bold text-brand-700' : 'border-slate-200 text-slate-500 hover:border-brand-200 hover:text-brand-600 dark:border-slate-600 dark:text-slate-300'}">${alignLabels[align]}</button>
             `).join('');
             const sizeButtons = ['auto', 'small', 'medium', 'large'].map(size => `
                 <button type="button" onclick="window.setEditorFigureLayout('size', '${size}')"
                     aria-pressed="${layout.size === size ? 'true' : 'false'}"
-                    class="min-w-0 flex-1 rounded-md border px-1 py-1 text-[10px] ${layout.size === size ? 'border-brand-200 bg-brand-50 font-bold text-brand-700' : 'border-slate-200 text-slate-500 hover:border-brand-200 hover:text-brand-600 dark:border-slate-600 dark:text-slate-300'}">${EDITOR_FIGURE_SIZE_LABELS[size]}</button>
+                    class="min-w-0 flex-1 rounded-md border px-1 py-1 text-xs ${layout.size === size ? 'border-brand-200 bg-brand-50 font-bold text-brand-700' : 'border-slate-200 text-slate-500 hover:border-brand-200 hover:text-brand-600 dark:border-slate-600 dark:text-slate-300'}">${EDITOR_FIGURE_SIZE_LABELS[size]}</button>
             `).join('');
             const imagePlacements = imageKeys.map(key =>
                 window.FigureLayoutState.imageLayouts[key]?.placement || 'inline');
@@ -760,7 +760,7 @@
             const placementButtons = Object.entries(EDITOR_IMAGE_PLACEMENT_LABELS).map(([placement, label]) => `
                 <button type="button" onclick="window.setEditorFigureLayout('placement', '${placement}')"
                     aria-pressed="${currentPlacement === placement ? 'true' : 'false'}"
-                    class="flex w-full items-center justify-between rounded-md border px-2 py-1.5 text-[10px] ${currentPlacement === placement ? 'border-brand-200 bg-brand-50 font-bold text-brand-700' : 'border-slate-200 text-slate-500 hover:border-brand-200 hover:text-brand-600 dark:border-slate-600 dark:text-slate-300'}">
+                    class="flex w-full items-center justify-between rounded-md border px-2 py-1.5 text-xs ${currentPlacement === placement ? 'border-brand-200 bg-brand-50 font-bold text-brand-700' : 'border-slate-200 text-slate-500 hover:border-brand-200 hover:text-brand-600 dark:border-slate-600 dark:text-slate-300'}">
                     <span><i class="fa-solid ${placement === 'above' ? 'fa-arrow-up' : placement === 'below' ? 'fa-arrow-down' : 'fa-rotate-left'} mr-1.5 text-brand-500"></i>${label}</span>
                     ${currentPlacement === placement ? '<i class="fa-solid fa-check"></i>' : ''}
                 </button>
@@ -771,18 +771,18 @@
                     <button type="button" onclick="document.getElementById('editorFigureLayoutPopover').remove()" aria-label="关闭插图排版" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
                 </div>
                 ${placementAllowed ? `<div class="mb-2">
-                    <div class="mb-1 text-[10px] text-slate-400">题目位置 · 仅用于题干配图</div>
+                    <div class="mb-1 text-xs text-slate-400">题目位置 · 仅用于题干配图</div>
                     <div class="grid grid-cols-1 gap-1">${placementButtons}</div>
                 </div>` : ''}
                 <div class="mb-2">
-                    <div class="mb-1 text-[10px] text-slate-400">位置</div>
+                    <div class="mb-1 text-xs text-slate-400">位置</div>
                     <div class="grid grid-cols-2 gap-1">${alignButtons}</div>
                 </div>
                 <div>
-                    <div class="mb-1 flex justify-between text-[10px] text-slate-400"><span>尺寸</span><span>${imageKey ? '保持正文顺序' : (layout.align === 'right' ? '中/大图自动改为下方居右' : '下方布局生效')}</span></div>
+                    <div class="mb-1 flex justify-between text-xs text-slate-400"><span>尺寸</span><span>${imageKey ? '保持正文顺序' : (layout.align === 'right' ? '中/大图自动改为下方居右' : '下方布局生效')}</span></div>
                     <div class="flex gap-1">${sizeButtons}</div>
                 </div>
-                <div class="mt-2 text-[9px] text-slate-400">随题目保存后写入题库</div>
+                <div class="mt-2 text-xs text-slate-400">随题目保存后写入题库</div>
             `;
             document.body.appendChild(popover);
             popover.style.maxHeight = 'calc(100vh - 16px)';
@@ -863,7 +863,7 @@
                 const fileDisplay = `<button type="button" data-editor-image-key="${window.QSmithSafe.escapeAttribute(anchored ? imageKey : '')}" onclick="window.showEditorFigureLayoutPopover(event)" class="flex min-w-0 items-center gap-1.5 text-left hover:text-brand-600" title="${anchored ? '调整此图的对齐与尺寸，保持正文位置' : '调整题末图片组'}">
                     <i class="fa-solid fa-file-image shrink-0 text-brand-500"></i>
                     <span class="truncate max-w-[100px]" title="${safeFilenameAttr}">${safeFilename}</span>
-                    ${showLayoutChip ? `<span class="shrink-0 rounded bg-brand-50 px-1 py-0.5 text-[9px] text-brand-600">${anchored ? '正文 · ' : ''}${EDITOR_FIGURE_SIZE_LABELS[layout.size]}</span>` : ''}
+                    ${showLayoutChip ? `<span class="shrink-0 rounded bg-brand-50 px-1 py-0.5 text-xs text-brand-600">${anchored ? '正文 · ' : ''}${EDITOR_FIGURE_SIZE_LABELS[layout.size]}</span>` : ''}
                 </button>`;
                 listContainer.innerHTML += `
                     <div class="flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg border bg-white shadow-sm text-xs text-slate-600">
@@ -1250,7 +1250,7 @@
                 if (state.applied && state.source) panel.appendChild(button('从原图追加截图', () => openCrop(state, null)));
                 (Array.isArray(state.data && state.data.warnings) ? state.data.warnings : []).forEach(warning => {
                     const note = document.createElement('p');
-                    note.className = 'text-[11px] leading-5 text-amber-700';
+                    note.className = 'text-xs leading-5 text-amber-700';
                     note.textContent = String(warning);
                     panel.appendChild(note);
                 });
@@ -1694,7 +1694,7 @@
                 // Force reflow for transitions
                 lightbox.offsetHeight;
                 lightbox.classList.remove('opacity-0');
-                lightboxImg.classList.remove('scale-95');
+                lightboxImg.classList.remove('scale-[0.98]');
                 lightboxImg.classList.add('scale-100');
             }
         }
@@ -1706,7 +1706,7 @@
                 window.QSmithModal.close(lightbox);
                 lightbox.classList.add('opacity-0');
                 lightboxImg.classList.remove('scale-100');
-                lightboxImg.classList.add('scale-95');
+                lightboxImg.classList.add('scale-[0.98]');
                 setTimeout(() => {
                     lightbox.classList.add('hidden');
                     lightboxImg.src = '';

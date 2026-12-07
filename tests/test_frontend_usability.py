@@ -420,11 +420,11 @@ if (katexCalls !== 2 || choicesCalls !== 2) {
 
 
 def test_serif_question_text_uses_lining_figures_instead_of_ui_serif():
-    index_source = _read(INDEX_PATH)
+    tailwind_config_source = _read(PROJECT_ROOT / "tools/tailwind/tailwind.config.js")
     css_source = _read(CSS_PATH)
 
-    serif_block = re.search(r"serif:\s*\[(.*?)\]", index_source, re.S)
-    assert serif_block, "index.html 缺少 serif 字体栈"
+    serif_block = re.search(r"serif:\s*\[(.*?)\]", tailwind_config_source, re.S)
+    assert serif_block, "tailwind.config.js 缺少 serif 字体栈"
     stack = re.findall(r"""['"]([^'"]+)['"]""", serif_block.group(1))
     assert stack[0] == "Times New Roman"
     assert "ui-serif" not in stack and "Georgia" not in stack

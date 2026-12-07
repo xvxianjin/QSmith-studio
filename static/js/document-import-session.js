@@ -469,7 +469,7 @@
         const candidate = question?.project_incoming_candidate;
         if (!candidate || typeof candidate !== 'object') return;
         const panel = document.createElement('details');
-        panel.className = 'document-project-candidate rounded-lg border border-indigo-200 px-3 py-2 text-[11px] text-slate-600';
+        panel.className = 'document-project-candidate rounded-lg border border-brand-200 px-3 py-2 text-xs text-slate-600';
         const summary = document.createElement('summary');summary.className = 'cursor-pointer font-semibold';
         const metadataOnly = candidate.metadata_only === true;
         summary.textContent = candidate.pdf_source_verification ? '原页核验建议 · 当前校对稿已保留'
@@ -712,7 +712,7 @@
         if (!list) return;
         list.replaceChildren();
         const explanation = document.createElement('p');
-        explanation.className = 'text-[11px] text-slate-500';
+        explanation.className = 'text-xs text-slate-500';
         explanation.textContent = message || (projectListLoading ? '正在读取工程列表…'
             : projectList.length ? '只在打开工程时载入稿件；最后使用后保留 7 天。' : '暂无本地 PDF 工程。上传 PDF 后会自动保存工程。');
         list.appendChild(explanation);
@@ -724,7 +724,7 @@
             row.className = 'rounded-lg border border-slate-200 p-3 space-y-2';
             const title = document.createElement('p');title.className = 'font-semibold break-words';
             title.textContent = String(project.title || project.filename || '未命名 PDF 工程');row.appendChild(title);
-            const meta = document.createElement('p');meta.className = 'text-[11px] text-slate-500';
+            const meta = document.createElement('p');meta.className = 'text-xs text-slate-500';
             const statusLabels = {completed: '可继续校对', partial: '拆解未完成', error: '拆解未完成',
                 interrupted: '解析已暂停', cancelled: '已取消', created: '待继续解析', corrupt: '工程需检查'};
             const statusLabel = Number(project.question_count) === 0 && ['completed', 'partial'].includes(project.status)
@@ -910,12 +910,12 @@
             const loading = element('importLoadingState');if (!loading?.parentElement) return;
             panel = document.createElement('details');panel.id = 'documentProjectPageEditor';
             panel.className = 'rounded-xl border border-slate-200 bg-white p-3 space-y-3 text-xs shrink-0';
-            loading.parentElement.insertBefore(panel, loading);
+            loading.parentElement.prepend(panel);
         }
         panel.hidden = false;panel.replaceChildren();
         const summary = document.createElement('summary');summary.className = 'cursor-pointer font-semibold';
         summary.textContent = '逐页识别工作稿（' + pages.length + ' 页，可校对）';panel.appendChild(summary);
-        const note = document.createElement('p');note.className = 'text-[11px] text-slate-500';
+        const note = document.createElement('p');note.className = 'text-xs text-slate-500';
         note.textContent = localDraftMode() ? '逐页修改随工程自动保存。可从保存的识图稿在本地重新整理题卡，再校对入库。'
             : '逐页修改随工程自动保存。重新分析使用启动时已保存的工作稿，不重新识别 PDF。';panel.appendChild(note);
         pages.forEach((page, index) => {
@@ -1229,7 +1229,7 @@
             panel.id = 'documentImportRecoveryPanel';
             panel.className = 'rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-xs text-slate-700 space-y-2 shrink-0';
             panel.setAttribute('role', 'status');
-            loading.parentElement.insertBefore(panel, loading);
+            loading.parentElement.prepend(panel);
         }
         panel.hidden = false;
         renderSourceDownloadLink(true);
@@ -1247,9 +1247,17 @@
             state.projectSaveStatus, state.projectError, state.canResume, state.resumeAction, pdfReviewInProgress(), validId(state.projectId) ? true : state.sourceAvailable, restored, busy,
             expiryText(state), state.totalBytes, deletingProjects.has(state.projectId), !parsedQuestionsData.length && Boolean(state.page_edits?.length),
             structureReview.incomplete ? structureReview.lines : false, structureReview.summary || '', sourcePersisted, sourcePageCount]);
+        if (panel.dataset.dismissedKey === renderKey) { panel.hidden = true; return; }
         if (panel.dataset.renderKey === renderKey) return;
         panel.dataset.renderKey = renderKey;
         panel.replaceChildren();
+        const dismiss = document.createElement('button');
+        dismiss.type = 'button';
+        dismiss.className = 'document-import-notice-dismiss';
+        dismiss.setAttribute('aria-label', '关闭恢复提示');
+        dismiss.textContent = '×';
+        dismiss.onclick = () => { panel.hidden = true; panel.dataset.dismissedKey = renderKey; };
+        panel.appendChild(dismiss);
         const message = document.createElement('p');
         const descriptions = {
             completed: '已恢复上次拆卷的题卡与校对内容，可继续编辑和入库。',
@@ -1289,7 +1297,7 @@
                 ? '拆卷已暂停，已有题卡和校对内容已保留。' : '已恢复上次任务，正在读取处理进度。');
         panel.appendChild(message);
         if (structureReview.summary) {
-            const summary = document.createElement('p');summary.className = 'document-project-parse-summary text-[11px] text-slate-500';
+            const summary = document.createElement('p');summary.className = 'document-project-parse-summary text-xs text-slate-500';
             summary.textContent = structureReview.summary;panel.appendChild(summary);
         }
         if (structureReview.incomplete) {
@@ -1298,7 +1306,7 @@
             reasons.textContent = structureReview.lines.join('\n');panel.appendChild(reasons);
         }
         if (validId(state.projectId)) {
-            const status = document.createElement('p');status.className = 'document-project-save-status text-[11px] whitespace-pre-wrap';
+            const status = document.createElement('p');status.className = 'document-project-save-status text-xs whitespace-pre-wrap';
             const labels = {saving: '正在保存到本地服务…', saved: '已保存到本地服务', local: '本机备份已保留，尚未保存到本地服务', conflict: '存在保存冲突，本机修改已保留'};
             const editing = state.projectLocalDirty || ['saving', 'local', 'conflict'].includes(state.projectSaveStatus);
             const saveLabel = !editing && sourcePersisted && !parsedQuestionsData.length
@@ -1309,7 +1317,7 @@
         }
         if (state.error) {
             const detail = document.createElement('p');
-            detail.className = 'text-[11px] text-slate-500 whitespace-pre-wrap';
+            detail.className = 'text-xs text-slate-500 whitespace-pre-wrap';
             detail.textContent = String(state.error);
             panel.appendChild(detail);
         }
