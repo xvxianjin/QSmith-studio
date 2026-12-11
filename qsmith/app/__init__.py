@@ -174,7 +174,7 @@ from qsmith.questions.content_locks import lock_visible_math, reconcile_visible_
 from qsmith.ingestion.word.source_metadata import prepare_word_source_metadata, source_metadata_diagnostics, normalize_source_fillin
 from qsmith.ingestion.word.source_metadata_request import request_word_source_metadata, SourceMetadataNoFallbackError
 from qsmith.ingestion.document_task_store import DocumentTaskStore, DurableDocumentTasks
-from qsmith.questions.formula_notices import separate_formula_notices
+from qsmith.questions.formula_notices import review_missing_formula_notices, separate_formula_notices
 from qsmith.ingestion.paper_parse import (
     PAPER_SPLIT_TIMEOUT_SECONDS, PAPER_SPLIT_CACHE_MAX_CHARACTERS,
     parse_paper_completion, finalize_source_answers, request_pdf_paper_completion,
@@ -287,6 +287,8 @@ from qsmith.ingestion.pdf.pdf_inspector_helper import (
 from qsmith.ingestion.pdf.pdf_figures import (
     PDF_STRATEGIES,
     apply_pdf_layout_reviews,
+    describe_figure_cues,
+    describe_figure_slots,
     refresh_pdf_review_items,
     enrich_pdf_with_figures,
     isolate_shared_pdf_figures,
@@ -4123,6 +4125,7 @@ def run_pdf_parsing_task(
     tmp_pdf_path = Path(TMP_UPLOAD_DIR) / f"{task_id}.pdf"
     diagnostics: dict = {}
     layout_result = None
+    native_figure_layout = None
     page_urls = []
     target_page_indices = []
     ocr_results = []
@@ -4247,6 +4250,7 @@ def run_pdf_parsing_task(
 
     def prepare_for_splitting():
         nonlocal temp_assets, diagnostics, target_page_indices, ocr_results, layout_result, source_pages
+        nonlocal native_figure_layout
         nonlocal mineru_source, mineru_figures_only
         DOCUMENT_TASKS.check_cancelled(task_id)
         if resume_state is not None:
@@ -4785,10 +4789,86 @@ def run_pdf_parsing_task(
                 if all(key in item.get("usage", {}) for item in regional_results)
             }
         DOCUMENT_TASKS.check_cancelled(task_id)
+        if pdf_strategy == "native_preferred" and pages_requiring_ocr:
+            # Native preference falls back to whole-page vision on scanned
+            # pages. That text-only request cannot return figure geometry, so
+            # reuse the existing layout/crop pipeline only for those full-page
+            # vision pages that actually carry figure slots or cues.
+            figure_indices = [
+                index for index in pages_requiring_ocr
+                if index not in regional_plans and index not in mineru_pending
+                and ocr_results[index] is not None
+                and (describe_figure_slots(ocr_results[index] or "", target_page_indices[index])
+                     or describe_figure_cues(ocr_results[index] or ""))
+            ]
+            if figure_indices:
+                def report_native_figure_progress(local_index, message):
+                    check_pdf_cancelled()
+                    overall = figure_indices[min(max(local_index, 0), len(figure_indices) - 1)]
+                    DOCUMENT_TASKS.update(
+                        task_id, status="layout_analysis",
+                        progress=72 + int(7 * overall / max(1, total_target_pages)),
+                        log=message,
+                    )
+                try:
+                    figure_result = enrich_pdf_with_figures(
+                        file_bytes,
+                        [target_page_indices[index] for index in figure_indices],
+                        [page_images[index] for index in figure_indices],
+                        [page_urls[index] for index in figure_indices],
+                        [ocr_results[index] or "" for index in figure_indices],
+                        {target_page_indices[index] for index in figure_indices},
+                        output_dir=Path(TMP_UPLOAD_DIR), url_prefix=f"/{UPLOAD_DIR_REL}/tmp",
+                        task_id=task_id, check_cancelled=check_pdf_cancelled,
+                        register_asset=register_figure_asset,
+                        report_progress=report_native_figure_progress,
+                        report_attempt=report_pdf_attempt,
+                        precomputed_page_infos=page_layout_infos,
+                        vision_semaphore=PDF_OCR_SEMAPHORE,
+                    )
+                except TaskCancelled:
+                    raise
+                except Exception as figure_error:
+                    # Figure extraction is optional enrichment. Keep the page
+                    # text and placeholders instead of failing the whole import.
+                    diagnostics["pdf_native_figures"] = {
+                        "status": "failed",
+                        "pages": [target_page_indices[index] + 1 for index in figure_indices],
+                        "error": f"{type(figure_error).__name__}: {figure_error}",
+                    }
+                    print(f"[PDF 扫描配图] 配图定位失败，保留原文占位：{figure_error!r}")
+                else:
+                    texts_by_page = {
+                        target_page_indices[index]: text
+                        for index, text in zip(figure_indices, figure_result["page_texts"])
+                    }
+                    states_by_page = {
+                        page["page_index"]: page for page in figure_result["pages"]
+                    }
+                    pages, texts = [], []
+                    for local_index, page_num in enumerate(target_page_indices):
+                        pages.append(states_by_page.get(page_num) or {
+                            "page_index": page_num, "page_number": page_num + 1,
+                            "page_image": page_urls[local_index], "figures": [],
+                            "source": "ocr" if local_index in all_ocr_indices else "native",
+                            "rotation": 0, "status": "skipped", "warnings": [],
+                        })
+                        texts.append(texts_by_page.get(page_num, ocr_results[local_index] or ""))
+                    for page_num, text in texts_by_page.items():
+                        target_index = target_page_indices.index(page_num)
+                        ocr_results[target_index] = text
+                    native_figure_layout = {
+                        "schema": figure_result["schema"], "pages": pages,
+                        "page_texts": texts, "diagnostics": figure_result["diagnostics"],
+                        "issues": figure_result["issues"],
+                    }
+                    diagnostics["pdf_native_figures"] = {
+                        "status": "ready",
+                        "pages": [target_page_indices[index] + 1 for index in figure_indices],
+                        **figure_result["diagnostics"],
+                    }
         if pdf_strategy == "layout_aware":
             if mineru_api_enabled and not use_mineru_ocr:
-                from qsmith.ingestion.pdf.pdf_figures import describe_figure_slots
-
                 can_locate = any(
                     len(describe_figure_slots(ocr_results[index] or "", page_num)) == 1
                     for index, page_num in enumerate(target_page_indices)
@@ -4916,8 +4996,9 @@ def run_pdf_parsing_task(
         # Keep complete pages or no page cache; never certify truncated evidence.
         source_pages = []
         if sum(len(str(text or "")) for text in ocr_results) <= 500_000:
+            figure_pages = (layout_result or native_figure_layout or {}).get("pages", [])
             for local_idx, page_num in enumerate(target_page_indices):
-                page = next((item for item in (layout_result or {}).get("pages", [])
+                page = next((item for item in figure_pages
                              if item["page_index"] == page_num), {})
                 origin = ("furniture_only" if local_idx in furniture_pages else
                           "mineru_vision" if joint_page_results.get(page_num, {}).get("used_mineru") else
@@ -4961,6 +5042,7 @@ def run_pdf_parsing_task(
                 raise ValueError("原识图结果或图像已变化，请重新上传 PDF。")
             full_latex_content = split_retry["full_source"]
             layout_result = split_retry["layout"]
+            native_figure_layout = split_retry.get("native_figure_layout")
             ocr_results = split_retry["page_texts"]
             source_pages = split_retry["source_pages"]
             target_page_indices = split_retry["page_indices"]
@@ -5014,6 +5096,7 @@ def run_pdf_parsing_task(
             if PDF_CLOUD_ONLY and task.get("document_input"):
                 material = {
                     "full_source": full_latex_content, "layout": layout_result,
+                    "native_figure_layout": native_figure_layout,
                     "page_texts": ocr_results, "source_pages": source_pages,
                     "page_indices": target_page_indices, "page_urls": page_urls,
                     "temp_assets": temp_assets,
@@ -5104,6 +5187,13 @@ def run_pdf_parsing_task(
         else:
             parsed_questions = full_split(max_attempts=1 if split_retry else 2, preserve_source_answers=False)
             diagnostics["pdf_tabular_choice_options"] = normalize_tabular_choice_options(parsed_questions)
+        if native_figure_layout is not None:
+            apply_pdf_layout_reviews(parsed_questions, native_figure_layout, diagnostics)
+            isolate_shared_pdf_figures(
+                parsed_questions, native_figure_layout, output_dir=Path(TMP_UPLOAD_DIR),
+                url_prefix=f"/{UPLOAD_DIR_REL}/tmp", register_asset=register_figure_asset,
+                check_cancelled=check_pdf_cancelled,
+            )
         DOCUMENT_TASKS.check_cancelled(task_id)
         final_questions = post_process_pdf_parsed_questions(
             parsed_questions,
@@ -5112,6 +5202,10 @@ def run_pdf_parsing_task(
             None if layout_result is not None else ocr_results,
             preserved_indices=pdf_preserved_indices,
         )
+        if native_figure_layout is not None:
+            refresh_pdf_review_items(final_questions, native_figure_layout, diagnostics)
+        from qsmith.ingestion.pdf.pdf_source_numbers import mark_incomplete_page_start
+        mark_incomplete_page_start(final_questions, source_content, diagnostics)
         for question in final_questions:
             for field in ("content", "answer_markdown"):
                 text = question.get(field)
@@ -5193,8 +5287,10 @@ def run_pdf_parsing_task(
             DOCUMENT_TASKS.update(task_id, pdf_resume_state=recovery)
         separate_formula_notices(final_questions)
         make_source_review_advisory(final_questions, diagnostics)
+        review_missing_formula_notices(final_questions, source_content, diagnostics)
         rejected_count = diagnostics.get("pdf_question_validation", {}).get("rejected_count", 0)
-        partial = bool(diagnostics.get("pdf_hybrid", {}).get("partial") or rejected_count)
+        partial = bool(diagnostics.get("pdf_hybrid", {}).get("partial") or rejected_count
+                       or diagnostics.get("pdf_page_start_boundary", {}).get("incomplete"))
         if recovery is not None and recovery.get("quarantined_ranges"):
             partial = True
         completion_log = (f"PDF 已保留 {len(final_questions)} 道完整题目；部分疑点题组仍需校对，未处理范围已保留，可展开原文与未匹配题段核对。"

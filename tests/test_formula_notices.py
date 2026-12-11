@@ -4,7 +4,9 @@ import hashlib
 
 import pytest
 
-from qsmith.questions.formula_notices import separate_formula_notices
+from qsmith.questions.formula_notices import (
+    review_missing_formula_notices, separate_formula_notices,
+)
 
 
 def test_notice_moves_out_of_formula_and_keeps_actual_expression():
@@ -151,3 +153,208 @@ def test_literal_formula_cannot_receive_visible_notice(literal):
     assert q["content"] == literal
     notice, = q["source_review"]["formula_notices"]
     assert "formula_range" not in notice
+
+
+def test_formula_notice_dropped_by_split_becomes_blocking_review():
+    source = "10. 细绳 AC 段的拉力 $F_{EG}$[公式待核对] 与细绳 EG 段的拉力大小之比为多少？"
+    questions = [{"content": "10. 细绳 AC 段的拉力 $F_{EC}$ 与细绳 EG 段的拉力大小之比为多少？",
+                  "answer_markdown": ""}]
+    diagnostics = {}
+    review_missing_formula_notices(questions, source, diagnostics)
+    review = questions[0]["source_review"]
+    assert review["required"] is True
+    assert review["blocking"] is True
+    assert review["disposition"] == "blocking"
+    assert any("公式待核对" in reason for reason in review["reasons"])
+    assert "F_{EG}" in review["source_excerpt"]
+    assert review["formula_notices"][-1]["lost_in_split"] is True
+    assert diagnostics["source_review_blocking_count"] == 1
+
+
+def test_normal_formula_without_source_notice_adds_no_blocking_review():
+    source = "10. 细绳 AC 段的拉力 $F_{EG}$ 与细绳 EG 段的拉力大小之比为多少？"
+    questions = [{"content": "10. 细绳 AC 段的拉力 $F_{EG}$ 与细绳 EG 段的拉力大小之比为多少？",
+                  "answer_markdown": ""}]
+    diagnostics = {}
+    review_missing_formula_notices(questions, source, diagnostics)
+    assert "source_review" not in questions[0]
+    assert diagnostics["source_review_blocking_count"] == 0
+
+
+def test_only_the_dropped_notice_position_is_recorded():
+    source = "10. 拉力 $F_{EG}$[公式待核对] 与 $F_{AB}$[公式待核对] 的大小之比。"
+    second = source.index("[公式待核对]", source.index("[公式待核对]") + 1)
+    questions = [{"content": "10. 拉力 $F_{EG}$[公式待核对] 与 $F_{AB}$ 的大小之比。",
+                  "answer_markdown": ""}]
+    diagnostics = {}
+    review_missing_formula_notices(questions, source, diagnostics)
+    lost = [entry for entry in questions[0]["source_review"]["formula_notices"]
+            if entry.get("lost_in_split")]
+    assert len(lost) == 1
+    assert lost[0]["source_range"] == [second, second + len("[公式待核对]")]
+    assert diagnostics["pdf_formula_notice_review"]["retained"] == 1
+    assert diagnostics["pdf_formula_notice_review"]["missing"] == 1
+
+
+def test_unassigned_notice_uses_covering_source_range_as_blocking():
+    source = ("<!-- MATHBANK_PDF_PAGE:69 -->\n"
+              "1. 题干甲 $x=1$[公式待核对] 后续内容。\n"
+              "2. 题干乙 $y=2$ 后续内容。")
+    first = source.index("1.")
+    second = source.index("2.")
+    excerpt = source[first:second].replace("题干甲", "题　干甲")
+    questions = [{"content": "$x=1$", "answer_markdown": ""},
+                 {"content": "$y=2$", "answer_markdown": ""}]
+    diagnostics = {"source_matches": [
+        {"question_index": 0, "field": "content", "source_start": first,
+         "source_end": second, "source_excerpt": excerpt},
+        {"question_index": 1, "field": "content", "source_start": second,
+         "source_end": len(source), "source_excerpt": source[second:]},
+    ]}
+    review_missing_formula_notices(questions, source, diagnostics)
+    review = questions[0]["source_review"]
+    assert review["blocking"] is True
+    assert any("未能唯一归属" in reason for reason in review["reasons"])
+    assert diagnostics["source_review_blocking_count"] == 1
+    assert diagnostics["pdf_formula_notice_review"]["unassigned"][0]["fallback"] == "source_range"
+
+
+def test_unassigned_notice_uses_nearest_same_page_card_as_blocking():
+    filler = "说明文字" * 80
+    source = ("<!-- MATHBANK_PDF_PAGE:69 -->\n"
+              "1. 第一题独有内容甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲\n"
+              f"[公式待核对]{filler}\n"
+              "2. 第二题独有内容乙乙乙乙乙乙乙乙乙乙乙乙乙乙乙乙\n"
+              "3. 第三题独有内容丙丙丙丙丙丙丙丙丙丙丙丙丙丙丙丙")
+    questions = [
+        {"content": "1. 第一题独有内容甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲", "answer_markdown": ""},
+        {"content": "2. 第二题独有内容乙乙乙乙乙乙乙乙乙乙乙乙乙乙乙乙", "answer_markdown": ""},
+        {"content": "3. 第三题独有内容丙丙丙丙丙丙丙丙丙丙丙丙丙丙丙丙", "answer_markdown": ""},
+    ]
+    diagnostics = {}
+    review_missing_formula_notices(questions, source, diagnostics)
+    review = questions[0]["source_review"]
+    assert review["blocking"] is True
+    assert any("未能唯一归属" in reason for reason in review["reasons"])
+    assert diagnostics["source_review_blocking_count"] == 1
+    assert diagnostics["pdf_formula_notice_review"]["unassigned"][0]["fallback"] == "same_page_nearest"
+
+
+def test_unassigned_notice_uses_previous_page_card_with_formula_anchor():
+    source = ("<!-- MATHBANK_PDF_PAGE:69 -->\n"
+              "1. 甲组完成实验记录，测得 $F_{EG}$ 随时间变化。\n"
+              f"{'说明文字' * 40}\n"
+              "<!-- MATHBANK_PDF_PAGE:70 -->\n"
+              "$F_{EG}$[公式待核对] 的读数如下。")
+    questions = [{"content": "1. 甲组完成实验记录，测得 $F_{EG}$ 随时间变化。",
+                  "answer_markdown": ""}]
+    diagnostics = {}
+    review_missing_formula_notices(questions, source, diagnostics)
+    review = questions[0]["source_review"]
+    assert review["blocking"] is True
+    assert any("未能唯一归属" in reason for reason in review["reasons"])
+    assert diagnostics["source_review_blocking_count"] == 1
+    report = diagnostics["pdf_formula_notice_review"]
+    assert report["unassigned"][0]["fallback"] == "previous_page"
+
+
+def test_unassigned_notice_uses_next_page_card_with_formula_anchor():
+    source = ("<!-- MATHBANK_PDF_PAGE:69 -->\n"
+              "1. 甲组完成实验记录，测得 $F_{EG}$ 随时间变化。\n"
+              f"$F_{{EG}}$[公式待核对]{'说明文字' * 40}\n"
+              "<!-- MATHBANK_PDF_PAGE:70 -->\n"
+              "2. 后续记录 $F_{EG}$ 的读数。")
+    questions = [{"content": "2. 后续记录 $F_{EG}$ 的读数。", "answer_markdown": ""}]
+    diagnostics = {}
+    review_missing_formula_notices(questions, source, diagnostics)
+    review = questions[0]["source_review"]
+    assert review["blocking"] is True
+    assert any("未能唯一归属" in reason for reason in review["reasons"])
+    assert diagnostics["source_review_blocking_count"] == 1
+    report = diagnostics["pdf_formula_notice_review"]
+    assert report["unassigned"][0]["fallback"] == "next_page"
+
+
+def test_unassigned_notice_does_not_cross_to_unrelated_previous_page():
+    source = ("<!-- MATHBANK_PDF_PAGE:69 -->\n"
+              "1. 第一题独有内容甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲\n"
+              f"{'说明文字' * 40}\n"
+              "<!-- MATHBANK_PDF_PAGE:70 -->\n"
+              "说明文字[公式待核对]说明文字")
+    questions = [{"content": "1. 第一题独有内容甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲",
+                  "answer_markdown": ""}]
+    diagnostics = {}
+    review_missing_formula_notices(questions, source, diagnostics)
+    assert "source_review" not in questions[0]
+    assert diagnostics["source_review_blocking_count"] == 0
+    assert diagnostics["pdf_formula_notice_review"]["unassigned"][0].get("fallback") is None
+
+
+def test_unassigned_notice_does_not_cross_to_distant_previous_page():
+    source = ("<!-- MATHBANK_PDF_PAGE:69 -->\n"
+              "1. 甲组完成实验记录，测得 $F_{EG}$ 随时间变化。\n"
+              f"{'说明文字' * 400}\n"
+              "<!-- MATHBANK_PDF_PAGE:70 -->\n"
+              "$F_{EG}$[公式待核对] 的读数如下。")
+    questions = [{"content": "1. 甲组完成实验记录，测得 $F_{EG}$ 随时间变化。",
+                  "answer_markdown": ""}]
+    diagnostics = {}
+    review_missing_formula_notices(questions, source, diagnostics)
+    assert "source_review" not in questions[0]
+    assert diagnostics["source_review_blocking_count"] == 0
+    assert diagnostics["pdf_formula_notice_review"]["unassigned"][0].get("fallback") is None
+
+
+def test_unassigned_notice_uses_previous_page_text_anchor():
+    source = ("<!-- MATHBANK_PDF_PAGE:69 -->\n"
+              "1. 弹簧与细绳夹角实验记录完整，读数稳定。\n"
+              f"{'说明文字' * 40}\n"
+              "<!-- MATHBANK_PDF_PAGE:70 -->\n"
+              "弹簧与细绳夹角实验记录需要补核。[公式待核对]")
+    questions = [{"content": "1. 弹簧与细绳夹角实验记录完整，读数稳定。", "answer_markdown": ""}]
+    diagnostics = {}
+    review_missing_formula_notices(questions, source, diagnostics)
+    review = questions[0]["source_review"]
+    assert review["blocking"] is True
+    assert diagnostics["source_review_blocking_count"] == 1
+    assert diagnostics["pdf_formula_notice_review"]["unassigned"][0]["fallback"] == "previous_page"
+
+
+def test_unassigned_notice_without_same_page_card_stays_diagnostic_only():
+    source = ("<!-- MATHBANK_PDF_PAGE:69 -->\n"
+              f"说明文字{'说明文字' * 60}[公式待核对]{'说明文字' * 60}\n"
+              "<!-- MATHBANK_PDF_PAGE:70 -->\n"
+              "1. 第一题独有内容甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲")
+    questions = [{"content": "1. 第一题独有内容甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲",
+                  "answer_markdown": ""}]
+    diagnostics = {}
+    review_missing_formula_notices(questions, source, diagnostics)
+    assert "source_review" not in questions[0]
+    assert diagnostics["source_review_blocking_count"] == 0
+    assert diagnostics["pdf_formula_notice_review"]["unassigned"][0].get("attached_question_index") is None
+
+
+def test_unassigned_notice_already_retained_still_blocks_without_duplicate():
+    filler = "说明文字" * 80
+    source = ("<!-- MATHBANK_PDF_PAGE:69 -->\n"
+              "1. 第一题独有内容甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲\n"
+              f"[公式待核对]{filler}\n"
+              "2. 第二题独有内容乙乙乙乙乙乙乙乙乙乙乙乙乙乙乙乙")
+    questions = [
+        {"content": "1. 第一题独有内容甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲",
+         "answer_markdown": "",
+         "source_review": {"formula_notices": [
+             {"field": "content", "message": "[公式待核对]"}]}},
+        {"content": "2. 第二题独有内容乙乙乙乙乙乙乙乙乙乙乙乙乙乙乙乙", "answer_markdown": ""},
+    ]
+    diagnostics = {}
+    report = review_missing_formula_notices(questions, source, diagnostics)
+    review = questions[0]["source_review"]
+    assert review["blocking"] is True
+    assert any("未能唯一归属" in reason for reason in review["reasons"])
+    assert report["retained"] == 1
+    assert report["missing"] == 0
+    assert report["unattributed_attached"] == 1
+    assert report["unassigned"][0]["retained_in_target"] is True
+    messages = [entry.get("message") for entry in review["formula_notices"]]
+    assert messages.count("[公式待核对]") == 1

@@ -52,7 +52,10 @@ FUNCTION_HASHES = {
 # source verification; formula notices are separated before the advisory.
 # Reviewed 2026-12-02: real-exam tagging is applied after PDF parsing while
 # the original routing statements remain unchanged.
-PDF_WORKFLOW_AST = "ab61389c7064d4ad33e04883a1bd607dcd2af332d5d956b09378068d0a65a335"
+# Reviewed 2026-12-11: native_preferred scanned pages reuse the figure layout
+# pipeline, page-start truncation is marked for review, and a source formula
+# notice lost during splitting becomes a blocking review.
+PDF_WORKFLOW_AST = "73961a16616689bde20795c382c25981af928125b6909341be5ecc73d3d5c7a0"
 
 # Reviewed 2026-12-02: the PDF post-processor now applies conservative
 # real-exam tagging after knowledge annotation. Keep the upstream AST above as

@@ -13,6 +13,106 @@ from qsmith.questions.content_locks import lock_visible_math, reconcile_visible_
 from qsmith.ingestion.pdf.pdf_full_context_split import full_context_pdf_split_eligibility
 
 
+_PAGE_MARKER = re.compile(r"<!--\s*MATHBANK_PDF_PAGE:(\d+)\s*-->")
+_SEPARATOR = re.compile(r"^[\s\-—_=*·•.。~～]+$")
+_PAGE_NUMBER_LINE = re.compile(r"^[-\s]*\d{1,4}[-\s]*$")
+_QUESTION_NUMBER_LINE = re.compile(r"^\s*\d{1,4}[.．、]")
+_SUBQUESTION_ANY = re.compile(
+    r"[（(]\s*(?:[ivxlcdm]+|\d{1,3})\s*[)）]",
+    re.IGNORECASE,
+)
+_QUESTION_MARK = re.compile(r"[?？]")
+_STRUCTURAL_HEADER = re.compile(
+    r"^(?:(?:(?:高中|初中|高一|高二|高三)?"
+    r"(?:物理|数学|化学|生物|英语|语文|历史|地理|政治)\s*)?"
+    r"第[一二三四五六七八九十百零〇\d]{1,4}[章节](?:[ \t　:：].*)?"
+    r"|专题\s*\d+(?:[ \t　:：].*)?"
+    r"|刷(?:提升|易错|基础|真题)(?:[ \t　:：].*)?"
+    r"|(?:高中|初中|高一|高二|高三)?"
+    r"(?:物理|数学|化学|生物|英语|语文|历史|地理|政治)\s*"
+    r"(?:试卷|试题|练习|必修[一二三四五六七八九十]?|选修[一二三四五六七八九十]?)?"
+    r")$"
+)
+_SUBQUESTION_LINE = re.compile(
+    r"^(?:[（(]\s*(?:[ivxlcdm]+|\d{1,3})\s*[)）]|[ivxlcdm]+\s*[)）])",
+    re.IGNORECASE,
+)
+
+
+def _first_content_line(text: str) -> tuple[str, int] | tuple[None, None]:
+    """Return the first meaningful line and its offset.
+
+    Page markers, blank lines, separators, standalone page numbers and
+    running headers are page furniture, not question content. The scan stops
+    at the first other line; later subquestion markers must not influence the
+    boundary decision.
+    """
+    offset = 0
+    for raw in text.splitlines(keepends=True):
+        stripped = raw.strip()
+        header = (
+            _STRUCTURAL_HEADER.fullmatch(stripped) is not None
+            and _QUESTION_NUMBER_LINE.match(stripped) is None
+            and _SUBQUESTION_ANY.search(stripped) is None
+            and _QUESTION_MARK.search(stripped) is None
+        )
+        if stripped and not (
+            _PAGE_MARKER.fullmatch(stripped)
+            or _SEPARATOR.fullmatch(stripped)
+            or _PAGE_NUMBER_LINE.fullmatch(stripped)
+            or header
+        ):
+            start = len(raw) - len(raw.lstrip())
+            return stripped, offset + start
+        offset += len(raw)
+    return None, None
+
+
+def detect_incomplete_page_start(source: str) -> dict | None:
+    """Report a selected range whose first content begins inside a subquestion.
+
+    A page range may start after the previous question's stem. If the first
+    meaningful line is ``(iv)``/``(1)`` and no numbered question heading occurs
+    before it, the stem is on an earlier page. This function returns evidence
+    only; it never invents a question number or moves text.
+    """
+    text = str(source or "")
+    line, position = _first_content_line(text)
+    if line is None:
+        return None
+    match = _SUBQUESTION_LINE.match(line)
+    if match is None:
+        return None
+    markers = [item for item in _PAGE_MARKER.finditer(text) if item.start() < position]
+    page_number = int(markers[-1].group(1)) if markers else None
+    return {
+        "incomplete": True,
+        "marker": line[:match.end()].strip(),
+        "page_number": page_number,
+        "previous_page": page_number - 1 if page_number and page_number > 1 else None,
+        "reason": "题干起始页未包含，需补前一页后核对完整题目。",
+    }
+
+
+def mark_incomplete_page_start(questions: list[dict], source: str, diagnostics: dict | None = None) -> dict | None:
+    """Attach the boundary finding to the first card without guessing identity."""
+    finding = detect_incomplete_page_start(source)
+    if finding is None or not questions:
+        return None
+    review = questions[0].setdefault("source_review", {})
+    review["required"] = True
+    review["page_start_incomplete"] = True
+    previous_page = finding.get("previous_page")
+    reason = (f"题干起始页未包含，需补 PDF 第 {previous_page} 页后核对完整题目。"
+              if previous_page else finding["reason"])
+    reasons = review.setdefault("reasons", [])
+    if reason not in reasons:
+        reasons.append(reason)
+    if diagnostics is not None:
+        diagnostics["pdf_page_start_boundary"] = finding
+    return finding
+
+
 def resolve_pdf_scope_source_numbers(rows, source, source_namespace, requested_source_numbers, *, diagnostics=None):
     """Return copied rows with only uniquely proved missing numbers filled.
 
