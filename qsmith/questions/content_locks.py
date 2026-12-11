@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from collections import Counter, defaultdict
+from difflib import SequenceMatcher
 import re
 import unicodedata
 from typing import Any
@@ -279,6 +280,21 @@ def _restore_lock_in_text(value: str, lock: ContentLock) -> tuple[str, int, bool
 
 
 _NUMERIC_LOCK_REFERENCE = re.compile(r"\[\[\s*(\d{4})\s*\]\]")
+MATH_LOCK_MISSING_REASON = "原卷公式锁未按编号恢复，请对照原文核对公式。"
+
+
+def formula_lock_review_reason(items: list[dict[str, Any]], total: int) -> str:
+    """Render a short, user-visible formula-lock warning."""
+    details = []
+    for item in items[:5]:
+        number = item.get('question_number')
+        label = f"第{number}题 " if isinstance(number, int) else ""
+        formula = str(item.get('formula') or item.get('lock_id') or '').strip()
+        if len(formula) > 60:
+            formula = formula[:57] + '...'
+        details.append(f"{label}`{formula}`")
+    suffix = f"（共 {len(items)} 处，详见诊断）"
+    return f"公式锁缺失 {len(items)}/{max(total, len(items))}：" + "、".join(details) + suffix
 
 
 def _numeric_lock_suffix_map(locks: list[ContentLock]) -> dict[str, ContentLock]:
@@ -480,7 +496,9 @@ _NUMBER = re.compile(
 _HEADING = re.compile(
     r'^[ \t]*(?:#{1,6}[ \t]*)?'
     r'(?:\\(?:section|subsection)\*?[ \t]*\{|\\textbf[ \t]*\{|\*\*|__)?'
-    r'(?:[一二三四五六七八九十]+(?:\*\*|__)?[、．.]|参考答案|答案与解析|试题解析|参考解析)',
+    r'(?:[一二三四五六七八九十]+(?:\*\*|__)?[、．.]|参考答案|答案与解析|试题解析|参考解析'
+    r'|(?:知识点[ \t]*[一二三四五六七八九十]+|例[ \t]*\d+|角度[ \t]*\d+'
+    r'|变式(?:训练)?|即学即练|专题强化[ \t]*\d+)(?=[ \t　]|$|[：:、．.]))',
     re.MULTILINE,
 )
 _ANSWER_LABEL = r'【(?:[^【】\n]{0,12})?(?:答案|解析|解答|详解|分析)】'
@@ -989,6 +1007,39 @@ def _skeleton(value: str, formulas: list[_Formula] | tuple[_Formula, ...]) -> st
         cursor = formula.end
     parts.append(value[cursor:])
     return _plain_key(''.join(parts)).replace('MATHBANKFORMULASLOT', '⟦FORMULA⟧')
+
+
+def _identity_skeleton(value: str, formulas: list[_Formula] | tuple[_Formula, ...]) -> str:
+    """Prose identity: adjacent formula slots count as one protected position."""
+    return re.sub(r'(?:⟦FORMULA⟧)+', '⟦FORMULA⟧', _skeleton(value, formulas))
+
+
+_IDENTITY_WRAPPER = re.compile(
+    r'\\(?:mathrm|text[A-Za-z]*|mbox|hbox|operatorname|textbf|textit|textrm|emph|underline|noindent)\s*'
+)
+
+
+def _identity_text(value: str, formulas: list[_Formula] | tuple[_Formula, ...]) -> str:
+    """Compare prose plus formula content while ignoring TeX presentation wrappers."""
+    chunks = []
+    cursor = 0
+    for formula in formulas:
+        chunks.append(value[cursor:formula.start])
+        chunks.append(formula.formula)
+        cursor = formula.end
+    chunks.append(value[cursor:])
+    return _plain_key(re.sub(r'[{}]', '', _IDENTITY_WRAPPER.sub('', ''.join(chunks))))
+
+
+def _identity_matches(value: str, formulas: list[_Formula] | tuple[_Formula, ...],
+                      expected: str, expected_formulas: tuple[_Formula, ...]) -> bool:
+    if _identity_skeleton(value, formulas) == _identity_skeleton(expected, expected_formulas):
+        return True
+    left = _identity_text(value, formulas)
+    right = _identity_text(expected, expected_formulas)
+    if not left or not right:
+        return False
+    return SequenceMatcher(None, left, right, autojunk=False).ratio() >= 0.65
 
 
 _NUMERIC_LITERAL = re.compile(r'[+-]?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)(?:\\%|%)?')
@@ -1665,11 +1716,14 @@ def reconcile_visible_math(
     skeletons = {index: _skeleton(part.text, part.formulas) for index, part in enumerate(parts)}
     numeric_sources = {index: _numeric_comparison(part.text, part.formulas) for index, part in enumerate(parts)}
     assignments: dict[int, int] = {}
+    weak_assignments: set[int] = set()
     answer_assignments: dict[int, int] = {}
     reasons: dict[int, list[str]] = defaultdict(list)
     source_excerpts: dict[int, str] = {}
     review_parts: dict[int, set[int]] = defaultdict(set)
     matched_parts: set[int] = set()
+    identity_failed_questions: set[int] = set()
+    identity_failed_fields: set[tuple[int, str]] = set()
     verified_ids: set[str] = set()
     by_id_verified: set[str] = set()
     by_content_verified: set[str] = set()
@@ -1725,13 +1779,17 @@ def reconcile_visible_math(
                             anchored.add(index)
                             break
             candidates = list(anchored)
+        used_id_fallback = False
         if len(candidates) != 1:
             referenced_parts = {source_id_part.get(f.lock_id) for f in formulas if f.lock_id}
             if len(referenced_parts) == 1 and next(iter(referenced_parts)) in content_parts:
                 candidates = list(referenced_parts)
+                used_id_fallback = True
         if len(candidates) == 1:
             assignments[q_index] = candidates[0]
             matched_parts.add(candidates[0])
+            if used_id_fallback:
+                weak_assignments.add(q_index)
         else:
             review(q_index, '无法唯一确定这道题在原文中的位置，请核对是否漏题或串题。')
 
@@ -1768,10 +1826,14 @@ def reconcile_visible_math(
                                                  context=format_contexts[part_index],
                                                  allow_layout_only=format_sources[part_index] != part.text)
                            if not exact_skeleton and not numeric_match else None)
+        identity_match = _identity_matches(value, formulas, expected_text, part.formulas)
         if delimited_pairs is None and _image_positions(value, formulas, numeric=numeric_match) != _image_positions(expected_text, part.formulas, numeric=numeric_match):
             review(q_index, f'{label}插图的引用或所在位置与原文不同，请核对缺图、错图及选项位置。', part_index)
-        if not exact_skeleton and not numeric_match and delimited_pairs is None:
+        if not exact_skeleton and not numeric_match and delimited_pairs is None and not identity_match:
             review(q_index, f'{label}文字或公式位置与原文未能完整对应，请对照原文核对。', part_index)
+            identity_failed_fields.add((q_index, field))
+            if field == 'content':
+                identity_failed_questions.add(q_index)
             return
         pairs = [(expected, actual, actual.start, actual.end, expected.formula, False)
                  for expected, actual in zip(part.formulas, formulas)]
@@ -1824,6 +1886,106 @@ def reconcile_visible_math(
         elif str(staged[q_index].get('answer_markdown') or '').replace('[EXTRACTED_ORIGINAL]', '').strip():
             review(q_index, '无法在原文中唯一定位对应答案，需核对答案是否来自原卷。', part_index)
 
+    # A complete ID is direct evidence at its exact source position. Prose or
+    # typography may legitimately be rewritten by the model, so ID ownership
+    # must not be gated behind whole-fragment skeleton equality. Ambiguous
+    # duplicate IDs and IDs from another source part are still not certified.
+    def verify_owned_ids(q_index: int, field: str, part_index: int | None) -> None:
+        if part_index is None:
+            return
+        owned = {formula.lock_id for formula in parts[part_index].formulas if formula.lock_id}
+        actual_ids = [actual.lock_id for actual in output_formulas.get((q_index, field), ())
+                      if actual.lock_id in by_id]
+        foreign = [lock_id for lock_id in actual_ids if lock_id not in owned]
+        if foreign:
+            review(q_index, f'{"题干" if field == "content" else "原版答案"}公式编号属于其他位置，'
+                            '可能发生串题或调换。', part_index)
+            return
+        unique_ids = [lock_id for lock_id in actual_ids if id_counts[lock_id] == 1]
+        source_order = [formula.lock_id for formula in parts[part_index].formulas
+                        if formula.lock_id in set(unique_ids)]
+        if unique_ids != source_order:
+            review(q_index, f'{"题干" if field == "content" else "原版答案"}公式编号顺序与原文不一致，'
+                            '请核对是否调换。', part_index)
+            return
+        for lock_id in unique_ids:
+            verified_ids.add(lock_id)
+            by_id_verified.add(lock_id)
+
+    for q_index, part_index in assignments.items():
+        if (q_index in weak_assignments or part_index in duplicate_parts
+                or q_index in identity_failed_questions):
+            continue
+        verify_owned_ids(q_index, 'content', part_index)
+        source_part = parts[part_index]
+        answer_parts = [index for index, part in enumerate(parts) if part.field == 'answer_markdown'
+                        and (part.owner == part_index or source_part.number is not None
+                             and part.number == source_part.number)]
+        if (len(answer_parts) == 1 and q_index not in identity_failed_questions
+                and (q_index, 'answer_markdown') not in identity_failed_fields):
+            verify_owned_ids(q_index, 'answer_markdown', answer_parts[0])
+
+    missing_ids = [lock_id for lock_id in by_id if lock_id not in verified_ids]
+    lock_review_items = []
+    lock_items_by_question: dict[int, list[dict[str, Any]]] = defaultdict(list)
+    owned_totals_by_question: dict[int, int] = {}
+    for lock_id in missing_ids:
+        part_index = source_id_part.get(lock_id)
+        part = parts[part_index] if part_index is not None else None
+        formula = by_id[lock_id].original
+        snippet = formula if len(formula) <= 120 else formula[:117] + '...'
+        formula_span = next((item for item in part.formulas if item.lock_id == lock_id), None) if part is not None else None
+        item = {
+            'lock_id': lock_id,
+            'question_number': part.number if part is not None else None,
+            'formula': snippet,
+        }
+        if part is not None:
+            item['source_start'] = part.source_start + (formula_span.start if formula_span is not None else 0)
+            item['source_end'] = part.source_start + (formula_span.end if formula_span is not None else len(part.text))
+        owners = [index for index, owner_part in assignments.items()
+                  if owner_part == part_index and owner_part not in duplicate_parts]
+        if owners:
+            owned_total = len({formula.lock_id for formula in parts[part_index].formulas if formula.lock_id})
+            item['question_indices'] = owners
+            for q_index in owners:
+                item_copy = dict(item)
+                item_copy['owned_total'] = owned_total
+                item_copy['question_number'] = (
+                    item.get('question_number')
+                    if item.get('question_number') is not None else q_index + 1
+                )
+                lock_items_by_question[q_index].append(item_copy)
+                owned_totals_by_question[q_index] = owned_total
+        lock_review_items.append(item)
+    for q_index, items in lock_items_by_question.items():
+        existing = staged[q_index].get('source_review') or {}
+        review_reasons = list(existing.get('reasons') or [])
+        if MATH_LOCK_MISSING_REASON not in review_reasons:
+            review_reasons.append(MATH_LOCK_MISSING_REASON)
+        numbers = sorted({item['question_number'] for item in items
+                          if isinstance(item.get('question_number'), int)})
+        detail = '、'.join(str(number) for number in numbers[:6])
+        owned_total = owned_totals_by_question.get(q_index, len(items))
+        summary = (f"{len(items)} 处原卷公式锁未恢复" + (f"（题号 {detail}）" if detail else "")
+                   + f"，例如 {items[0]['formula']}。")
+        visible_reason = formula_lock_review_reason(items, owned_total)
+        if visible_reason not in review_reasons:
+            review_reasons.append(visible_reason)
+        staged[q_index]['source_review'] = {
+            **existing,
+            'required': True,
+            'blocking': True,
+            'reasons': list(dict.fromkeys(review_reasons)),
+            'formula_lock_review': {
+                'blocking': True,
+                'missing_count': len(items),
+                'owned_total': owned_total,
+                'summary': summary,
+                'items': items,
+            },
+        }
+
     for q_index, question in enumerate(staged):
         for field, label in (('content', '题干'), ('answer_markdown', '原版答案')):
             residual_numeric = _NUMERIC_LOCK_REFERENCE.findall(str(question.get(field) or ''))
@@ -1874,6 +2036,7 @@ def reconcile_visible_math(
     for q_index, messages in reasons.items():
         existing = staged[q_index].get('source_review') or {}
         staged[q_index]['source_review'] = {
+            **existing,
             'required': True,
             'reasons': list(dict.fromkeys([*existing.get('reasons', []), *messages])),
             'source_excerpt': source_excerpts.get(q_index, existing.get('source_excerpt', '')),
@@ -1885,6 +2048,8 @@ def reconcile_visible_math(
         warnings.append(f'{len(reasons)} 道题需要对照原文核对，已保留拆分结果。')
     if unmatched:
         warnings.append(f'{len(unmatched)} 段原文未匹配到拆分结果，请核对是否遗漏。')
+    if missing_ids:
+        warnings.append(f'{len(missing_ids)} 处原卷公式未按锁恢复，已生成需核对的公式来源记录。')
     duplicate_answers = {part for part, count in Counter(answer_assignments.values()).items() if count > 1}
     evidence_owners = {}
     for mapping, duplicates, field in ((assignments, duplicate_parts, 'content'),
@@ -1903,6 +2068,16 @@ def reconcile_visible_math(
         'math_locks_by_id': len(by_id_verified),
         'math_locks_by_content': len(by_content_verified),
         'math_locks_numeric_recovered': numeric_recovered,
+        'math_lock_review': {
+            'blocking': bool(missing_ids),
+            'created': len(locks),
+            'restored': len(verified_ids),
+            'missing_count': len(missing_ids),
+            'by_id': len(by_id_verified),
+            'by_content': len(by_content_verified),
+            'weak_assignment_count': len(weak_assignments),
+            'items': lock_review_items,
+        },
         'source_review_count': sum(bool((q.get('source_review') or {}).get('required')) for q in staged),
         'source_matches': [
             {

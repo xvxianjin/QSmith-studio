@@ -19,7 +19,16 @@ from qsmith.ai import prompts_business as prompts
 from qsmith.ai.ai_http import post_chat_completion
 from qsmith.ai.ai_providers import apply_model_thinking_policy, resolve_ocr_provider
 from qsmith.storage.asset_security import resolve_upload_asset
-from qsmith.questions.content_locks import _source_parts, _plain_key, _IMAGE_REFERENCE, _REFERENCE, _NUMBER, _bare_math_spelling, _formulas
+from qsmith.questions.content_locks import (
+    MATH_LOCK_MISSING_REASON,
+    _source_parts,
+    _plain_key,
+    _IMAGE_REFERENCE,
+    _REFERENCE,
+    _NUMBER,
+    _bare_math_spelling,
+    _formulas,
+)
 from qsmith.ingestion.document_requests import DOCUMENT_AI_TIMEOUT_SECONDS
 from qsmith.paths import UPLOADS_DIR, TEST_UPLOADS_DIR
 from qsmith.questions.source_review_images import prepare_candidate_images, _visible_text, _references
@@ -41,8 +50,10 @@ _REVIEWABLE = {
     '题干插图的引用或所在位置与原文不同，请核对缺图、错图及选项位置。',
     '原版答案插图的引用或所在位置与原文不同，请核对缺图、错图及选项位置。',
     'Word 原生公式提取存在疑点，请对照原页核对。',
+    MATH_LOCK_MISSING_REASON,
 }
 _FORMULA_DIFFERENCE = re.compile(r'(?:题干|原版答案)第 [1-9][0-9]* 处公式与原文不同，请核对符号、数值和次序。')
+_FORMULA_LOCK_MISSING = re.compile(r'公式锁缺失 [1-9][0-9]*/[1-9][0-9]*：.*（共 [1-9][0-9]* 处，详见诊断）')
 _STRUCTURE_NOTE = '[公式结构待核对]'
 _MATHTYPE_PREVIEW_NOTE = re.compile(r'\[公式待核对\]\n!\[MathType 公式待核对\]\(([^\s)]+)\)')
 _INCOMPLETE_OUTPUT = re.compile(
@@ -137,7 +148,8 @@ def _source_candidates(questions, diagnostics, source):
             continue
         reason = None
         if not review.get('reasons') or any(not isinstance(item, str) or (
-                item not in _REVIEWABLE and not _FORMULA_DIFFERENCE.fullmatch(item)) for item in review['reasons']):
+                item not in _REVIEWABLE and not _FORMULA_DIFFERENCE.fullmatch(item)
+                and not _FORMULA_LOCK_MISSING.fullmatch(item)) for item in review['reasons']):
             reason = '存在公式编号、来源冲突或其他需单独核对的问题。'
         matches = [item for item in diagnostics.get('source_matches', [])
                    if item.get('question_index') == index and item.get('field') == 'content']
@@ -475,21 +487,25 @@ def verify_docx_source_suspicions(questions, diagnostics, source, evidence, *, c
     required = sum(bool((q.get('source_review') or {}).get('required')) for q in questions)
     report = {'status': 'no_candidates', 'calls': 0, 'checked': 0, 'confirmed': 0,
               'pending': required, 'skipped': 0, 'skipped_reasons': [], 'items': [], 'invalid_items': [],
-              'failed_batches': [], 'usage': {}}
+              'failed_batches': [], 'usage': {},
+              'visual_verification_performed': False, 'verified': False, 'skipped_reason': ''}
     candidates, report['skipped_reasons'] = _source_candidates(questions, diagnostics, source)
     if not candidates:
         report['skipped'] = required
+        report['skipped_reason'] = '没有可自动核验的疑点题，未进行视觉核验。'
         return report
     from qsmith.ingestion.word.docx_source_evidence import validate_docx_body_render_evidence
     if not validate_docx_body_render_evidence(evidence):
         report.update(status='unavailable', skipped=required,
                       notes=evidence.get('notes') or ['本机暂不可直接渲染原Word，未调用视觉核验。'])
+        report['skipped_reason'] = '；'.join(report.get('notes') or ['原Word渲染器不可用，未进行视觉核验。'])
         return report
     pages = evidence.get('pages', [])
     if (not pages or any(type(page.get('page_number')) is not int for page in pages)
             or len({page['page_number'] for page in pages}) != len(pages)
             or not re.fullmatch('[a-f0-9]{64}', evidence.get('source_sha256', ''))):
         report.update(status='failed', notes=['原 Word 页面证据不完整，未调用核验。'])
+        report['skipped_reason'] = '原 Word 页面证据不完整，未进行视觉核验。'
         return report
     batches = []
     planned_evidence_hash = _fingerprint(evidence)
@@ -543,6 +559,7 @@ def verify_docx_source_suspicions(questions, diagnostics, source, evidence, *, c
     provider = resolve_ocr_provider(os.getenv('OCR_PREFER_ENGINE', 'siliconflow'))
     if (not provider.api_key and getattr(provider, 'requires_api_key', True)) or not provider.chat_completions_url or not provider.supports_image_input:
         report.update(status='unavailable', notes=['识图模型未配置或不支持图片输入，未调用核验。'])
+        report['skipped_reason'] = '识图模型未配置或不支持图片输入，未进行视觉核验。'
         return report
     repair_budget = {'remaining': MAX_EXTRA_CALLS}
     for batch_index, batch in enumerate(batches):
@@ -814,5 +831,9 @@ def verify_docx_source_suspicions(questions, diagnostics, source, evidence, *, c
                     })
             break
     report['pending'] = sum(bool((q.get('source_review') or {}).get('required')) for q in questions)
+    report['visual_verification_performed'] = report['calls'] > 0
+    report['verified'] = report['visual_verification_performed'] and report['checked'] > 0
+    if report.get('skipped') and not report.get('skipped_reason'):
+        report['skipped_reason'] = f"{report['skipped']} 题未请求视觉核验，已保留原核对提示。"
     diagnostics['source_review_count'] = report['pending']
     return report

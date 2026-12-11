@@ -4,6 +4,12 @@ Word（DOCX）领域：安全保真拆分、原生 OMML/MathML/MathType MTEF 公
 
 `docx_helper` 本地提取不执行 OCR、不裁图片、不选择图框，也不把提取后的 Markdown 当作原始页面；只有 `docx_text_images` 会在拆分前对“独立段落中的小图”做一次有界识图，判断它是否纯文字/公式。来源核验只提供证明/复核结果，不自动把题目标记为已确认。
 
+## 已知限制（2026-12 提取准确性）
+
+- **视觉复核**：依赖本机 LibreOffice；未安装时返回 `unavailable`，不会冒充已核验。
+- **公式锁**：缺失项并入题卡 `source_review.reasons`；极少数只出现在答案段、无法归属的锁仅保留全局诊断。
+- **区块冲突**：模型给出的区块与本地分节冲突时以本地为准，`section_path_conflicts` 保留诊断噪音。
+
 ## 职责
 
 - `docx_helper.py`：DOCX ZIP 安全校验、段落/表格/文本框/编号与图片提取；原生 OMML 结构化转换；无法安全转换的 MathType 对象保留 Word 预览图并标记复核，不猜测公式。
@@ -212,7 +218,7 @@ Word 的 14 个旧顶层路径均保留显式 re-export shim，带 docstring、�
 <!-- S5 id=296 source=AGENTS.md L353 owner=ingestion/word action=检 type=脚本化 -->
 ### L353 · 脚本化
 
-- **公式来源核对 (`lock_visible_math` / `reconcile_visible_math`)**：Word 与 TeX/粘贴拆卷保留本地原文及带唯一 ID 的可见公式，模型优先返回 ID，也兼容直接返回原公式。核对按原文题段、文字上下文、公式槽位与局部顺序/次数进行；仅在来源唯一且内容匹配时恢复原公式，禁止按全卷公式计数、模糊相似度或数学等价推导自动放行。缺 ID 本身不得使整卷失败，公式变化、重复/未知 ID、位置歧义等以每题 `source_review` 保留原因与原文对照；未匹配的整题或原文片段必须进入 `unmatched_source` 展示，不得静默遗漏。恢复须先在副本完成分析，再提交替换，严格校验失败不得遗留部分修改。
+- **公式来源核对 (`lock_visible_math` / `reconcile_visible_math`)**：Word 与 TeX/粘贴拆卷保留本地原文及带唯一 ID 的可见公式，模型优先返回 ID，也兼容直接返回原公式。完整唯一 ID 且属于当前来源题段时直接认证；题干身份明显不符时该题所有 `by_id` 降级为 missing。禁止按全卷公式计数、模糊相似度或数学等价推导自动放行。缺 ID 本身不得使整卷失败，公式变化、重复/未知 ID、位置歧义等以每题 `source_review` 保留原因与原文对照；缺失锁同时写入 `formula_lock_review` 和用户可见的 `source_review.reasons`，并在 `math_lock_review` 记录 `created/restored/missing/by_id/by_content`。未匹配的整题或原文片段必须进入 `unmatched_source` 展示，不得静默遗漏。恢复须先在副本完成分析，再提交替换，严格校验失败不得遗留部分修改。
 
 <!-- S5 id=297 source=AGENTS.md L354 owner=ingestion/word action=检 type=脚本化 -->
 ### L354 · 脚本化

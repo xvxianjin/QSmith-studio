@@ -10,6 +10,10 @@
 - 原生 OMML 通过 `omml_helper` 做结构转换；MathML 通过 `mathml_helper`；MathType OLE 优先 `mtef_helper`。无法安全解码的公式保留可核对的预览图/原文并标记复核，不得猜测公式内容或把失败静默当作成功。
 - `mtef_helper` 的 OLE 解析、MTEF 字符/数据表/边界处理和失败类型保持迁移前行为；`omml_helper` 的私有字符规整、线性边界和 LaTeX 输出保持迁移前行为。B7 只改路径，不改公式算法。
 - `docx_source_assets` 只记录能证明为空白的小栅格资产；不得把普通图片、用户上传或缺失文件伪造成空资产。
+- Word 教师版拆题 JSON 使用可空整数 `source_number` 和字符串 `section_path` 记录题号与区块；落库前由 `word_structure.apply_teacher_structure` 拼入 `source`，不新增数据库列。
+- `章节导学`、`情境导入`、`微思考`、`方法总结`、`实验探究`、`素养目标` 不生成题目；`易错辨析` 中的判断题组和讨论小问保留；`知识点填空` 合并为一条 `fill_in_blank`。真实选择题、填空题、解答题和求合力/求大小推导题按原题号保留。
+- 本地来源与模型字段冲突时以本地题号/区块为准，并写入 `source_number_conflicts`、`section_path_conflicts`。拆题结果未覆盖明显题目段时写入 `uncovered_source_segments`。
+- `reconcile_visible_math` 对来源题段内唯一完整 ID 独立认证；题干身份明显不符时该题所有 `by_id` 降级为 missing。缺失锁写入 `source_review.formula_lock_review`，可见原因写入 `source_review.reasons`，并在 `math_lock_review` 记录 `created/restored/missing/by_id/by_content`；外层仍由 advisory 标记，不阻断导入。
 
 ## 来源证据与复核
 
@@ -21,7 +25,7 @@
 
 - `source_metadata` 只在本地来源证明成立时准备/应用元数据；先校验冻结来源、题目分组、填空题结构、消息预算和知识点目录，再允许模型响应进入应用路径。来源不一致、身份不匹配或预算越界必须明确失败，不得回退到猜测元数据。
 - `source_metadata_request` 只执行一次有界请求；永久 HTTP 错误抛出专用异常，普通失败不得伪造响应或自动无限重试。
-- `source_hybrid_request`、`word_hybrid_plan`、`word_hybrid_request` 保持现有来源分组、风险边界、结果/错误类型和提示词构造；不得把未绑定风险的范围送入混合请求，也不得因重试重置提取诊断。
+- `source_hybrid_request`、`word_hybrid_plan`、`word_hybrid_request` 保持现有来源分组、风险边界和结果/错误类型；提示词可增加本地来源字段，但不得放宽身份校验。不得把未绑定风险的范围送入混合请求，也不得因重试重置提取诊断。
 - `word_classification_scope` 只限制活动教材阶段的分类候选；不得据此外推题目内容已核验。
 - `word_source_dependencies` 只使用唯一、明确的题号建立保守依赖；歧义不得猜测目标，不得修改来源文本或题目字典。
 

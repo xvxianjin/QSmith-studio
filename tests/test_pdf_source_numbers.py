@@ -5,7 +5,10 @@ import json
 import pytest
 
 from qsmith.questions.content_locks import lock_visible_math
-from qsmith.ingestion.pdf.pdf_source_numbers import resolve_pdf_scope_source_numbers
+from qsmith.ingestion.pdf.pdf_source_numbers import (
+    _first_content_line, detect_incomplete_page_start, mark_incomplete_page_start,
+    resolve_pdf_scope_source_numbers,
+)
 
 
 def fixture():
@@ -120,3 +123,69 @@ def test_an_answer_outside_the_stem_cannot_prove_a_missing_question_number(monke
         for i in range(19)]})
     with pytest.raises(ValueError,match="数组位置"):
         resolve(rows,source,list(range(1,20)))
+
+
+def test_page_range_starting_with_subquestion_is_marked_incomplete():
+    source = (
+        "<!-- MATHBANK_PDF_PAGE:69 -->\n"
+        "(iv) 按照上述方法改变弹簧与细绳 L2 的夹角，重复测量多次。\n"
+        "(1) 本实验采用的科学方法是____。"
+    )
+    finding = detect_incomplete_page_start(source)
+    assert finding is not None
+    assert finding["incomplete"] is True
+    assert finding["page_number"] == 69
+    assert finding["previous_page"] == 68
+
+    questions = [{"content": "(iv) 按照上述方法改变弹簧与细绳 L2 的夹角，重复测量多次。"}]
+    diagnostics = {}
+    assert mark_incomplete_page_start(questions, source, diagnostics) is not None
+    review = questions[0]["source_review"]
+    assert review["required"] is True
+    assert review["page_start_incomplete"] is True
+    assert any("需补" in reason for reason in review["reasons"])
+    assert diagnostics["pdf_page_start_boundary"]["incomplete"] is True
+
+
+def test_complete_numbered_question_start_is_not_misreported():
+    source = (
+        "<!-- MATHBANK_PDF_PAGE:62 -->\n"
+        "3. [湖北武汉华师一附中 2024 高一上期末] 小明验证力的平行四边形定则。\n"
+        "(i) 将弹簧固定在墙上。"
+    )
+    assert detect_incomplete_page_start(source) is None
+
+
+def test_instruction_block_before_first_question_is_not_incomplete():
+    source = (
+        "<!-- MATHBANK_PDF_PAGE:69 -->\n"
+        "考试说明：\n"
+        "（1）答题前，考生先将自己的姓名填写清楚。\n"
+        "1. 如图，物块静止在水平面上。"
+    )
+    assert detect_incomplete_page_start(source) is None
+
+
+def test_numbered_short_stem_ending_in_subject_is_not_a_running_header():
+    source = (
+        "<!-- MATHBANK_PDF_PAGE:69 -->\n"
+        "1. 什么是物理\n"
+        "（1）求摩擦力大小。"
+    )
+    line, offset = _first_content_line(source)
+    assert line == "1. 什么是物理"
+    assert offset == source.index("1. 什么是物理")
+    assert detect_incomplete_page_start(source) is None
+
+
+def test_running_header_before_subquestion_is_incomplete():
+    source = (
+        "<!-- MATHBANK_PDF_PAGE:69 -->\n"
+        "第三章 相互作用——力\n\n"
+        "(iv) 按照上述方法改变弹簧与细绳 L2 的夹角，重复测量多次。\n"
+        "(1) 本实验采用的科学方法是____。"
+    )
+    finding = detect_incomplete_page_start(source)
+    assert finding is not None
+    assert finding["marker"] == "(iv)"
+    assert finding["page_number"] == 69
