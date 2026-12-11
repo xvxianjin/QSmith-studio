@@ -912,7 +912,9 @@ def build_pdf_parse_system_prompt(
             "无法确定时返回空字符串，绝不猜测。题型 `question_type`"
             "（single_choice / multi_choice / fill_in_blank / detailed_answer）；"
             "难度 `difficulty`（normal / easy_error / challenge / qiangji）；"
-            "剥离题号与出处信息填入 `source`。\n"
+            "题号写入可空整数 `source_number`（无法确定时为 null），区块、例题号、角度、变式、即学即练、"
+            "知识点、专题强化写入 `section_path`（如 `知识点一 > 例1`），出处信息写入 `source`；"
+            "`content` 正文不重复题号。\n"
             "1.1 物理课程不使用数学知识点目录，`knowledge_points` 必须始终为空数组。\n"
             "1.2 同一道题实际参与解题的其他模块必须一次写入 `additional_paths`，综合题不要只给主分类：每项只含 "
             "`compulsory`、`chapter`、`knowledge` 三个字段，必须逐字来自当前课程目录，"
@@ -938,7 +940,9 @@ def build_pdf_parse_system_prompt(
             "绝不猜测或将章节名充作小节。题型 `question_type`"
             "（single_choice / multi_choice / fill_in_blank / detailed_answer）；"
             "难度 `difficulty`（easy_error / challenge / qiangji）；"
-            "剥离题号与出处信息（如 2024·全国·高考真题）填入 `source`。\n"
+            "题号写入可空整数 `source_number`（无法确定时为 null），区块、例题号、角度、变式、即学即练、"
+            "知识点、专题强化写入 `section_path`（如 `知识点一 > 例1`），出处信息"
+            "（如 2024·全国·高考真题）写入 `source`；`content` 正文不重复题号。\n"
             f"1.1 {CLASSIFICATION_PRIORITY_RULE}\n"
             "1.2 同一道题实际参与解题的其他教材模块必须一次写入 `additional_paths`，综合题不要只给主分类：每项只含 "
             "`compulsory`、`chapter`、`knowledge` 三个字段，必须逐字来自当前目录，"
@@ -957,6 +961,14 @@ def build_pdf_parse_system_prompt(
         f"{classification_rule}"
         "2. 文字与插图忠实保留：100% 完整保留题干所有汉字，绝对禁止删除“（如图）”、“如图所示”、“如右图所示”等几何指代描述！绝对保留 Markdown/LaTeX 原有的图片链接（如 `![](/static/uploads/...)` 或 `\\includegraphics{...}`），并将其 URL/文件名提取至 `referenced_images` 数组中。如输入中出现 `[公式待核对]`、`[公式结构待核对]`、`[特殊字符待核对]` 或“公式无法安全提取”，必须原样保留标记及紧随的预览图，绝不得猜测、补写或替换公式。\n"
         "2.1 公式锁定协议：若正文出现 `<mathbank-math id=\"MBM_...\">完整公式</mathbank-math>`，标签内公式在原位置完整可见，可用于理解、分类和解题，但它是只读来源。输出题干或原版答案时，优先在同一语义位置将每个标签替换为且仅替换为一次 `[[对应的完整 id]]`，例如 `[[MBM_xxx_0001]]`；ID 必须从 `MBM_` 起完整输出，禁止只写末尾四位数字（如 `[[0021]]`）；禁止遗漏、重复、改名或把同一 id 放入多个题目。ID引用已代表原公式连同原有数学定界符，只原样放入正文，不得写成`$[[MBM_xxx_0001]]$`、`$$[[MBM_xxx_0001]]$$`或另加其他数学外壳；普通数学的定界排版规则不适用于这些协议引用。若未使用 ID 引用，则必须在原位置逐字保留标签内的完整公式和定界符，不得省略、化简、合并或改写公式；重复出现的相同公式也须分别保留。若需要生成新解析，可另写普通 LaTeX 公式，但不得在新解析中重复这些锁定 id。\n"
+        "2.2 题号与区块归属：原卷题号只写入 `source_number`，不得留在 `content` 开头；`例1`、`角度1`、"
+        "`变式训练`、`即学即练`、`知识点一`、`专题强化1` 等区块标签写入 `section_path`，不要当成出处或题干。"
+        "同一题号在不同区块重复出现时，以区块加题号共同区分。\n"
+        "2.3 非题块边界：`章节导学`、`素养目标`表以及`情境导入`中的纯情境引入文字不生成题目；"
+        "`知识点填空` 整块只输出一条 `fill_in_blank`，按原顺序合并 1./2./3. 等小项，不得拆成多题。"
+        "`易错辨析`中的判断题组（含 ×/√）和讨论小问必须保留；以`提示`给出答案的讨论小问、"
+        "求合力/求大小的推导题也必须保留。纯提示、结论或只有答案没有题干的片段不生成题目；"
+        "真实选择题、判断题、填空题和解答题必须保留。\n"
         "3. 公式格式化与排版环境：选择题选项统一格式化为 `\\begin{choices} \\item ... \\end{choices}` 环境；填空题下划线统一使用标准的 `\\fillin` 宏；文本加粗必须使用 `\\textbf{...}`（严禁双星号 `**`）。`content` 与 `answer_markdown` 中的数学片段须完整置于行内 `$...$` 或独立 `$$...$$` 中，中文留在外部；保留已有定界符，不得重复包裹。公式锁定 ID `[[MBM_...]]`、完整数学/表格结构和协议标记保持原样。正确示例：`$x_1$`、`$y^2$`、`当 $x \\geqslant 0$ 时`、`$f(x_1) \\leqslant f(x_2)$`、`$C: \\dfrac{x^2}{a^2}+\\dfrac{y^2}{b^2}=1$`、`$\\triangle PQR$ 的面积`；禁止输出裸露的 `x_1`、`y^2`、`\\frac`、`\\dfrac`、`\\geqslant`、`\\subseteq` 或 `\\triangle`。\n"
         f"{FRACTION_STYLE_RULE}"
         "3.1 向量字形必须忠实原文：粗体斜体使用 `$\\boldsymbol{a}$`，明确的粗体正体保留 `$\\mathbf{a}$`，箭头形式保留 `\\vec` 或 `\\overrightarrow`；不得仅凭题意改变字形。\n"
@@ -981,6 +993,8 @@ def build_pdf_parse_system_prompt(
         '      "additional_paths": [],\n'
         '      "knowledge_points": [],\n'
         f'      "difficulty": "{difficulty_values}",\n'
+        '      "source_number": 1,\n'
+        '      "section_path": "知识点一 > 例1",\n'
         '      "source": "出处信息或 null",\n'
         '      "referenced_images": ["/static/uploads/xxx.png"]\n'
         '    }\n'

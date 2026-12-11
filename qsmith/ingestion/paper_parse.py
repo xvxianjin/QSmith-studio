@@ -213,6 +213,14 @@ def parse_paper_completion(
             ))
         if not isinstance(question.get("source"), str):
             question["source"] = ""
+        source_number = question.get("source_number")
+        if isinstance(source_number, str) and source_number.strip().isdigit():
+            source_number = int(source_number.strip())
+        if not isinstance(source_number, int) or isinstance(source_number, bool) or source_number < 0:
+            source_number = None
+        question["source_number"] = source_number
+        section_path = question.get("section_path")
+        question["section_path"] = section_path.strip() if isinstance(section_path, str) else ""
         # The model cannot assert that a source check or teacher review passed.
         question.pop("source_review", None)
         accepted.append(question)

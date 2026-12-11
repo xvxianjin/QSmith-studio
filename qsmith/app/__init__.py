@@ -5515,13 +5515,11 @@ def _delete_task_temp_assets(paths: list) -> int:
 
 _WORD_HEADING_OWNERSHIP_RULE = (
     "【无编号小标题的分节】:\n"
-    "「易错辨析」「易错警示」「方法点拨」「拓展延伸」「归纳总结」等以「」、【】或方框包裹的独立小标题，"
-    "是原文中的独立分节边界，不是上一题答案与解析的补充。"
-    "该标题及其紧随的无编号判断题、说明或补充段落必须保留在一起，并按原文顺序作为独立条目输出；"
-    "不得并入上一题的 `content` 或 `answer_markdown`，也不得并入下一道题的题干。"
-    "若这些条目包含独立判断、填空或小问，题干写入该独立条目的 `content`；"
-    "原文中的 `(√)`、`(×)`、括号内答案等答案标记必须从 `content` 移除，"
-    "并按原顺序写入该独立条目的 `answer_markdown`。"
+    "「章节导学」「素养目标」表以及「情境导入」中的纯情境引入文字不生成题目，也不得并入上一题的答案。"
+    "「易错辨析」中的判断题组（含 ×/√）和讨论小问必须保留；以「提示」给出答案的讨论小问、"
+    "求合力/求大小的推导题也必须保留。"
+    "「知识点填空」整块只输出一条 `fill_in_blank`，不要按内部 1./2./3. 拆成多题。"
+    "真实选择题、判断题、填空题和解答题仍按原题号独立输出。"
 )
 
 
@@ -5746,6 +5744,30 @@ def run_docx_parsing_task(
         previous_warnings = list(diagnostics.get("warnings", []))
         diagnostics.update(lock_report)
         diagnostics["warnings"] = previous_warnings + lock_report.get("warnings", [])
+        from qsmith.ingestion.word.word_structure import apply_teacher_structure
+
+        parsed_questions = apply_teacher_structure(parsed_questions, full_markdown_content, diagnostics)
+        index_map = diagnostics.get("word_teacher_structure", {}).get("index_map", {})
+        remapped_matches = []
+        for match in diagnostics.get("source_matches", []):
+            old_index = match.get("question_index")
+            new_index = index_map.get(old_index) if isinstance(old_index, int) else None
+            if new_index is not None:
+                remapped_matches.append({**match, "question_index": new_index})
+        diagnostics["source_matches"] = remapped_matches
+        lock_review = diagnostics.get("math_lock_review")
+        if isinstance(lock_review, dict):
+            for item in lock_review.get("items", []):
+                if isinstance(item.get("question_indices"), list):
+                    item["question_indices"] = [
+                        index_map[index] for index in item["question_indices"]
+                        if index_map.get(index) is not None
+                    ]
+        if preserved_indices:
+            preserved_indices = frozenset(
+                index_map[index] for index in preserved_indices
+                if index_map.get(index) is not None
+            )
         finalize_source_answers(parsed_questions, full_markdown_content)
         diagnostics["source_review_count"] = sum(
             bool(q.get("source_review", {}).get("required")) for q in parsed_questions
@@ -5813,6 +5835,8 @@ def run_docx_parsing_task(
                 diagnostics["docx_source_verification"] = {
                     "status": "failed", "pending": pending,
                     "notes": [f"原文核验未完成（{type(exc).__name__}），已保留拆题结果和原核对提示。"],
+                    "visual_verification_performed": False, "verified": False,
+                    "skipped_reason": f"原文核验未完成（{type(exc).__name__}），未进行视觉核验。",
                 }
             finally:
                 if acquired:
@@ -5822,6 +5846,9 @@ def run_docx_parsing_task(
                 "status": "no_candidates" if docx_verify_suspicions else "disabled",
                 "calls": 0, "checked": 0, "confirmed": 0,
                 "pending": diagnostics.get("source_review_count", 0), "usage": {},
+                "visual_verification_performed": False, "verified": False,
+                "skipped_reason": ("没有可自动核验的疑点题，未进行视觉核验。"
+                                   if docx_verify_suspicions else "未开启视觉核验。"),
             }
         finalize_word_extraction_reviews(
             final_questions, diagnostics, full_markdown_content,

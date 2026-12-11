@@ -131,6 +131,7 @@ def build_source_hybrid_messages(plan: dict, curriculum: dict, groups: list[dict
           '"content":"完整题干","answer_markdown":"原版答案或空字符串","question_type":"题型",'
           '"category_compulsory":"目录学段","category_chapter":"章节",'
           '"category_knowledge":"真实小节或空字符串","difficulty":"难度","knowledge_points":[],'
+          '"source_number":1,"section_path":"知识点一 > 例1",'
           '"source":"出处","referenced_images":[]}]}]}。'
           "每个metadata id和每个split group及source_id恰好返回一次，不能混合、增删、交换题目或按小问拆题。"
           "source_id/group_id只供本地归并，不表示原文已核验；不能返回source_review或可信标志。"
