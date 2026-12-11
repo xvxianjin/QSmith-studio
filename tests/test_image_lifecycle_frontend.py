@@ -321,6 +321,45 @@ def test_parsed_prompt_preview_never_supplements_review_only_image():
     """, sources=sources)
 
 
+def test_parsed_source_deletion_forgets_only_removed_images():
+    sources = SOURCES + section(IMPORT, 'function configureParsedPdfImageReplacement(',
+                               'function performOrphanedTempCropsCleanup') \
+        + section(IMPORT, 'function mountParsedMissingFigureActions(',
+                  'window.zoomPdfCropIn =') \
+        + section(IMPORT, 'function forgetRemovedParsedContentImages(',
+                  'function validateParsedQuestionBeforeImport')
+    run_js(r"""
+      globalThis.prepareParsedFormulaPreview=(q,field,source)=>({source,entries:[]});
+      globalThis.mountParsedFormulaPreview=()=>{};
+      globalThis.updateParsedFormulaNotice=()=>{};
+      globalThis.updateParsedSavedState=()=>{};
+      globalThis.updateParsedSourceReviewState=()=>{};
+      globalThis.parseMarkdownWithMath=text=>text;
+      globalThis.renderMathInElement=()=>{};
+      window.QSmithSafe.escapeAttribute=value=>value;
+      window.QSmithSafe.sanitizeRichHtml=value=>value;
+      const contentPreview=element(),answerPreview=element();
+      contentPreview.parentElement={classList:{toggle(){}}};
+      const card={id:'parsed-card-0',querySelector:selector=>selector==='.card-content-preview'?contentPreview:answerPreview};
+      parsedQuestionsData=[{content:'题干 '+mark(old),answer_markdown:mark(reference),review:'',
+        image_paths:[old,reference]}];
+      renderParsedCardPreview(card,parsedQuestionsData[0].content,parsedQuestionsData[0].answer_markdown);
+      assert.equal(contentPreview.innerHTML.includes(old),true);
+      forgetRemovedParsedContentImages(parsedQuestionsData[0],parsedQuestionsData[0].content,
+        '题干 补充说明 '+mark(old),parsedQuestionsData[0].answer_markdown);
+      assert.equal(parsedQuestionsData[0].image_paths.includes(old),true);
+      forgetRemovedParsedContentImages(parsedQuestionsData[0],parsedQuestionsData[0].content,
+        '题干',parsedQuestionsData[0].answer_markdown);
+      assert.equal(parsedQuestionsData[0].image_paths.includes(old),false);
+      assert.equal(parsedQuestionsData[0].image_paths.includes(reference),true);
+      renderParsedCardPreview(card,'题干',parsedQuestionsData[0].answer_markdown);
+      assert.equal(contentPreview.innerHTML.includes(old),false);
+      parsedQuestionsData[0].image_paths.push(old);
+      renderParsedCardPreview(card,'题干',parsedQuestionsData[0].answer_markdown);
+      assert.equal(contentPreview.innerHTML.includes(old),false);
+    """, sources=sources)
+
+
 def test_parsed_preview_only_removes_trailing_choice_bracket_for_choice_cards():
     sources = SOURCES + section(IMPORT, 'function configureParsedPdfImageReplacement(',
                                'function performOrphanedTempCropsCleanup') \

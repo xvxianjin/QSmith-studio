@@ -8213,6 +8213,7 @@
                 trackParsedFormulaInput(textInput, q, 'content');
                 trackParsedFormulaInput(ansInput, q, 'answer_markdown');
                 textInput.addEventListener('input', () => {
+                    forgetRemovedParsedContentImages(q, q.content || '', textInput.value, ansInput.value);
                     updateParsedSavedState(index);
                     invalidateParsedSourceReview(index);
                     invalidateParsedDuplicateCheck(index);
@@ -8478,6 +8479,29 @@
             renderParsedCardSubKnowledge(card, q, index);
         }
 
+        function forgetRemovedParsedContentImages(q, previousContent, currentContent, answerText = '') {
+            if (!q || !window.QSmithImageAssets) return;
+            const safePath = path => window.QSmithSafe.safeImageUrl(path);
+            const currentImages = new Set(window.QSmithImageAssets.collect(currentContent));
+            const removedImages = new Set(window.QSmithImageAssets.collect(previousContent)
+                .filter(path => !currentImages.has(path))
+                .map(safePath).filter(Boolean));
+            if (!removedImages.size) return;
+            const retainedImages = new Set(window.QSmithImageAssets.collect([answerText, q.review].join('\n')));
+            [
+                q.tikz_reference_image_path,
+                ...(Array.isArray(q.content_tikz_assets) ? q.content_tikz_assets : []),
+                ...(Array.isArray(q.answer_tikz_assets) ? q.answer_tikz_assets : [])
+            ].forEach(asset => {
+                const values = typeof asset === 'string' ? [asset] : [asset?.image_path, asset?.reference_image_path];
+                values.map(safePath).filter(Boolean).forEach(path => retainedImages.add(path));
+            });
+            q.image_paths = (Array.isArray(q.image_paths) ? q.image_paths : []).filter(path => {
+                const safe = safePath(path);
+                return !removedImages.has(safe) || retainedImages.has(safe);
+            });
+        }
+
         function renderParsedCardPreview(card, contentText, answerText) {
             const contentPrev = card.querySelector('.card-content-preview');
             const answerPrev = card.querySelector('.card-answer-preview');
@@ -8502,7 +8526,11 @@
                     }
                     let html = parseMarkdownWithMath(processedContent, q?.image_layouts || {});
                     
-                    // Lifecycle registration also contains answer/commentary images.
+                    const previousContentImages = new Set(window.QSmithImageAssets.collect(q?.content || ''));
+                    const currentContentImages = new Set(window.QSmithImageAssets.collect(contentText));
+                    const removedContentImages = new Set([...previousContentImages]
+                        .filter(path => !currentContentImages.has(path))
+                        .map(path => window.QSmithSafe.safeImageUrl(path)).filter(Boolean));
                     if (q && q.image_paths && q.image_paths.length > 0) {
                         const answerImagePaths = new Set(window.collectAnswerImagePaths(answerText));
                         let hasUnrenderedImage = false;
@@ -8516,7 +8544,8 @@
                         ].map(path => window.QSmithSafe.safeImageUrl(path)).filter(Boolean));
                         promptImages.forEach(p => {
                             const safePath = window.QSmithSafe.safeImageUrl(p);
-                            if (safePath && !privateReferences.has(safePath) && !answerImagePaths.has(safePath) && !html.includes(safePath)) {
+                            if (safePath && !privateReferences.has(safePath) && !answerImagePaths.has(safePath)
+                                    && !removedContentImages.has(safePath) && !html.includes(safePath)) {
                                 hasUnrenderedImage = true;
                                 imgHtml += `
                                     <div class="relative group border border-slate-200 rounded-lg overflow-hidden bg-white max-w-[120px] aspect-[4/3] flex items-center justify-center shadow-sm hover:shadow-sm transition-all duration-300">
