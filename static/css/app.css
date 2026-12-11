@@ -5756,7 +5756,8 @@ button[aria-disabled="true"]:hover,
     text-align: center;
 }
 
-.ui-state.hidden {
+.ui-state.hidden,
+.ui-state[hidden] {
     display: none !important;
 }
 

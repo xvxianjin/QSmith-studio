@@ -2121,6 +2121,7 @@ def test_final_ui_polish_shares_rhythm_feedback_and_dark_surfaces():
         assert f".{state_class}" in css_source
 
     assert ".ui-state.hidden" in css_source
+    assert ".ui-state[hidden]" in css_source
     assert ".dark #paperQuestionStream > .space-y-4" in css_source
     assert ".dark .records-primary-action" in css_source
     assert ".dark .saved-paper-pdf-action" in css_source
