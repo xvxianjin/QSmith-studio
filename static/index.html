@@ -1354,8 +1354,30 @@
                     </section>
 
                     <div id="paperSplitResizer" class="paper-split-resizer" role="separator" tabindex="0"
-                         aria-label="调整题目资源和试卷预览的宽度"
-                         aria-orientation="vertical" aria-valuemin="36" aria-valuemax="66" aria-valuenow="45">
+                         aria-label="调整筛选结果与右侧内容的宽度"
+                         aria-orientation="vertical" aria-valuemin="26" aria-valuemax="62" aria-valuenow="42">
+                        <span class="paper-split-resizer-grip" aria-hidden="true"></span>
+                    </div>
+
+                    <!-- Middle: knowledge-point grouping for the custom physics practice template -->
+                    <section id="paperGroupsColumn" class="paper-groups-column" aria-label="知识点分组编排" hidden>
+                        <div class="paper-panel-heading paper-groups-heading">
+                            <div>
+                                <strong><i class="fa-solid fa-layer-group" aria-hidden="true"></i> 分组编排 <span id="paperGroupCount" class="paper-group-count" hidden></span></strong>
+                                <small>拖动题目归组，按知识点顺序排版</small>
+                            </div>
+                            <button type="button" class="glass-btn paper-panel-toggle" onclick="window.addCustomPaperSection()" title="新建知识点分组">
+                                <i class="fa-solid fa-plus" aria-hidden="true"></i><span>新建</span>
+                            </button>
+                        </div>
+                        <div id="paperGroupEditor" class="paper-groups-editor custom-section-editor">
+                            <!-- Rendered by paper.js -->
+                        </div>
+                    </section>
+
+                    <div id="paperGroupSplitResizer" class="paper-split-resizer" role="separator" tabindex="0"
+                         aria-label="调整分组编排与试卷预览的宽度"
+                         aria-orientation="vertical" aria-valuemin="25" aria-valuemax="72" aria-valuenow="47" hidden>
                         <span class="paper-split-resizer-grip" aria-hidden="true"></span>
                     </div>
 

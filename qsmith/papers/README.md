@@ -9,7 +9,7 @@
 - **本地选题**：`paper_selection` 从数据库读取候选，解析题型、专题和真题范围，生成有界候选集与真题参考上下文；只读，不写题目或试卷。
 - **AI 选题输入/输出**：`paper_selection_ai` 生成有界模型输入、缩略长题结构、准备图片复核，并在本地校验模型返回的题号、题型配额与候选修订；模型 HTTP 调用由调用方负责，本模块不联网、不写库。
 - **课标上下文**：`paper_standards` 读取捆绑资源 `qsmith/resources/paper_curriculum_standards.json`，生成有长度上限、来源可追溯的课标上下文；`paper_standard_alignment` 只把模型建议绑定到真实选中的题干和来源摘录，拒绝无依据的主张。
-- **卷结构校验**：`paper_exam_profile.validate_paper_structure` 按课程与模板返回可持久化的结构 profile。数学保留历史模板；国内物理禁止 19 题数学模板；AP Physics C 的 2027 仿真卷必须是 42 道选择题 + 4 道自由作答题，且两部分各占 50%；面向专题课的 `ap_practice` 不限制题数和题型，但仍只用于 AP 课程。
+- **卷结构校验**：`paper_exam_profile.validate_paper_structure` 按课程与模板返回可持久化的结构 profile。数学保留历史模板；国内物理禁止 19 题数学模板，并支持 `physics_custom` 手动知识点分组；AP Physics C 的 2027 仿真卷必须是 42 道选择题 + 4 道自由作答题，且两部分各占 50%；面向专题课的 `ap_practice` 不限制题数和题型，但仍只用于 AP 课程。
 - **版面共享常量**：`paper_layout` 只提供解答留白的规范化与上下限，供组卷预览和可编辑导出共同使用，不承担排版生成。
 
 ## 入口
@@ -20,7 +20,7 @@
 | `paper_selection_ai` | `candidate_prompt_items`, `prepare_full_review`, `parse_selection_response`, `checked_selection` | 有界 AI 选题输入与本地结果校验 |
 | `paper_standards` | `build_paper_standard_context` | 读取并裁剪捆绑课标资源 |
 | `paper_standard_alignment` | `validate_standard_alignment`, `standard_analysis_text` | 将课标建议绑定到真实题文/来源 |
-| `paper_exam_profile` | `validate_paper_structure`, `PaperStructureError` | 数学/国内物理/AP 卷结构校验 |
+| `paper_exam_profile` | `validate_paper_structure`, `normalize_custom_sections`, `PaperStructureError` | 数学/国内物理/AP 卷结构校验与自定义分组归一化 |
 | `paper_layout` | `normalize_solution_space_cm`, `item_solution_space_cm` | 解答留白常量与题项取值 |
 
 ## 依赖

@@ -14,6 +14,7 @@ import pytest
 from qsmith.rendering.paper_helper import build_latex_document, compile_tex_to_pdf
 from qsmith.questions.question_types import normalize_section_order, paper_type_order
 from qsmith.rendering.word_export_helper import build_word_document
+from qsmith.papers.paper_exam_profile import normalize_custom_sections
 
 
 TYPES = [
@@ -178,9 +179,75 @@ def test_saved_section_order_roundtrip_and_legacy_default(client, db_session):
     assert detail["section_order"] == ["calculation", "single_choice", "proof"]
     assert detail["questions"][0]["question"]["question_type"] == "calculation"
     assert Paper(title="旧试卷", metadata_json="{}").to_dict()["section_order"] == []
-    assert Paper(title="旧试卷", metadata_json='{"section_order": "bad"}').to_dict()["section_order"] == []
+    assert Paper(title="坏顺序", metadata_json='{"section_order": "bad"}').to_dict()["section_order"] == []
 
 
+def test_custom_sections_stay_grouped_in_tex_and_word():
+    data = [question(1, "single_choice"), question(2, "multi_choice"),
+            question(3, "single_choice"), question(4, "multi_choice")]
+    sections = [
+        {"id": "s1", "title": "牛顿运动定律", "question_ids": [1, 2]},
+        {"id": "s2", "title": "动量守恒", "question_ids": [3, 4]},
+    ]
+    tex = build_latex_document("自定义分组", "", "physics_custom", data,
+                               custom_sections=sections)
+    docx, _ = build_word_document("自定义分组", "", "physics_custom", data,
+                                  custom_sections=sections)
+    text = "\n".join(p.text for p in Document(io.BytesIO(docx)).paragraphs)
+    for output in [tex, text]:
+        order = [int(n) for n in re.findall(r"STEM(\d+)", output)]
+        assert order[:2] == [1, 2]
+        assert order[2:] == [3, 4]
+        assert output.index("牛顿运动定律") < output.index("STEM1")
+        assert output.index("STEM2") < output.index("动量守恒") < output.index("STEM3")
+        assert output.index("单选题") < output.index("多选题")
+    fallback_tex = build_latex_document("自定义分组", "", "physics_custom", data)
+    assert "未分组题目" in fallback_tex
+    assert sorted(int(n) for n in re.findall(r"STEM(\d+)", fallback_tex)) == [1, 2, 3, 4]
+
+
+def test_custom_sections_normalize_and_reject_foreign_question():
+    normalized = normalize_custom_sections(
+        [{"id": "s1", "title": "  第一章  ", "question_ids": [1, 1, "2"]}],
+        {1, 2},
+    )
+    assert normalized == [{"id": "s1", "title": "第一章", "question_ids": [1, 2], "collapsed": False}]
+    with pytest.raises(ValueError):
+        normalize_custom_sections([{"id": "s1", "question_ids": [99]}], {1, 2})
+    with pytest.raises(ValueError):
+        normalize_custom_sections([{"id": "bad'onclick", "question_ids": []}], {1, 2})
+
+
+def test_custom_question_cards_use_pointer_drag_handle():
+    source = (Path(__file__).resolve().parents[1] / "static/js/paper.js").read_text(encoding="utf-8")
+    assert "paper-custom-drag-handle" in source
+    assert "window.beginCustomQuestionDrag" in source
+    assert "pointermove" in source and "pointerup" in source
+    assert "elementFromPoint(event.clientX, event.clientY)" in source
+
+
+def test_saved_custom_sections_roundtrip(client, db_session):
+    import qsmith.app as main
+    from qsmith.storage.database import Question
+
+    first = Question(content="CUSTOM1", question_type="single_choice",
+                     difficulty="easy", course_id="cn_hs_physics")
+    second = Question(content="CUSTOM2", question_type="multi_choice",
+                      difficulty="easy", course_id="cn_hs_physics")
+    db_session.add_all([first, second])
+    db_session.commit()
+    response = client.post("/api/paper/save", headers={"X-Local-Token": main.LOCAL_TOKEN}, json={
+        "title": "自定义分组", "paper_type": "physics_custom", "course_id": "cn_hs_physics",
+        "metadata": {"custom_sections": [
+            {"id": "s1", "title": "第一章", "question_ids": [first.id, second.id], "collapsed": True}
+        ]},
+        "questions": [{"id": first.id, "score": 5}, {"id": second.id, "score": 5}],
+    })
+    assert response.status_code == 200, response.text
+    detail = client.get(f"/api/papers/{response.json()['paper_id']}").json()["data"]
+    assert detail["custom_sections"] == [
+        {"id": "s1", "title": "第一章", "question_ids": [first.id, second.id], "collapsed": True}
+    ]
 def test_partial_and_malformed_order_cannot_drop_new_types():
     present = ["proof", "calculation", "历史题型"]
     order = ["calculation", None, ["proof"], "calculation", "", "single_choice"]

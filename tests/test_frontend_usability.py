@@ -1839,6 +1839,8 @@ def test_smart_paper_studio_uses_clear_peer_panels_without_replacing_workflows()
         "paperFilterSection",
         "paperQuestionStream",
         "paperSplitResizer",
+        "paperGroupsColumn",
+        "paperGroupSplitResizer",
         "paperCanvasSection",
     ):
         assert element_id in elements
@@ -1851,6 +1853,7 @@ def test_smart_paper_studio_uses_clear_peer_panels_without_replacing_workflows()
         "workspace-command-panel",
         "paper-studio-body",
         "paper-library-column",
+        "paper-groups-column",
         "paper-config-panel",
         "paper-question-panel",
         "paper-preview-column",
@@ -1864,13 +1867,18 @@ def test_smart_paper_studio_uses_clear_peer_panels_without_replacing_workflows()
         assert f".{marker}" in css_source
 
     assert 'aria-label="组卷配置与题目资源"' in index_source
+    assert 'aria-label="知识点分组编排"' in index_source
     assert 'aria-label="试卷预览与导出"' in index_source
-    assert 'aria-label="调整题目资源和试卷预览的宽度"' in index_source
+    assert 'aria-label="调整筛选结果与右侧内容的宽度"' in index_source
+    assert 'aria-label="调整分组编排与试卷预览的宽度"' in index_source
     assert 'aria-orientation="vertical"' in index_source
     assert "window.togglePaperFilterBar = function ()" in paper_source
     assert "function initPaperSplitResizer()" in paper_source
     assert "function setPaperSplitRatio(value" in paper_source
-    assert "ratioFromPointer(event.clientX)" in paper_source
+    assert "updateFromPointer(event.clientX)" in paper_source
+    assert "function renderPaperGroupsColumn()" in paper_source
+    assert "has-paper-groups" in paper_source
+    assert "window.syncPaperSplitLayout = function ()" in paper_source
     assert "window.setPaperSplitRatio = setPaperSplitRatio" in paper_source
     assert "function renderPart2FilterSection()" in paper_source
     assert "function renderPart3QuestionStream()" in paper_source

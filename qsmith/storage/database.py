@@ -869,6 +869,7 @@ class Paper(Base):
             "show_notice": meta.get("show_notice", True),
             "subject_label": meta.get("subject_label"),
             "section_order": normalize_section_order(meta.get("section_order")),
+            "custom_sections": meta.get("custom_sections") or [],
             "province_group_id": meta.get("province_group_id"),
             "exam_structure": meta.get("exam_structure"),
             "metadata_json": self.metadata_json,

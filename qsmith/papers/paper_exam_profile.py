@@ -8,18 +8,69 @@ open question mix for topic-focused lessons.
 
 from __future__ import annotations
 
+import re
+
 from qsmith.curriculum.course_curriculum import (
     CourseCurriculumError, curriculum_catalog,
 )
 from qsmith.curriculum.physics_groups import PhysicsGroupError, load_physics_groups
 
 
-PAPER_TYPES = frozenset({"exam", "quiz", "exam_19", "physics_exam", "ap_exam", "ap_practice"})
+PAPER_TYPES = frozenset({"exam", "quiz", "physics_custom", "exam_19", "physics_exam", "ap_exam", "ap_practice"})
 CHOICE_TYPES = frozenset({"single_choice", "multi_choice"})
 
 
 class PaperStructureError(ValueError):
     """A paper template or its section structure cannot be exported."""
+
+
+def normalize_custom_sections(value, question_ids):
+    """Validate and normalize manual knowledge-point sections."""
+
+    if value in (None, "", []):
+        return []
+    if not isinstance(value, list):
+        raise PaperStructureError("自定义分组数据格式不正确。")
+    valid_ids = {int(qid) for qid in question_ids}
+    seen_questions = set()
+    seen_sections = set()
+    normalized = []
+    for index, section in enumerate(value):
+        if not isinstance(section, dict):
+            raise PaperStructureError("自定义分组数据格式不正确。")
+        section_id = str(section.get("id") or f"section-{index + 1}").strip()
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", section_id) or section_id in seen_sections:
+            raise PaperStructureError("自定义分组标识无效或重复。")
+        seen_sections.add(section_id)
+        title = str(section.get("title") or "知识点分组").strip() or "知识点分组"
+        if len(title) > 100:
+            raise PaperStructureError("自定义分组标题不能超过 100 字。")
+        raw_ids = section.get("question_ids")
+        if raw_ids is None:
+            raw_ids = []
+        if not isinstance(raw_ids, list):
+            raise PaperStructureError("自定义分组题目数据格式不正确。")
+        section_question_ids = []
+        for raw_id in raw_ids:
+            if isinstance(raw_id, bool):
+                raise PaperStructureError("自定义分组包含无效的题目 ID。")
+            try:
+                question_id = int(raw_id)
+            except (TypeError, ValueError) as exc:
+                raise PaperStructureError("自定义分组包含无效的题目 ID。") from exc
+            if question_id not in valid_ids:
+                raise PaperStructureError("自定义分组包含已删除或不属于本卷的题目。")
+            if question_id in seen_questions:
+                continue
+            seen_questions.add(question_id)
+            section_question_ids.append(question_id)
+        normalized.append({
+            "id": section_id,
+            "title": title,
+            "question_ids": section_question_ids,
+            "collapsed": section.get("collapsed") is True,
+        })
+    return normalized
 
 
 def _course_kind(course):
@@ -77,7 +128,7 @@ def validate_paper_structure(
     if paper_type not in PAPER_TYPES:
         raise PaperStructureError("不支持的试卷模板。")
     if kind == "math":
-        if paper_type in {"physics_exam", "ap_exam", "ap_practice"}:
+        if paper_type in {"physics_exam", "physics_custom", "ap_exam", "ap_practice"}:
             raise PaperStructureError("数学试卷不能使用物理或 AP 卷模板。")
         return {"kind": "math", "paper_type": paper_type}
     if paper_type == "exam_19":

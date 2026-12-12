@@ -15,6 +15,7 @@
     const PHYSICS_PAPER_TYPES = Object.freeze([
         {value: 'exam', label: '物理常规试卷'},
         {value: 'quiz', label: '物理日常小练'},
+        {value: 'physics_custom', label: '物理日常小练（自定义）'},
         {value: 'physics_exam', label: '物理考试卷'},
     ]);
     const AP_PAPER_TYPES = Object.freeze([
@@ -33,6 +34,7 @@
             subject_label: null,
             paper_type: 'exam_19',
             section_order: [],
+            custom_sections: [],
             solution_space_default: '7.0',
             show_notice: true,
             show_secret: true
@@ -208,8 +210,271 @@
         if (meta.subject_label !== null && meta.subject_label !== undefined) {
             payload.subject_label = String(meta.subject_label);
         }
+        if (meta.paper_type === 'physics_custom') {
+            payload.custom_sections = normalizeCustomSections(meta.custom_sections, window.PaperStore.cart);
+        }
         return payload;
     }
+
+    function normalizeCustomSections(value, cart = window.PaperStore.cart) {
+        const validIds = new Set((cart || []).map(item => Number(item.id)).filter(id => id > 0));
+        const seen = new Set();
+        const seenSectionIds = new Set();
+        const sections = Array.isArray(value) ? value : [];
+        return sections.map((section, index) => {
+            const rawId = typeof section?.id === 'string' ? section.id.trim() : '';
+            let id = /^[A-Za-z0-9_-]{1,64}$/.test(rawId) ? rawId : `section-${index + 1}`;
+            if (seenSectionIds.has(id)) {
+                let suffix = 2;
+                while (seenSectionIds.has(`${id}-${suffix}`)) suffix += 1;
+                id = `${id}-${suffix}`;
+            }
+            seenSectionIds.add(id);
+            const questionIds = Array.isArray(section?.question_ids)
+                ? section.question_ids.map(Number).filter(qid => validIds.has(qid) && !seen.has(qid))
+                : [];
+            questionIds.forEach(qid => seen.add(qid));
+            return {
+                id,
+                title: String(section?.title || '知识点分组').trim() || '知识点分组',
+                question_ids: questionIds,
+                collapsed: section?.collapsed === true
+            };
+        });
+    }
+
+    window.normalizeCustomSections = normalizeCustomSections;
+
+    function ensureCustomSection() {
+        const store = window.PaperStore;
+        store.meta.custom_sections = normalizeCustomSections(store.meta.custom_sections);
+        if (store.meta.paper_type === 'physics_custom' && store.meta.custom_sections.length === 0) {
+            store.meta.custom_sections.push({id: `section-${Date.now()}`, title: '知识点分组', question_ids: []});
+        }
+    }
+
+    function customSectionEditorHtml() {
+        if (window.PaperStore.meta.paper_type !== 'physics_custom') return '';
+        ensureCustomSection();
+        const sections = window.PaperStore.meta.custom_sections;
+        return `<div class="custom-section-list">${sections.map((section, index) => `<article class="custom-section-card ${section.collapsed ? 'is-collapsed' : ''}" data-custom-section="${escapeHtml(section.id)}"
+                ondragover="event.preventDefault(); this.classList.add('is-over')"
+                ondragleave="this.classList.remove('is-over')"
+                ondrop="window.dropCustomPaperSection(event, '${escapeHtml(section.id)}')">
+                <div class="custom-section-card-head">
+                    <span class="custom-section-grip" draggable="true" title="拖动调整分组顺序"
+                        ondragstart="event.dataTransfer.setData('application/x-qsmith-section', '${escapeHtml(section.id)}'); event.dataTransfer.effectAllowed='move'"><i class="fa-solid fa-grip-vertical" aria-hidden="true"></i></span>
+                    <input class="glass-input custom-section-title-input" value="${escapeHtml(section.title)}" aria-label="分组标题 ${index + 1}" onchange="window.renameCustomPaperSection('${escapeHtml(section.id)}', this.value)">
+                    <span class="custom-section-count" title="本组 ${section.question_ids.length} 题">${section.question_ids.length}</span>
+                    <button type="button" class="custom-section-toggle" onclick="window.toggleCustomPaperSection('${escapeHtml(section.id)}')"
+                        aria-expanded="${section.collapsed ? 'false' : 'true'}" aria-label="${section.collapsed ? '展开' : '折叠'}${escapeHtml(section.title)}">
+                        <i class="fa-solid fa-chevron-${section.collapsed ? 'down' : 'up'}" aria-hidden="true"></i>
+                    </button>
+                    <button type="button" class="custom-section-icon-btn custom-section-delete" onclick="window.deleteCustomPaperSection('${escapeHtml(section.id)}')"
+                        aria-label="删除分组${escapeHtml(section.title)}" title="删除分组" ${sections.length <= 1 ? 'disabled' : ''}>
+                        <i class="fa-solid fa-trash-can" aria-hidden="true"></i>
+                    </button>
+                </div>
+                <div class="custom-section-drop" ${section.collapsed ? 'hidden' : ''} ondragover="event.preventDefault(); this.classList.add('is-over')" ondragleave="this.classList.remove('is-over')" ondrop="window.dropCustomPaperSection(event, '${escapeHtml(section.id)}')">
+                    ${section.question_ids.length ? section.question_ids.map((qid, qIndex) => {
+                        const question = window.PaperStore.questionsMap[qid];
+                        const type = question ? (question.question_type || 'single_choice') : 'single_choice';
+                        return `<div class="custom-section-question">
+                            <span class="custom-section-question-type">${escapeHtml(getQuestionTypeCn(type))}</span>
+                            <span class="custom-section-question-title">#${escapeHtml(question && question.seq_num !== undefined ? question.seq_num : qid)}</span>
+                            <button type="button" onclick="window.moveCustomPaperQuestion('${escapeHtml(section.id)}', ${qid}, -1)" ${qIndex === 0 ? 'disabled' : ''} aria-label="上移题目">↑</button>
+                            <button type="button" onclick="window.moveCustomPaperQuestion('${escapeHtml(section.id)}', ${qid}, 1)" ${qIndex === section.question_ids.length - 1 ? 'disabled' : ''} aria-label="下移题目">↓</button>
+                            <button type="button" onclick="window.removeCustomPaperQuestion(${qid})" aria-label="移出分组">×</button>
+                        </div>`;
+                    }).join('') : '<p class="custom-section-empty">拖题到这里，或用题卡上的“分组”菜单。</p>'}
+                </div>
+            </article>`).join('')}</div>`;
+    }
+
+    function renderPaperGroupsColumn() {
+        const body = document.querySelector('.paper-studio-body');
+        const column = document.getElementById('paperGroupsColumn');
+        const resizer = document.getElementById('paperGroupSplitResizer');
+        const editor = document.getElementById('paperGroupEditor');
+        const count = document.getElementById('paperGroupCount');
+        if (!body || !column || !resizer || !editor) return;
+        const isCustom = window.PaperStore.meta.paper_type === 'physics_custom';
+        body.classList.toggle('has-paper-groups', isCustom);
+        column.hidden = !isCustom;
+        resizer.hidden = !isCustom;
+        if (isCustom) {
+            ensureCustomSection();
+            const sections = window.PaperStore.meta.custom_sections || [];
+            editor.innerHTML = customSectionEditorHtml();
+            if (count) {
+                const questionCount = sections.reduce((sum, section) => sum + section.question_ids.length, 0);
+                count.textContent = `${sections.length} 组${questionCount ? ` · ${questionCount} 题` : ''}`;
+                count.hidden = false;
+            }
+        } else {
+            editor.replaceChildren();
+            if (count) count.hidden = true;
+        }
+        if (typeof window.syncPaperSplitLayout === 'function') window.syncPaperSplitLayout();
+    }
+
+    function customSectionSelectHtml(qid) {
+        if (!window.PaperStore.meta || window.PaperStore.meta.paper_type !== 'physics_custom') return '';
+        const sections = normalizeCustomSections(window.PaperStore.meta.custom_sections);
+        if (!sections.length) return '';
+        const section = sections.find(item => item.question_ids.includes(Number(qid)));
+        return `<label class="paper-custom-group-pick"><span>分组</span><select aria-label="题目归入知识点分组" onchange="window.assignCustomPaperQuestion(${Number(qid)}, this.value)">
+            <option value="">未分组</option>
+            ${sections.map(item => `<option value="${escapeHtml(item.id)}" ${section && section.id === item.id ? 'selected' : ''}>${escapeHtml(item.title)}</option>`).join('')}
+        </select></label>`;
+    }
+
+    window.addCustomPaperSection = function () {
+        ensureCustomSection();
+        window.PaperStore.meta.custom_sections.push({id: `section-${Date.now()}`, title: '知识点分组', question_ids: []});
+        saveMetaToStorage();
+        renderPart2FilterSection();
+    };
+    window.renameCustomPaperSection = function (id, title) {
+        ensureCustomSection();
+        const section = window.PaperStore.meta.custom_sections.find(item => item.id === id);
+        if (section) section.title = String(title || '').trim() || '知识点分组';
+        saveMetaToStorage();
+        window.renderPaperCanvas();
+    };
+    window.deleteCustomPaperSection = function (id) {
+        const sections = window.PaperStore.meta.custom_sections || [];
+        if (sections.length <= 1) return;
+        window.PaperStore.meta.custom_sections = sections.filter(section => section.id !== id);
+        saveMetaToStorage();
+        renderPart2FilterSection();
+        window.renderPaperCanvas();
+    };
+    window.toggleCustomPaperSection = function (id) {
+        const section = (window.PaperStore.meta.custom_sections || []).find(item => item.id === id);
+        if (!section) return;
+        section.collapsed = !section.collapsed;
+        saveMetaToStorage();
+        renderPart2FilterSection();
+    };
+    window.assignCustomPaperQuestion = function (qid, sectionId) {
+        ensureCustomSection();
+        const id = Number(qid);
+        window.PaperStore.meta.custom_sections = window.PaperStore.meta.custom_sections.map(section => ({
+            ...section,
+            question_ids: section.question_ids.filter(value => Number(value) !== id)
+        }));
+        const target = window.PaperStore.meta.custom_sections.find(section => section.id === sectionId);
+        if (target) target.question_ids.push(id);
+        saveMetaToStorage();
+        renderPart2FilterSection();
+        renderPart3QuestionStream();
+        window.renderPaperCanvas();
+    };
+    window.removeCustomPaperQuestion = function (qid) {
+        window.assignCustomPaperQuestion(qid, '');
+    };
+    window.moveCustomPaperQuestion = function (sectionId, qid, direction) {
+        const section = (window.PaperStore.meta.custom_sections || []).find(item => item.id === sectionId);
+        if (!section) return;
+        const index = section.question_ids.findIndex(value => Number(value) === Number(qid));
+        const target = index + direction;
+        if (index < 0 || target < 0 || target >= section.question_ids.length) return;
+        [section.question_ids[index], section.question_ids[target]] = [section.question_ids[target], section.question_ids[index]];
+        saveMetaToStorage();
+        renderPart2FilterSection();
+        window.renderPaperCanvas();
+    };
+    window.dropCustomPaperSection = function (event, sectionId) {
+        event.preventDefault();
+        event.currentTarget.classList.remove('is-over');
+        const draggedSectionId = event.dataTransfer.getData('application/x-qsmith-section');
+        if (draggedSectionId && draggedSectionId !== sectionId) {
+            const sections = window.PaperStore.meta.custom_sections || [];
+            const from = sections.findIndex(section => section.id === draggedSectionId);
+            const to = sections.findIndex(section => section.id === sectionId);
+            if (from >= 0 && to >= 0) {
+                const [moved] = sections.splice(from, 1);
+                sections.splice(to, 0, moved);
+                saveMetaToStorage();
+                renderPart2FilterSection();
+                window.renderPaperCanvas();
+            }
+            return;
+        }
+        const qid = event.dataTransfer.getData('application/x-qsmith-question')
+            || event.dataTransfer.getData('text/plain');
+        if (qid) window.assignCustomPaperQuestion(parseInt(qid, 10), sectionId);
+    };
+
+    let customQuestionDrag = null;
+
+    function finishCustomQuestionDrag(event) {
+        const drag = customQuestionDrag;
+        if (!drag) return;
+        customQuestionDrag = null;
+        window.removeEventListener('pointermove', moveCustomQuestionDrag);
+        window.removeEventListener('pointerup', finishCustomQuestionDrag);
+        window.removeEventListener('pointercancel', finishCustomQuestionDrag);
+        drag.ghost.remove();
+        document.querySelectorAll('[data-custom-section].is-over').forEach(node => node.classList.remove('is-over'));
+        if (!drag.moved) return;
+        const target = document.elementFromPoint(event.clientX, event.clientY)?.closest('[data-custom-section]');
+        if (target) {
+            window.assignCustomPaperQuestion(drag.qid, target.dataset.customSection);
+            if (window.showToast) window.showToast('题目已放入知识点分组。', 'success');
+        }
+    }
+
+    function moveCustomQuestionDrag(event) {
+        const drag = customQuestionDrag;
+        if (!drag) return;
+        if (!drag.moved && Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) < 6) return;
+        drag.moved = true;
+        event.preventDefault();
+        drag.ghost.style.left = `${event.clientX + 12}px`;
+        drag.ghost.style.top = `${event.clientY + 12}px`;
+        const target = document.elementFromPoint(event.clientX, event.clientY)?.closest('[data-custom-section]');
+        document.querySelectorAll('[data-custom-section].is-over').forEach(node => {
+            if (node !== target) node.classList.remove('is-over');
+        });
+        if (target) target.classList.add('is-over');
+        const editor = document.querySelector('.custom-section-editor');
+        let scroller = editor && editor.parentElement;
+        while (scroller && scroller !== document.body) {
+            const style = window.getComputedStyle(scroller);
+            if (/(auto|scroll)/.test(style.overflowY || '')) break;
+            scroller = scroller.parentElement;
+        }
+        if (scroller && scroller !== document.body) {
+            if (event.clientY < 72) scroller.scrollTop -= 16;
+            else if (event.clientY > window.innerHeight - 72) scroller.scrollTop += 16;
+        }
+    }
+
+    window.beginCustomQuestionDrag = function (event, qid) {
+        if (event.pointerType === 'mouse' && event.button !== 0) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (customQuestionDrag) finishCustomQuestionDrag(event);
+        const question = window.PaperStore.questionsMap[Number(qid)];
+        const ghost = document.createElement('div');
+        ghost.className = 'custom-question-drag-ghost';
+        ghost.textContent = `#${question && question.seq_num !== undefined ? question.seq_num : qid}  拖到知识点分组`;
+        document.body.appendChild(ghost);
+        ghost.style.left = `${event.clientX + 12}px`;
+        ghost.style.top = `${event.clientY + 12}px`;
+        customQuestionDrag = {
+            qid: Number(qid),
+            startX: event.clientX,
+            startY: event.clientY,
+            moved: false,
+            ghost,
+        };
+        window.addEventListener('pointermove', moveCustomQuestionDrag, { passive: false });
+        window.addEventListener('pointerup', finishCustomQuestionDrag);
+        window.addEventListener('pointercancel', finishCustomQuestionDrag);
+    };
 
     async function ensureProvinceGroups() {
         if (!isCnPhysicsCourse()) return;
@@ -525,81 +790,224 @@
     function initPaperSplitResizer() {
         const workspaceBody = document.querySelector('.paper-studio-body');
         const library = document.querySelector('.paper-library-column');
+        const groups = document.querySelector('.paper-groups-column');
         const preview = document.querySelector('.paper-preview-column');
         const resizer = document.getElementById('paperSplitResizer');
-        if (!workspaceBody || !library || !preview || !resizer) return;
+        const groupResizer = document.getElementById('paperGroupSplitResizer');
+        if (!workspaceBody || !library || !groups || !preview || !resizer || !groupResizer) return;
 
-        const minRatio = Number(resizer.getAttribute('aria-valuemin')) || 36;
-        const maxRatio = Number(resizer.getAttribute('aria-valuemax')) || 66;
-        const defaultRatio = 45;
+        const minLibraryWidth = 260;
+        const minGroupWidth = 210;
+        const minPreviewWidth = 300;
+        const defaultRatios = {library: 42, groups: 26, preview: 32};
+        const defaultTwoColumnRatios = {library: 45, groups: 0, preview: 55};
+        let ratios = {...defaultTwoColumnRatios};
+        let layoutHasGroups = null;
         let isDragging = false;
+        let activeResizer = null;
 
-        function setPaperSplitRatio(value, { notify = false } = {}) {
-            const ratio = Math.min(maxRatio, Math.max(minRatio, Number(value) || defaultRatio));
-            workspaceBody.style.setProperty('--paper-library-track', `${ratio}fr`);
-            workspaceBody.style.setProperty('--paper-preview-track', `${100 - ratio}fr`);
-            resizer.setAttribute('aria-valuenow', String(Math.round(ratio)));
-            if (notify) window.dispatchEvent(new Event('resize'));
-            return ratio;
+        function hasGroupColumn() {
+            return workspaceBody.classList.contains('has-paper-groups') && !groups.hidden;
         }
 
-        function ratioFromPointer(clientX) {
-            const libraryRect = library.getBoundingClientRect();
-            const previewRect = preview.getBoundingClientRect();
-            const dividerWidth = resizer.getBoundingClientRect().width;
-            const availableWidth = Math.max(1, previewRect.right - libraryRect.left - dividerWidth);
-            const desiredLibraryWidth = clientX - libraryRect.left - dividerWidth / 2;
-            return desiredLibraryWidth / availableWidth * 100;
+        function availableWidth() {
+            const splitterWidth = resizer.getBoundingClientRect().width
+                + (hasGroupColumn() ? groupResizer.getBoundingClientRect().width : 0);
+            return Math.max(1, workspaceBody.getBoundingClientRect().width - splitterWidth);
+        }
+
+        function clamp(value, min, max) {
+            return Math.min(max, Math.max(min, value));
+        }
+
+        function applyRatios({ notify = false } = {}) {
+            const total = ratios.library + ratios.groups + ratios.preview || 100;
+            ratios = {
+                library: ratios.library / total * 100,
+                groups: ratios.groups / total * 100,
+                preview: ratios.preview / total * 100
+            };
+            workspaceBody.style.setProperty('--paper-library-track', `${ratios.library}fr`);
+            workspaceBody.style.setProperty('--paper-group-track', `${ratios.groups}fr`);
+            workspaceBody.style.setProperty('--paper-preview-track', `${ratios.preview}fr`);
+            resizer.setAttribute('aria-valuenow', String(Math.round(ratios.library)));
+            const sideTotal = ratios.groups + ratios.preview;
+            if (hasGroupColumn() && sideTotal > 0) {
+                groupResizer.setAttribute('aria-valuenow', String(Math.round(ratios.groups / sideTotal * 100)));
+                groupResizer.setAttribute('aria-valuetext',
+                    `题目资源 ${Math.round(ratios.library)}%，分组编排 ${Math.round(ratios.groups)}%，试卷预览 ${Math.round(ratios.preview)}%`);
+            }
+            resizer.setAttribute('aria-valuetext', hasGroupColumn()
+                ? `题目资源 ${Math.round(ratios.library)}%，分组编排 ${Math.round(ratios.groups)}%，试卷预览 ${Math.round(ratios.preview)}%`
+                : `题目资源 ${Math.round(ratios.library)}%，试卷预览 ${Math.round(ratios.preview)}%`);
+            if (notify) window.dispatchEvent(new Event('resize'));
+        }
+
+        function applyWidths(libraryWidth, groupWidth, previewWidth) {
+            const available = availableWidth();
+            ratios = {
+                library: libraryWidth / available * 100,
+                groups: groupWidth / available * 100,
+                preview: previewWidth / available * 100
+            };
+            applyRatios();
+        }
+
+        function setPaperSplitRatio(value, { notify = false } = {}) {
+            const available = availableWidth();
+            const ratio = clamp(Number(value) || defaultTwoColumnRatios.library, 20, 70);
+            const libraryWidth = clamp(
+                available * ratio / 100,
+                minLibraryWidth,
+                Math.max(minLibraryWidth, available - minGroupWidth - minPreviewWidth)
+            );
+            if (!hasGroupColumn()) {
+                ratios = {
+                    library: libraryWidth / available * 100,
+                    groups: 0,
+                    preview: (available - libraryWidth) / available * 100
+                };
+            } else {
+                const sideWidth = available - libraryWidth;
+                const currentSide = ratios.groups + ratios.preview || (defaultRatios.groups + defaultRatios.preview);
+                const groupShare = currentSide > 0 ? ratios.groups / currentSide : defaultRatios.groups / (defaultRatios.groups + defaultRatios.preview);
+                const groupWidth = clamp(
+                    sideWidth * groupShare,
+                    Math.min(minGroupWidth, sideWidth),
+                    Math.max(Math.min(minGroupWidth, sideWidth), sideWidth - minPreviewWidth)
+                );
+                ratios = {
+                    library: libraryWidth / available * 100,
+                    groups: groupWidth / available * 100,
+                    preview: (sideWidth - groupWidth) / available * 100
+                };
+            }
+            applyRatios({ notify });
+            return ratios.library;
+        }
+
+        function updateFromPointer(clientX) {
+            if (!activeResizer) return;
+            const bodyRect = workspaceBody.getBoundingClientRect();
+            const available = availableWidth();
+            if (activeResizer === resizer) {
+                const maxLibraryWidth = Math.max(
+                    minLibraryWidth,
+                    available - (hasGroupColumn() ? minGroupWidth + minPreviewWidth : minPreviewWidth)
+                );
+                const libraryWidth = clamp(clientX - bodyRect.left, minLibraryWidth, maxLibraryWidth);
+                if (!hasGroupColumn()) {
+                    applyWidths(libraryWidth, 0, available - libraryWidth);
+                    return;
+                }
+                const sideWidth = available - libraryWidth;
+                const currentSide = ratios.groups + ratios.preview || 1;
+                const groupShare = ratios.groups / currentSide;
+                const groupWidth = clamp(
+                    sideWidth * groupShare,
+                    Math.min(minGroupWidth, sideWidth),
+                    Math.max(Math.min(minGroupWidth, sideWidth), sideWidth - minPreviewWidth)
+                );
+                applyWidths(libraryWidth, groupWidth, sideWidth - groupWidth);
+                return;
+            }
+            if (!hasGroupColumn()) return;
+            const libraryWidth = available * ratios.library / 100;
+            const sideStart = bodyRect.left + libraryWidth + resizer.getBoundingClientRect().width;
+            const sideWidth = available - libraryWidth;
+            const groupWidth = clamp(
+                clientX - sideStart,
+                Math.min(minGroupWidth, sideWidth),
+                Math.max(Math.min(minGroupWidth, sideWidth), sideWidth - minPreviewWidth)
+            );
+            applyWidths(libraryWidth, groupWidth, sideWidth - groupWidth);
         }
 
         function finishDragging(event) {
             if (!isDragging) return;
             isDragging = false;
-            resizer.classList.remove('is-dragging');
+            const dragged = activeResizer;
+            activeResizer = null;
+            if (dragged) dragged.classList.remove('is-dragging');
             document.body.style.cursor = '';
             document.body.classList.remove('select-none');
-            if (event && resizer.hasPointerCapture && resizer.hasPointerCapture(event.pointerId)) {
-                resizer.releasePointerCapture(event.pointerId);
+            if (event && dragged && dragged.hasPointerCapture && dragged.hasPointerCapture(event.pointerId)) {
+                dragged.releasePointerCapture(event.pointerId);
             }
             window.dispatchEvent(new Event('resize'));
         }
 
-        resizer.addEventListener('pointerdown', event => {
+        function beginDragging(dragged, event) {
             if (window.matchMedia('(max-width: 960px)').matches) return;
             event.preventDefault();
             isDragging = true;
-            resizer.classList.add('is-dragging');
+            activeResizer = dragged;
+            dragged.classList.add('is-dragging');
             document.body.style.cursor = 'col-resize';
             document.body.classList.add('select-none');
-            if (resizer.setPointerCapture) resizer.setPointerCapture(event.pointerId);
-            setPaperSplitRatio(ratioFromPointer(event.clientX));
-        });
+            if (dragged.setPointerCapture) dragged.setPointerCapture(event.pointerId);
+            updateFromPointer(event.clientX);
+        }
 
-        resizer.addEventListener('pointermove', event => {
-            if (!isDragging) return;
-            event.preventDefault();
-            setPaperSplitRatio(ratioFromPointer(event.clientX));
-        });
-
-        resizer.addEventListener('pointerup', finishDragging);
-        resizer.addEventListener('pointercancel', finishDragging);
-
-        resizer.addEventListener('keydown', event => {
+        function handleKeydown(dragged, event) {
             if (!['ArrowLeft', 'ArrowRight', 'Home'].includes(event.key)) return;
             event.preventDefault();
-            const currentRatio = Number(resizer.getAttribute('aria-valuenow')) || defaultRatio;
-            const nextRatio = event.key === 'Home'
-                ? defaultRatio
-                : currentRatio + (event.key === 'ArrowLeft' ? -2 : 2);
-            setPaperSplitRatio(nextRatio, { notify: true });
+            if (event.key === 'Home') {
+                resetSplitLayout();
+                return;
+            }
+            const delta = event.key === 'ArrowLeft' ? -2 : 2;
+            if (dragged === resizer) {
+                setPaperSplitRatio(ratios.library + delta, { notify: true });
+                return;
+            }
+            if (!hasGroupColumn()) return;
+            const available = availableWidth();
+            const sideWidth = available - available * ratios.library / 100;
+            const groupWidth = clamp(
+                available * (ratios.groups + delta) / 100,
+                Math.min(minGroupWidth, sideWidth),
+                Math.max(Math.min(minGroupWidth, sideWidth), sideWidth - minPreviewWidth)
+            );
+            applyWidths(available * ratios.library / 100, groupWidth, sideWidth - groupWidth);
+            window.dispatchEvent(new Event('resize'));
+        }
+
+        function handlePointerMove(event) {
+            if (!isDragging) return;
+            event.preventDefault();
+            updateFromPointer(event.clientX);
+        }
+
+        function resetSplitLayout() {
+            layoutHasGroups = hasGroupColumn();
+            ratios = layoutHasGroups ? {...defaultRatios} : {...defaultTwoColumnRatios};
+            applyRatios({ notify: true });
+        }
+
+        [resizer, groupResizer].forEach(dragged => {
+            dragged.addEventListener('pointerdown', event => beginDragging(dragged, event));
+            dragged.addEventListener('pointermove', handlePointerMove);
+            dragged.addEventListener('pointerup', finishDragging);
+            dragged.addEventListener('pointercancel', finishDragging);
+            dragged.addEventListener('keydown', event => handleKeydown(dragged, event));
+            dragged.addEventListener('dblclick', resetSplitLayout);
         });
 
-        resizer.addEventListener('dblclick', () => {
-            setPaperSplitRatio(defaultRatio, { notify: true });
-        });
+        window.syncPaperSplitLayout = function () {
+            const nextHasGroups = hasGroupColumn();
+            if (nextHasGroups === layoutHasGroups) {
+                applyRatios();
+                return;
+            }
+            layoutHasGroups = nextHasGroups;
+            ratios = nextHasGroups ? {...defaultRatios} : {...defaultTwoColumnRatios};
+            applyRatios({ notify: true });
+        };
 
-        setPaperSplitRatio(defaultRatio);
+        window.resetPaperSplitLayout = resetSplitLayout;
         window.setPaperSplitRatio = setPaperSplitRatio;
+        window.syncPaperSplitLayout();
     }
 
     function paperFilterCount() {
@@ -760,6 +1168,8 @@
         return JSON.stringify({
             paper_type: (window.PaperStore.meta || {}).paper_type,
             section_order: normalizeSectionOrder((window.PaperStore.meta || {}).section_order),
+            custom_sections: typeof normalizeCustomSections === 'function'
+                ? normalizeCustomSections((window.PaperStore.meta || {}).custom_sections) : [],
             questions: window.PaperStore.cart.map(item => [
             parseInt(item.id, 10) || 0,
             parseInt(item.score, 10) || 0,
@@ -1250,6 +1660,7 @@
         refreshPaperFilterSummary();
         document.getElementById('paperFilterScroll').scrollTop = filterScroll;
         if (focusId) document.getElementById(focusId)?.focus({preventScroll: true});
+        renderPaperGroupsColumn();
     }
 
     function mountPaperSearchRules() {
@@ -1394,6 +1805,7 @@
             });
             saveCartToStorage();
             renderPart2FilterSection();
+            renderPart3QuestionStream();
         }
         saveMetaToStorage();
 
@@ -2177,6 +2589,11 @@
                         <div class="paper-resource-heading">
                             <span class="font-bold text-slate-800 dark:text-slate-100 text-sm">#${escapeHtml(q.seq_num !== undefined ? q.seq_num : q.id)}</span>
                             <span class="px-2 py-0.5 rounded-lg text-xs font-semibold bg-brand-50 text-brand-600 border border-brand-200/50 dark:bg-brand-900/30 dark:text-brand-200 dark:border-brand-900/50">${escapeHtml(qTypeLabel)}</span>
+                                ${inCart && window.PaperStore.meta && window.PaperStore.meta.paper_type === 'physics_custom' ? `
+                                    <button type="button" class="paper-custom-drag-handle" onpointerdown="window.beginCustomQuestionDrag(event, ${q.id})" aria-label="拖动本题到知识点分组" title="按住拖到知识点分组">
+                                        <i class="fa-solid fa-grip-vertical" aria-hidden="true"></i><span>拖动归组</span>
+                                    </button>
+                                ` : ''}
                                 ${inCart && currentTab === 'selected' ? `
                                     <button onclick="window.movePaperQuestion(${cartIndex}, 'up')" ${cartIndex === 0 ? 'disabled' : ''}
                                         class="paper-resource-reorder" title="上移" aria-label="上移本题">
@@ -2203,6 +2620,7 @@
                             </button>
 
                             ${inCart ? `
+                                ${typeof customSectionSelectHtml === 'function' ? customSectionSelectHtml(q.id) : ''}
                                 <!-- Score Selector -->
                                 <label class="paper-score-pill">
                                     <input type="number" min="1" max="100" value="${currentScore}" 
@@ -2973,24 +3391,58 @@
         const cartItemsWithIndex = validCart.map((item, idx) => ({ ...item, cartIndex: idx }));
 
         const grouped = Object.create(null);
+        const isCustom = meta.paper_type === 'physics_custom';
+        const customSections = isCustom ? normalizeCustomSections(meta.custom_sections, cart) : [];
+        const customSectionMap = new Map(customSections.map(section => [section.id, section]));
+        const assignedIds = new Set(customSections.flatMap(section => section.question_ids));
+        const ungroupedItems = isCustom
+            ? cartItemsWithIndex.filter(item => !assignedIds.has(Number(item.id)))
+            : [];
+        const appendGrouped = (key, item) => {
+            if (!grouped[key]) grouped[key] = [];
+            grouped[key].push(item);
+        };
 
-        cartItemsWithIndex.forEach(item => {
-            const q = window.PaperStore.questionsMap[item.id];
-            if (!q) return;
-            const qType = q.question_type || 'single_choice';
-            if (!grouped[qType]) grouped[qType] = [];
-            grouped[qType].push(item);
-        });
+        if (isCustom) {
+            customSections.forEach(section => {
+                section.question_ids.forEach(qid => {
+                    const item = cartItemsWithIndex.find(row => Number(row.id) === Number(qid));
+                    const q = item && window.PaperStore.questionsMap[item.id];
+                    if (!q) return;
+                    appendGrouped(`${section.id}::${q.question_type || 'single_choice'}`, item);
+                });
+            });
+            ungroupedItems.forEach(item => {
+                const q = window.PaperStore.questionsMap[item.id];
+                appendGrouped(`__ungrouped::${q.question_type || 'single_choice'}`, item);
+            });
+        } else {
+            cartItemsWithIndex.forEach(item => {
+                const q = window.PaperStore.questionsMap[item.id];
+                if (!q) return;
+                appendGrouped(q.question_type || 'single_choice', item);
+            });
+        }
 
         const presentTypes = cartItemsWithIndex.map(item => window.PaperStore.questionsMap[item.id].question_type || 'single_choice');
-        const typeOrder = getPaperTypeOrder(presentTypes, meta.paper_type, meta.section_order).filter(type => grouped[type] && grouped[type].length);
+        const typeOrder = isCustom
+            ? [
+                ...customSections.flatMap(section => ['single_choice', 'multi_choice']
+                    .map(type => `${section.id}::${type}`)
+                    .filter(key => grouped[key] && grouped[key].length)),
+                ...['single_choice', 'multi_choice']
+                    .map(type => `__ungrouped::${type}`)
+                    .filter(key => grouped[key] && grouped[key].length)
+            ]
+            : getPaperTypeOrder(presentTypes, meta.paper_type, meta.section_order).filter(type => grouped[type] && grouped[type].length);
         const blocks = [];
         const secNums = ['一', '二', '三', '四', '五'];
         let secIdx = 0;
         const isExam19 = (meta.paper_type === 'exam_19');
         const isApExam = (meta.paper_type === 'ap_exam');
         const isApPractice = (meta.paper_type === 'ap_practice');
-        const fixedSectionOrder = isExam19 || isApExam;
+        const fixedSectionOrder = isExam19 || isApExam || isCustom;
+        const customSectionSeen = new Set();
         let globalQIndex = 1;
 
         typeOrder.forEach((qType, sectionIndex) => {
@@ -3008,15 +3460,30 @@
             const secNum = secNums[secIdx] || (secIdx + 1);
             secIdx++;
 
-            const writtenType = isWrittenQuestionType(qType);
-            const typeLabel = escapeHtml(getQuestionTypeCn(qType));
+            let actualType = qType;
+            let customSection = null;
+            if (isCustom) {
+                const splitAt = qType.indexOf('::');
+                const sectionId = splitAt >= 0 ? qType.slice(0, splitAt) : '__ungrouped';
+                actualType = splitAt >= 0 ? qType.slice(splitAt + 2) : qType;
+                customSection = customSectionMap.get(sectionId)
+                    || {id: '__ungrouped', title: '未分组题目'};
+            }
+            const writtenType = isWrittenQuestionType(actualType);
+            const typeLabel = escapeHtml(getQuestionTypeCn(actualType));
             const safeType = escapeHtml(qType);
             const count = items.length;
             const secScore = items.reduce((s, it) => s + (parseInt(it.score, 10) || 5), 0);
             const unitScore = items[0] ? (parseInt(items[0].score, 10) || 5) : 5;
 
             let secHeaderText = '';
-            if (meta.paper_type === 'quiz') {
+            if (isCustom) {
+                const showSectionTitle = !customSectionSeen.has(customSection.id);
+                customSectionSeen.add(customSection.id);
+                const typeSubtitle = actualType === 'single_choice' ? '单选题'
+                    : (actualType === 'multi_choice' ? '多选题' : typeLabel);
+                secHeaderText = `${showSectionTitle ? `<span class="paper-custom-section-title">${escapeHtml(customSection.title)}</span>` : ''}<span class="paper-custom-type-title">${typeSubtitle}</span>`;
+            } else if (meta.paper_type === 'quiz') {
                 if (qType === 'single_choice') {
                     secHeaderText = `${secNum}、单选题`;
                 } else if (qType === 'multi_choice') {
@@ -3095,7 +3562,7 @@
                     }
                 }
 
-                const isChoiceQuestion = qType === 'single_choice' || qType === 'multi_choice';
+                const isChoiceQuestion = actualType === 'single_choice' || actualType === 'multi_choice';
                 const choiceContentParts = isChoiceQuestion
                     ? splitChoiceContentForPaperPreview(rawContent)
                     : { stemRaw: rawContent, choicesRaw: '' };
@@ -3197,7 +3664,7 @@
 
                 const itemHtml = `
                     <div class="paper-q-item group relative text-[13px] leading-normal font-serif p-2 rounded-xl border border-transparent hover:border-brand-200 hover:bg-brand-50/30 transition-all duration-200 cursor-grab active:cursor-grabbing mb-2"
-                        draggable="true"
+                        draggable="${isCustom ? 'false' : 'true'}"
                         data-qid="${q ? q.id : ''}"
                         data-qtype="${safeType}"
                         data-sub-index="${subIdx}"
@@ -3211,12 +3678,12 @@
                         <!-- Hover Action Bar: Drag Handle & Quick Move/Remove Buttons -->
                         <div class="paper-canvas-toolbar absolute right-2 top-2 opacity-0 group-hover:opacity-100 transition-opacity flex items-center space-x-1.5 px-2.5 py-1 rounded-lg text-xs font-sans select-none z-10">
                             <span class="toolbar-label font-medium mr-0.5"><i class="fa-solid fa-grip-vertical"></i> 按住拖拽排序</span>
-                            <button onclick="event.stopPropagation(); window.movePaperQuestionWithinType(this.closest('[data-qtype]').dataset.qtype, ${subIdx}, 'up')" ${subIdx === 0 ? 'disabled' : ''} class="toolbar-btn p-0.5 disabled:opacity-30" title="上移">
+                            ${isCustom ? '' : `<button onclick="event.stopPropagation(); window.movePaperQuestionWithinType(this.closest('[data-qtype]').dataset.qtype, ${subIdx}, 'up')" ${subIdx === 0 ? 'disabled' : ''} class="toolbar-btn p-0.5 disabled:opacity-30" title="上移">
                                 <i class="fa-solid fa-chevron-up"></i>
                             </button>
                             <button onclick="event.stopPropagation(); window.movePaperQuestionWithinType(this.closest('[data-qtype]').dataset.qtype, ${subIdx}, 'down')" ${subIdx === items.length - 1 ? 'disabled' : ''} class="toolbar-btn p-0.5 disabled:opacity-30" title="下移">
                                 <i class="fa-solid fa-chevron-down"></i>
-                            </button>
+                            </button>`}
                             <button onclick="event.stopPropagation(); window.removeFromCart(${q ? q.id : 0})" class="toolbar-btn p-0.5 hover:text-rose-500" title="移出试卷">
                                 <i class="fa-solid fa-xmark"></i>
                             </button>
@@ -4604,6 +5071,8 @@
                 window.PaperStore.meta.subject_label = paper.subject_label ?? null;
                 window.PaperStore.meta.paper_type = paper.paper_type || 'exam';
                 window.PaperStore.meta.section_order = normalizeSectionOrder(paper.section_order);
+                window.PaperStore.meta.custom_sections = typeof normalizeCustomSections === 'function'
+                    ? normalizeCustomSections(paper.custom_sections || []) : [];
                 window.PaperStore.meta.show_notice = paper.show_notice !== false;
                 window.PaperStore.meta.show_secret = paper.show_secret !== false;
                 window.PaperStore.meta.province_group_id = paper.province_group_id || '';
@@ -4702,7 +5171,9 @@
                         metadata: {
                             ...(paper.province_group_id ? { province_group_id: paper.province_group_id } : {}),
                             ...(paper.subject_label !== null && paper.subject_label !== undefined
-                                ? { subject_label: paper.subject_label } : {})
+                                ? { subject_label: paper.subject_label } : {}),
+                            ...(paper.paper_type === 'physics_custom'
+                                ? { custom_sections: normalizeCustomSections(paper.custom_sections || []) } : {})
                         },
                         target: 'paper',
                         questions: cartQuestions

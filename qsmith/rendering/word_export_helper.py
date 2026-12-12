@@ -1427,6 +1427,9 @@ class WordExamBuilder:
                 "detailed_answer": "Show your work and explain your reasoning.",
             }.get(q_type, "")
             heading = f"{ap_label} ({count})" + (f" — {instruction}" if instruction else "")
+        elif paper_type == "physics_custom":
+            heading = {"single_choice": "单选题", "multi_choice": "多选题",
+                       "fill_in_blank": "填空题", "detailed_answer": "解答题"}.get(q_type, label)
         elif paper_type == "quiz":
             heading = label
         else:
@@ -1440,7 +1443,7 @@ class WordExamBuilder:
             "multi_choice": "在每小题给出的四个选项中，有多项符合题目要求；有选错项不得分。",
             "detailed_answer": "解答应写出文字说明、证明过程或演算步骤。",
         }
-        if paper_type not in {"quiz", "ap_exam"} and q_type in details:
+        if paper_type not in {"quiz", "physics_custom", "ap_exam"} and q_type in details:
             heading = f"{heading} {details[q_type]}"
 
         p.paragraph_format.space_before = Pt(6)
@@ -1461,6 +1464,14 @@ class WordExamBuilder:
         )
         run = p.add_run(text)
         _set_run_font(run, 12, bold=True, cjk_font=CJK_HEADING_FONT)
+
+    def add_custom_knowledge_heading(self, title: str) -> None:
+        p = self.doc.add_paragraph()
+        p.paragraph_format.keep_with_next = True
+        p.paragraph_format.space_before = Pt(10)
+        p.paragraph_format.space_after = Pt(2)
+        run = p.add_run(str(title or "知识点分组"))
+        _set_run_font(run, SECTION_FONT_SIZE, bold=True, cjk_font=CJK_HEADING_FONT)
 
     def _usable_page_width_inches(self) -> float:
         section = self.doc.sections[0]
@@ -2399,6 +2410,7 @@ def build_word_document(
     question_types: list | None = None,
     section_order: list | None = None,
     subject: str = "数学",
+    custom_sections: list | None = None,
 ) -> tuple[bytes, dict]:
     """Build an A4 editable DOCX and return bytes plus conversion diagnostics."""
     prepared = [_prepare_question(item, uploads_dir) for item in questions_data]
@@ -2434,23 +2446,54 @@ def build_word_document(
     )
 
     grouped: dict[str, list[PreparedQuestion]] = {}
-    for item in prepared:
-        q_type = item.question.get("question_type", "single_choice")
-        grouped.setdefault(q_type, []).append(item)
+    custom_group_meta: dict[str, tuple[str, str, str]] = {}
+    custom_order: list[str] = []
+    if paper_type == "physics_custom":
+        by_id = {int(item.question.get("id")): item for item in prepared
+                 if item.question.get("id") is not None}
+        assigned = set()
+        for section in (custom_sections or []):
+            section_id = str(section.get("id") or "")
+            title = str(section.get("title") or "知识点分组")
+            for qid in section.get("question_ids") or []:
+                item = by_id.get(int(qid))
+                if not item:
+                    continue
+                q_type = item.question.get("question_type", "single_choice")
+                key = f"{section_id}::{q_type}"
+                grouped.setdefault(key, []).append(item)
+                custom_group_meta.setdefault(key, (section_id, title, q_type))
+                assigned.add(int(qid))
+        for item in prepared:
+            qid = item.question.get("id")
+            if qid is None or int(qid) in assigned:
+                continue
+            q_type = item.question.get("question_type", "single_choice")
+            key = f"__ungrouped::{q_type}"
+            grouped.setdefault(key, []).append(item)
+            custom_group_meta.setdefault(key, ("__ungrouped", "未分组题目", q_type))
+        custom_order = list(grouped)
+    else:
+        for item in prepared:
+            q_type = item.question.get("question_type", "single_choice")
+            grouped.setdefault(q_type, []).append(item)
 
     number_by_object: dict[int, int] = {}
     ordered_items: list[PreparedQuestion] = []
     next_number = 1
     section_index = 0
     ap_section = None
+    custom_section_seen = set()
     labels = custom_type_labels(question_types)
-    for q_type in paper_type_order(grouped, paper_type, question_types, section_order):
+    iter_order = custom_order if custom_order else paper_type_order(grouped, paper_type, question_types, section_order)
+    for q_type in iter_order:
         items = grouped.get(q_type, [])
         if not items:
             continue
+        effective_type = custom_group_meta.get(q_type, ("", "", q_type))[2]
         if paper_type == "ap_exam":
             next_section = (
-                "multiple_choice" if q_type in {"single_choice", "multi_choice"}
+                "multiple_choice" if effective_type in {"single_choice", "multi_choice"}
                 else "free_response"
             )
             if next_section != ap_section:
@@ -2458,7 +2501,12 @@ def build_word_document(
                 builder.add_ap_section_heading(next_section)
         ordered_items.extend(items)
         section_index += 1
-        builder.add_section_heading(q_type, items, paper_type, section_index, labels)
+        if q_type in custom_group_meta:
+            section_id, title, _ = custom_group_meta[q_type]
+            if section_id not in custom_section_seen:
+                custom_section_seen.add(section_id)
+                builder.add_custom_knowledge_heading(title)
+        builder.add_section_heading(effective_type, items, paper_type, section_index, labels)
         current = EXAM_19_STARTS[q_type] if paper_type == "exam_19" else next_number
         for item in items:
             number_by_object[id(item)] = current

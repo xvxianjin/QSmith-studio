@@ -119,8 +119,8 @@ def export_paper_tex(payload: dict, db: _core.Session=_core.Depends(_core.get_db
         questions_input = payload.get('questions', [])
         questions_data = _core._prepare_paper_export_questions(questions_input, db)
         _export_course, _export_curriculum, _export_structure = _core._validate_export_paper_structure(payload, questions_data)
-        tex_main = _core.build_latex_document(title, subtitle, paper_type, questions_data, include_answers=False, show_secret=show_secret, show_notice=show_notice, question_types=_core.METADATA_CACHE.get('question_types', []), section_order=payload.get('section_order'), subject=_paper_subject(payload, _export_course))
-        tex_ans = _core.build_latex_document(title + ' (参考答案与解析)', subtitle, paper_type, questions_data, include_answers=True, show_secret=show_secret, show_notice=show_notice, question_types=_core.METADATA_CACHE.get('question_types', []), section_order=payload.get('section_order'), subject=_paper_subject(payload, _export_course))
+        tex_main = _core.build_latex_document(title, subtitle, paper_type, questions_data, include_answers=False, show_secret=show_secret, show_notice=show_notice, question_types=_core.METADATA_CACHE.get('question_types', []), custom_sections=((payload.get('metadata') or {}).get('custom_sections') if isinstance(payload.get('metadata'), dict) else []), section_order=payload.get('section_order'), subject=_paper_subject(payload, _export_course))
+        tex_ans = _core.build_latex_document(title + ' (参考答案与解析)', subtitle, paper_type, questions_data, include_answers=True, show_secret=show_secret, show_notice=show_notice, question_types=_core.METADATA_CACHE.get('question_types', []), custom_sections=((payload.get('metadata') or {}).get('custom_sections') if isinstance(payload.get('metadata'), dict) else []), section_order=payload.get('section_order'), subject=_paper_subject(payload, _export_course))
         if paper_type == 'exam_19':
             tex_answer_sheet = _core.build_answer_sheet_latex(title, subtitle, questions_data)
         else:
@@ -152,8 +152,8 @@ def export_paper_bundle(payload: dict, db: _core.Session=_core.Depends(_core.get
         questions_input = payload.get('questions', [])
         questions_data = _core._prepare_paper_export_questions(questions_input, db)
         _export_course, _export_curriculum, _export_structure = _core._validate_export_paper_structure(payload, questions_data)
-        tex_main = _core.build_latex_document(title, subtitle, paper_type, questions_data, include_answers=False, show_secret=show_secret, show_notice=show_notice, question_types=_core.METADATA_CACHE.get('question_types', []), section_order=payload.get('section_order'), subject=_paper_subject(payload, _export_course))
-        tex_ans = _core.build_latex_document(title + ' (参考答案与解析)', subtitle, paper_type, questions_data, include_answers=True, show_secret=show_secret, show_notice=show_notice, question_types=_core.METADATA_CACHE.get('question_types', []), section_order=payload.get('section_order'), subject=_paper_subject(payload, _export_course))
+        tex_main = _core.build_latex_document(title, subtitle, paper_type, questions_data, include_answers=False, show_secret=show_secret, show_notice=show_notice, question_types=_core.METADATA_CACHE.get('question_types', []), custom_sections=((payload.get('metadata') or {}).get('custom_sections') if isinstance(payload.get('metadata'), dict) else []), section_order=payload.get('section_order'), subject=_paper_subject(payload, _export_course))
+        tex_ans = _core.build_latex_document(title + ' (参考答案与解析)', subtitle, paper_type, questions_data, include_answers=True, show_secret=show_secret, show_notice=show_notice, question_types=_core.METADATA_CACHE.get('question_types', []), custom_sections=((payload.get('metadata') or {}).get('custom_sections') if isinstance(payload.get('metadata'), dict) else []), section_order=payload.get('section_order'), subject=_paper_subject(payload, _export_course))
         if paper_type == 'exam_19':
             tex_answer_sheet = _core.build_answer_sheet_latex(title, subtitle, questions_data)
         else:
@@ -204,7 +204,7 @@ def export_paper_pdf(payload: dict, db: _core.Session=_core.Depends(_core.get_db
         if target == 'sheet':
             tex_content = _core.build_answer_sheet_latex(title, subtitle, questions_data)
         else:
-            tex_content = _core.build_latex_document(title, subtitle, paper_type, questions_data, include_answers=include_answers, show_secret=show_secret, show_notice=show_notice, question_types=_core.METADATA_CACHE.get('question_types', []), section_order=payload.get('section_order'), subject=_paper_subject(payload, _export_course))
+            tex_content = _core.build_latex_document(title, subtitle, paper_type, questions_data, include_answers=include_answers, show_secret=show_secret, show_notice=show_notice, question_types=_core.METADATA_CACHE.get('question_types', []), custom_sections=((payload.get('metadata') or {}).get('custom_sections') if isinstance(payload.get('metadata'), dict) else []), section_order=payload.get('section_order'), subject=_paper_subject(payload, _export_course))
         preflight, image_paths = _core.preflight_paper_export(questions_data, {'answer_sheet' if target == 'sheet' else 'paper': tex_content}, target='pdf', uploads_dir=_core.UPLOAD_DIR, upload_url_prefix=_core.UPLOAD_DIR_REL)
         pdf_bytes, log_or_err = _core.compile_tex_to_pdf(tex_content, image_paths)
         if pdf_bytes:
@@ -262,13 +262,13 @@ def export_paper_word(payload: dict, db: _core.Session=_core.Depends(_core.get_d
         from urllib.parse import quote
         safe_title = _core.re.sub('[/\\\\?%*:|"<>]', '_', title.strip()) or '试卷'
         if as_single_docx:
-            docx_bytes, diagnostics = _core.build_word_document(title, subtitle, paper_type, questions_data, include_answers=include_answers, show_secret=show_secret, show_notice=show_notice, uploads_dir=_core.UPLOAD_DIR, question_types=_core.METADATA_CACHE.get('question_types', []), section_order=payload.get('section_order'), subject=_paper_subject(payload, _export_course))
+            docx_bytes, diagnostics = _core.build_word_document(title, subtitle, paper_type, questions_data, include_answers=include_answers, show_secret=show_secret, show_notice=show_notice, uploads_dir=_core.UPLOAD_DIR, question_types=_core.METADATA_CACHE.get('question_types', []), custom_sections=((payload.get('metadata') or {}).get('custom_sections') if isinstance(payload.get('metadata'), dict) else []), section_order=payload.get('section_order'), subject=_paper_subject(payload, _export_course))
             suffix = '_含答案与解析' if include_answers else ''
             filename = f'{safe_title}{suffix}.docx'
             encoded_filename = quote(filename)
             return _core.Response(content=docx_bytes, media_type='application/vnd.openxmlformats-officedocument.wordprocessingml.document', headers={'Content-Disposition': f"""attachment; filename="paper.docx"; filename*=utf-8''{encoded_filename}""", 'X-Word-Native-Formulas': str(diagnostics.get('native_formulas', 0)), 'X-Word-Fallback-Formulas': str(diagnostics.get('fallback_formulas', 0)), 'X-Word-Failed-Formulas': str(diagnostics.get('failed_formulas', 0)), 'X-Word-Missing-Images': str(diagnostics.get('missing_images', 0)), 'X-Word-Answer-Card-Omitted': '1' if diagnostics.get('answer_card_omitted') else '0'})
-        main_docx, main_diag = _core.build_word_document(title, subtitle, paper_type, questions_data, include_answers=False, show_secret=show_secret, show_notice=show_notice, uploads_dir=_core.UPLOAD_DIR, question_types=_core.METADATA_CACHE.get('question_types', []), section_order=payload.get('section_order'), subject=_paper_subject(payload, _export_course))
-        ans_docx, ans_diag = _core.build_word_document(title, subtitle, paper_type, questions_data, include_answers=True, show_secret=show_secret, show_notice=show_notice, uploads_dir=_core.UPLOAD_DIR, question_types=_core.METADATA_CACHE.get('question_types', []), section_order=payload.get('section_order'), subject=_paper_subject(payload, _export_course))
+        main_docx, main_diag = _core.build_word_document(title, subtitle, paper_type, questions_data, include_answers=False, show_secret=show_secret, show_notice=show_notice, uploads_dir=_core.UPLOAD_DIR, question_types=_core.METADATA_CACHE.get('question_types', []), custom_sections=((payload.get('metadata') or {}).get('custom_sections') if isinstance(payload.get('metadata'), dict) else []), section_order=payload.get('section_order'), subject=_paper_subject(payload, _export_course))
+        ans_docx, ans_diag = _core.build_word_document(title, subtitle, paper_type, questions_data, include_answers=True, show_secret=show_secret, show_notice=show_notice, uploads_dir=_core.UPLOAD_DIR, question_types=_core.METADATA_CACHE.get('question_types', []), custom_sections=((payload.get('metadata') or {}).get('custom_sections') if isinstance(payload.get('metadata'), dict) else []), section_order=payload.get('section_order'), subject=_paper_subject(payload, _export_course))
         zip_bytes = _core.create_word_bundle_zip(title, main_docx, ans_docx)
         filename = f'{safe_title}_Word打包.zip'
         encoded_filename = quote(filename)

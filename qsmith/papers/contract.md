@@ -23,8 +23,8 @@ B9 迁移的 canonical 模块：
 `validate_paper_structure(course, curriculum_id, paper_type, items, metadata=None)` 的判定顺序与结果必须保持：
 
 1. `paper_type` 必须属于 `PAPER_TYPES`；未知模板抛 `PaperStructureError`。
-2. 数学课程返回 `{"kind": "math", "paper_type": ...}`；数学不能使用 `physics_exam` / `ap_exam` / `ap_practice`。
-3. 国内物理（`cn_hs_physics`）不能使用 `exam_19`，也不能使用 AP 模板。提供 `province_group_id` 时，组必须存在且其 `curriculum_id` 与请求一致；返回省份组与 `exam_profile_id`。
+2. 数学课程返回 `{"kind": "math", "paper_type": ...}`；数学不能使用 `physics_exam` / `physics_custom` / `ap_exam` / `ap_practice`。
+3. 国内物理（`cn_hs_physics`）不能使用 `exam_19`，也不能使用 AP 模板；可使用 `physics_custom`，其 `custom_sections` 必须是题本内有效题目 ID 组成的有序分组。提供 `province_group_id` 时，组必须存在且其 `curriculum_id` 与请求一致；返回省份组与 `exam_profile_id`。
 4. AP Physics C 接受 `ap_exam` 与 `ap_practice`。`ap_exam` 从课程目录读取 2027 的 `multiple_choice` 与 `free_response` 题数，必须精确匹配；两部分分值都必须大于 0 且相等，即各占 50%。`ap_practice` 用于专题练习，不限制题型、题数或两部分比例。
 5. 返回值必须是 JSON 可序列化的 profile；不修改 `items`，不写数据库。
 
@@ -37,6 +37,14 @@ B9 迁移的 canonical 模块：
 - 组卷筛选与 AI 选题共用 `exam_type` 和精确附加章节条件；附加章节支持命中任一或同时包含全部。候选 prompt 和最终题卡使用当前课程、教材版本对应的主分类、附加章节与真题标签，不能读取其他版本的分类镜像。
 - `paper_standards` 只读取 `qsmith/resources/paper_curriculum_standards.json`，对文件大小、条目数和上下文长度设上限；资源缺失/损坏按既有错误路径处理，不静默编造课标。
 - `paper_standard_alignment` 只接受能绑定到真实选中题干或来源摘录的建议；未被支持的声明必须被拒绝或降级，不冒充已验证结论。
+
+### 自定义知识点分组
+
+- `normalize_custom_sections(value, question_ids)` 只接受列表；返回按输入顺序保存的 `{id, title, question_ids, collapsed}`，`collapsed` 仅接受布尔真值并归一化为布尔值。
+- 分组 `id` 在当前试卷内唯一，空标题回退为“知识点分组”，标题最长 100 字。
+- 题目 ID 必须属于本卷；重复 ID 只保留首次出现，跨卷或已删除 ID 直接报错。
+- 未放入任何分组的题目由渲染层归入“未分组题目”，不得静默丢失。
+- `collapsed` 只控制编辑器内的分组折叠，不参与卷面渲染；折叠状态随草稿和已保存试卷保留。
 
 ## 依赖方向
 

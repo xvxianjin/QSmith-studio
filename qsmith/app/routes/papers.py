@@ -313,6 +313,12 @@ def save_paper(payload: dict, background_tasks: _core.BackgroundTasks, db: _core
         meta['show_secret'] = payload.get('show_secret', True)
         meta['show_notice'] = payload.get('show_notice', True)
         meta['section_order'] = _core.normalize_section_order(payload.get('section_order', meta.get('section_order')))
+        if paper_type == 'physics_custom':
+            meta['custom_sections'] = _core.normalize_custom_sections(
+                meta.get('custom_sections'), seen_question_ids
+            )
+        else:
+            meta.pop('custom_sections', None)
         meta['course_id'] = paper_course['id']
         meta['curriculum_id'] = paper_curriculum_id
         structure = _core.validate_paper_structure(paper_course, paper_curriculum_id, paper_type, [{'question_type': question_map[qid].question_type, 'score': score} for qid, score in normalized_items], meta)

@@ -280,6 +280,7 @@ from qsmith.questions.question_types import (
 from qsmith.papers.paper_exam_profile import (
     PAPER_TYPES,
     PaperStructureError,
+    normalize_custom_sections,
     validate_paper_structure,
 )
 import shutil
@@ -6305,6 +6306,14 @@ def _validate_export_paper_structure(payload, questions_data):
     course = require_question_course(derived_course_id)
     curriculum_id = resolve_course_curriculum(course, payload.get("curriculum_id"))
     metadata = payload.get("metadata")
+    if payload.get("paper_type") == "physics_custom":
+        normalized_sections = normalize_custom_sections(
+            metadata.get("custom_sections") if isinstance(metadata, dict) else [],
+            [question.get("id") for question in questions],
+        )
+        metadata = dict(metadata or {})
+        metadata["custom_sections"] = normalized_sections
+        payload["metadata"] = metadata
     structure = validate_paper_structure(
         course,
         curriculum_id,

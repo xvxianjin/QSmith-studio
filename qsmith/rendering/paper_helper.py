@@ -907,6 +907,7 @@ def build_latex_document(
     question_types: list | None = None,
     section_order: list | None = None,
     subject: str = "数学",
+    custom_sections: list | None = None,
 ) -> str:
     """
     Generate LaTeX source code based on exam-zh document class matching 试卷类模板.tex.
@@ -1097,21 +1098,52 @@ def build_latex_document(
             lines.append(r"% \end{notice}")
         lines.append("")
 
-    # Group questions by question_type
+    # Group questions by question_type, or by manual knowledge-point section.
     grouped = {}
-    for item in questions_data:
-        q = item.get("question", {})
-        q_type = q.get("question_type", "single_choice")
-        if q_type not in grouped:
-            grouped[q_type] = []
-        grouped[q_type].append(item)
+    custom_group_meta = {}
+    custom_order = []
+    if paper_type == "physics_custom":
+        by_id = {int(item.get("question", {}).get("id")): item for item in questions_data
+                 if item.get("question", {}).get("id") is not None}
+        assigned = set()
+        for section in (custom_sections or []):
+            section_id = str(section.get("id") or "")
+            title = str(section.get("title") or "知识点分组")
+            for qid in section.get("question_ids") or []:
+                item = by_id.get(int(qid))
+                if not item:
+                    continue
+                q_type = item.get("question", {}).get("question_type", "single_choice")
+                key = f"{section_id}::{q_type}"
+                grouped.setdefault(key, []).append(item)
+                custom_group_meta[key] = (section_id, title, q_type)
+                assigned.add(int(qid))
+        for item in questions_data:
+            qid = item.get("question", {}).get("id")
+            if qid is None or int(qid) in assigned:
+                continue
+            q_type = item.get("question", {}).get("question_type", "single_choice")
+            key = f"__ungrouped::{q_type}"
+            grouped.setdefault(key, []).append(item)
+            custom_group_meta.setdefault(key, ("__ungrouped", "未分组题目", q_type))
+        custom_order = list(grouped)
+    else:
+        for item in questions_data:
+            q = item.get("question", {})
+            q_type = q.get("question_type", "single_choice")
+            if q_type not in grouped:
+                grouped[q_type] = []
+            grouped[q_type].append(item)
 
     labels = custom_type_labels(question_types)
     question_number = 1
     ap_section = None
-    for q_type in paper_type_order(grouped, paper_type, question_types, section_order):
+    custom_section_seen = set()
+    iter_order = custom_order if custom_order else paper_type_order(grouped, paper_type, question_types, section_order)
+    for q_type in iter_order:
         if q_type not in grouped or not grouped[q_type]:
             continue
+        effective_type = custom_group_meta.get(q_type, (None, None, q_type))[2]
         if paper_type == "ap_exam":
             next_section = (
                 "multiple_choice" if q_type in {"single_choice", "multi_choice"}
@@ -1127,8 +1159,8 @@ def build_latex_document(
                 lines.append(rf"\begin{{center}}\large\bfseries {heading}\end{{center}}")
                 lines.append("")
         items = grouped[q_type]
-        written_type = is_written_question_type(q_type)
-        type_label = _escape_paper_type_label(labels.get(q_type, q_type))
+        written_type = is_written_question_type(effective_type)
+        type_label = _escape_paper_type_label(labels.get(effective_type, effective_type))
         count = len(items)
         sec_score = sum(it.get("score", 5) for it in items)
         unit_score = items[0].get("score", 5) if count > 0 else 5
@@ -1142,17 +1174,26 @@ def build_latex_document(
             question_number = {
                 "single_choice": 1, "multi_choice": 9,
                 "fill_in_blank": 12, "detailed_answer": 15,
-            }.get(q_type, question_number)
-            if q_type == "single_choice":
+            }.get(effective_type, question_number)
+            if effective_type == "single_choice":
                 lines.append(r"\ExplSyntaxOn \int_gset:Nn \g__examzh_question_index_int {1} \ExplSyntaxOff")
-            elif q_type == "multi_choice":
+            elif effective_type == "multi_choice":
                 lines.append(r"\ExplSyntaxOn \int_gset:Nn \g__examzh_question_index_int {9} \ExplSyntaxOff")
-            elif q_type == "fill_in_blank":
+            elif effective_type == "fill_in_blank":
                 lines.append(r"\ExplSyntaxOn \int_gset:Nn \g__examzh_question_index_int {12} \ExplSyntaxOff")
-            elif q_type == "detailed_answer":
+            elif effective_type == "detailed_answer":
                 lines.append(r"\ExplSyntaxOn \int_gset:Nn \g__examzh_question_index_int {15} \ExplSyntaxOff")
 
-        if paper_type in {"ap_exam", "ap_practice"}:
+        if q_type in custom_group_meta:
+            section_id, title, _ = custom_group_meta[q_type]
+            type_text = {"single_choice": "单选题", "multi_choice": "多选题",
+                         "fill_in_blank": "填空题", "detailed_answer": "解答题"}.get(
+                             effective_type, type_label
+                         )
+            show_title = section_id not in custom_section_seen
+            custom_section_seen.add(section_id)
+            section_header = f"{title + chr(10) if show_title else ''}  {type_text}"
+        elif paper_type in {"ap_exam", "ap_practice"}:
             if q_type == "single_choice":
                 section_header = f"Multiple Choice Questions ({count}) — Choose the single best answer for each question."
             elif q_type == "multi_choice":
@@ -1239,7 +1280,7 @@ def build_latex_document(
             preserve_inline_images = bool(_MARKDOWN_IMAGE_RE.search(cleaned_raw))
             cleaned_content = clean_content_for_latex(
                 cleaned_raw,
-                q_type=q_type,
+                q_type=effective_type,
                 preserve_image_positions=preserve_inline_images,
                 image_layouts=_export_image_layouts(q.get("image_layouts", {}), cleaned_raw),
                 tikz_sources=(
@@ -1251,10 +1292,10 @@ def build_latex_document(
             env_name = "problem" if written_type else "question"
             points_arg = f"[points = {q_score}]" if written_type else ""
 
-            default_fig_align = "bottom_right" if paper_type == "quiz" else "right"
+            default_fig_align = "bottom_right" if paper_type in {"quiz", "physics_custom"} else "right"
             fig_align = q.get("figure_align")
             if not fig_align or (
-                paper_type == "quiz"
+                paper_type in {"quiz", "physics_custom"}
                 and fig_align == "right"
                 and not q.get("figure_align_custom")
                 and not q.get("custom_figure_align")
