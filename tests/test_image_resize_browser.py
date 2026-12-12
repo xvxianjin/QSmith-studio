@@ -10,6 +10,38 @@ from test_formula_review_browser import browser
 pytestmark = pytest.mark.skipif(os.environ.get('QSMITH_TEST_BROWSER') != '1', reason='opt-in browser')
 
 
+def _image_rect(page, selector):
+    return page.evaluate(f"""(() => {{
+        const node = document.querySelector('{selector}');
+        if (!node) return null;
+        const rect = node.getBoundingClientRect();
+        return {{x: rect.x, y: rect.y, width: rect.width, height: rect.height}};
+    }})()""")
+
+
+def _wait_for_stable_element(page, selector):
+    page.wait_for_function(f"""() => new Promise(resolve => {{
+        let node = document.querySelector('{selector}');
+        let stable = 0;
+        const tick = () => {{
+            const next = document.querySelector('{selector}');
+            stable = next && next === node ? stable + 1 : 0;
+            node = next;
+            if (stable >= 3) resolve(Boolean(next));
+            else requestAnimationFrame(tick);
+        }};
+        requestAnimationFrame(tick);
+    }})""")
+
+
+def _save_image_layout(page, qid, trigger):
+    with page.expect_response(lambda response: response.url.endswith(
+            f'/api/questions/{qid}/image_layouts')
+            and response.request.method == 'POST') as response_info:
+        trigger()
+    assert response_info.value.ok
+
+
 def test_drag_resize_persists_and_preserves_other_image_and_crop(browser, tmp_path):
     page = browser.page
     image = Image.new('RGB', (1000, 260), 'white')
@@ -117,3 +149,108 @@ def test_editor_tail_image_width_and_cancelled_drag(browser, tmp_path):
     assert float(image.get_attribute('data-image-width-cm')) == saved
     page.screenshot(path=str(tmp_path/'resized-editor.png'), animations='disabled')
     page.evaluate("finishCloseQuestionEditorModal()")
+
+
+def test_paper_preview_resize_persists_and_respects_print(browser, tmp_path):
+    page = browser.page
+    Image.new('RGB', (900, 300), 'white').save(browser.root/'static/uploads/paper-resize.png')
+    page.reload()
+    page.wait_for_function("typeof renderPaperCanvas === 'function'")
+    page.evaluate("selectWorkspace('paper', '组卷排版工作台'); true")
+    page.wait_for_function("PaperStore.activeWorkspace === 'paper' && !PaperStore.cartQuestionLoad.loading")
+    qid = page.evaluate(r"""async () => {
+        const form = new FormData();
+        form.set('content', '观察下图并说明受力情况。\n\n![](/static/uploads/paper-resize.png)');
+        form.set('question_type', 'detailed_answer');
+        form.set('difficulty', 'normal');
+        const response = await fetch('/api/questions', {method: 'POST', body: form});
+        if (!response.ok) throw new Error('fixture question creation failed');
+        const question = (await response.json()).question;
+        PaperStore.questionsMap[question.id] = question;
+        PaperStore.cart = [{id: question.id, score: 5, solution_space: 0}];
+        renderPaperCanvas();
+        return question.id;
+    }""")
+    image_selector = f'#a4PaperPreviewSheet .paper-q-item[data-qid="{qid}"] img'
+    handle_selector = f'#a4PaperPreviewSheet .paper-q-item[data-qid="{qid}"] .mb-image-resize-handle'
+    image = page.locator(image_selector).first
+    image.wait_for()
+    page.wait_for_function(
+        f"(() => {{const img=document.querySelector('{image_selector}');"
+        "return img && img.complete && img.naturalWidth > 0;})()")
+    initial = _image_rect(page, image_selector)
+    handle = page.locator(handle_selector).first
+    handle.wait_for(state='attached')
+    handle.scroll_into_view_if_needed()
+    box = handle.bounding_box()
+    page.mouse.move(box['x'] + 14, box['y'] + 14)
+    page.mouse.down()
+    page.mouse.move(box['x'] + 174, box['y'] + 14, steps=12)
+    _save_image_layout(page, qid, page.mouse.up)
+
+    key = 'paper-resize.png'
+    page.wait_for_function(
+        f"PaperStore.questionsMap[{qid}]?.image_layouts?.['{key}']?.width_cm > 6")
+    width = page.evaluate(f"PaperStore.questionsMap[{qid}].image_layouts['{key}'].width_cm")
+    zoom = page.evaluate("Number(document.getElementById('a4PaperPreviewSheet').dataset.paperPreviewZoom)")
+    assert width == pytest.approx((initial['width'] + 160) / (96 / 2.54 * zoom), abs=1.0)
+    page.wait_for_function(
+        f"document.querySelector('{image_selector}')?.getAttribute('data-image-width-cm')")
+    _wait_for_stable_element(page, image_selector)
+    resized = page.locator(image_selector).first
+    resized_box = _image_rect(page, image_selector)
+    assert resized_box['width'] > initial['width'] + 50
+    assert float(resized.get_attribute('data-image-width-cm')) == pytest.approx(width, abs=.01)
+    sheet = _image_rect(page, '#a4PaperPreviewSheet .a4-paper-sheet')
+    assert resized_box['x'] >= sheet['x']
+    assert resized_box['x'] + resized_box['width'] <= sheet['x'] + sheet['width'] + 1
+
+    page.emulate_media(media='print')
+    assert page.locator(handle_selector).first.is_hidden()
+    page.emulate_media(media='screen')
+
+    handle = page.locator(handle_selector).first
+    handle.focus()
+    _save_image_layout(page, qid, lambda: page.keyboard.press('ArrowLeft'))
+    page.wait_for_function(
+        f"PaperStore.questionsMap[{qid}].image_layouts['{key}'].width_cm < {width}")
+    smaller = page.evaluate(f"PaperStore.questionsMap[{qid}].image_layouts['{key}'].width_cm")
+    assert smaller == pytest.approx(width - .25, abs=.02)
+    _wait_for_stable_element(page, image_selector)
+    page.wait_for_function("document.activeElement?.classList.contains('mb-image-resize-handle')")
+    _save_image_layout(page, qid, lambda: page.keyboard.press('ArrowLeft'))
+    page.wait_for_function(
+        f"PaperStore.questionsMap[{qid}].image_layouts['{key}'].width_cm < {smaller}")
+    _wait_for_stable_element(page, image_selector)
+    saved = page.evaluate(f"PaperStore.questionsMap[{qid}].image_layouts['{key}'].width_cm")
+
+    page.reload()
+    page.wait_for_function("typeof renderPaperCanvas === 'function'")
+    page.evaluate("selectWorkspace('paper', '组卷排版工作台'); true")
+    page.wait_for_load_state('networkidle')
+    page.evaluate(f"""async () => {{
+        await renderPaperWorkspace();
+        const question = await fetch('/api/questions/{qid}').then(response => response.json());
+        PaperStore.questionsMap[question.id] = question;
+        PaperStore.cart = [{{id: question.id, score: 5, solution_space: 0}}];
+        renderPaperCanvas();
+        return true;
+    }}""")
+    page.wait_for_function(
+        f"Number(document.querySelector('{image_selector}')?.dataset.imageWidthCm) > 1")
+    _wait_for_stable_element(page, image_selector)
+    restored = page.evaluate(f"Number(document.querySelector('{image_selector}').dataset.imageWidthCm)")
+    assert restored == pytest.approx(saved, abs=.01)
+    assert page.locator(handle_selector).first.is_visible()
+
+    page.evaluate("renderPaperCanvas(); true")
+    _wait_for_stable_element(page, image_selector)
+    _save_image_layout(page, qid, lambda: page.locator(handle_selector).first.dblclick())
+    page.wait_for_function(
+        f"!PaperStore.questionsMap[{qid}]?.image_layouts?.['{key}']?.width_cm")
+    page.wait_for_function(
+        f"document.querySelector('{image_selector}') && "
+        f"!document.querySelector('{image_selector}').hasAttribute('data-image-width-cm')")
+    _wait_for_stable_element(page, image_selector)
+    assert _image_rect(page, image_selector)['width'] == pytest.approx(initial['width'], abs=2)
+    page.screenshot(path=str(tmp_path/'resized-paper.png'), animations='disabled')

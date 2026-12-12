@@ -89,12 +89,26 @@ function bindSidebarSearchInput(input) {
     bindQuestionSearchInput(input, runSidebarSearchChange, suspendSidebarSearch);
 }
 
+function questionHasTopic(tags, topic) {
+    if (!topic) return true;
+    const wanted = String(topic).replace(/[\s,，;；、。.!！?？:：/\\|（）()\[\]【】]+/g, '');
+    return String(tags || '').split(/[,，;；、\r\n]+/).map(value => value.trim()).some(value => {
+        const normalized = value.replace(/[\s,，;；、。.!！?？:：/\\|（）()\[\]【】]+/g, '');
+        return normalized === wanted || normalized.includes(wanted) || wanted.includes(normalized);
+    });
+}
+
 function setupBankSearchControls() {
     const input = document.getElementById('searchInput');
     if (input) bindSidebarSearchInput(input);
-    for (const id of ['filterType', 'filterDifficulty', 'filterExamType', 'filterSort']) {
+    for (const id of ['filterType', 'filterDifficulty', 'filterExamType', 'filterTopic', 'filterSort']) {
         document.getElementById(id)?.addEventListener('change', runSidebarSearchImmediately);
     }
+    document.getElementById('filterTopic')?.addEventListener('keydown', event => {
+        if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229) return;
+        event.preventDefault();
+        runSidebarSearchImmediately();
+    });
 }
 
 function updateBankBatchUi() {
@@ -779,8 +793,11 @@ window.normalizeEditorFractions = normalizeEditorFractions;
 const knowledgePointCatalogCache = new Map();
 const knowledgePointViews = new Map();
 const knowledgePointNames = new Map();
-function knowledgePointVersion() { return window.activeCurriculumVersion || window.editorCurriculumVersion || 'A'; }
-function knowledgePointName(code) { return knowledgePointNames.get(code) || code; }
+function knowledgePointCourse() { return window.QSmithCourse?.active?.courseId || 'cn_hs_math'; }
+function knowledgePointVersion() { return window.QSmithCourse?.active?.curriculumId || window.activeCurriculumVersion || window.editorCurriculumVersion || 'A'; }
+function knowledgePointCatalogKey() { return JSON.stringify([knowledgePointCourse(), knowledgePointVersion()]); }
+function knowledgePointNameKey(code, course = knowledgePointCourse()) { return JSON.stringify([course, code]); }
+function knowledgePointName(code) { return knowledgePointNames.get(knowledgePointNameKey(code)) || code; }
 function knowledgePointNode(tag, text = '', className = '') {
     const node = document.createElement(tag); node.textContent = text;
     if (className) node.className = className;
@@ -801,33 +818,32 @@ function currentKnowledgePointLocation(kind) {
         knowledge: document.getElementById(prefix + 'Knowledge')?.value || ''};
 }
 async function loadKnowledgePointCatalog(force = false) {
-    if (window.QSmithCourse && !window.QSmithCourse.isMath()) {
-        knowledgePointCatalogCache.clear();
-        knowledgePointNames.clear();
-        return [];
-    }
+    const course = knowledgePointCourse(), key = knowledgePointCatalogKey();
     const version = knowledgePointVersion();
-    let entry = knowledgePointCatalogCache.get(version);
+    let entry = knowledgePointCatalogCache.get(key);
     if (!force && entry?.ready) {
-        entry.items.forEach(item => knowledgePointNames.set(item.code, item.name));
+        entry.items.forEach(item => knowledgePointNames.set(knowledgePointNameKey(item.code, course), item.name));
         return entry.items;
     }
     if (!force && entry?.promise) return entry.promise;
     entry = {items: entry?.items || [], hierarchy: entry?.hierarchy || [], ready: false, error: '', promise: null};
-    knowledgePointCatalogCache.set(version, entry);
+    knowledgePointCatalogCache.set(key, entry);
     entry.promise = (async () => {
         try {
             const items = [], codes = new Set();
             let total = null, hierarchy = [];
             while (total === null || items.length < total) {
                 const offset = items.length;
-                const params = new URLSearchParams({version_code: version, limit: '1000', offset: String(offset)});
+                const params = new URLSearchParams({course_id: course, curriculum_id: version, version_code: version, limit: '1000', offset: String(offset)});
                 const response = await fetch('/api/knowledge-points?' + params.toString());
                 if (!response.ok) throw new Error('知识点目录加载失败');
                 const data = await response.json();
                 if (!data || !Array.isArray(data.items) || data.items.length > 1000
                     || !Number.isSafeInteger(data.total) || data.total < 0
                     || (data.version_code !== undefined && data.version_code !== version)
+                    || (data.curriculum_id !== undefined && data.curriculum_id !== version)
+                    || (data.course_id !== undefined && data.course_id !== course)
+                    || (course !== 'cn_hs_math' && (data.course_id !== course || data.curriculum_id !== version))
                     || (data.offset !== undefined && data.offset !== offset)) throw new Error('知识点目录响应无效');
                 if (total !== null && data.total !== total) throw new Error('知识点目录已变化，请重新加载');
                 total = data.total;
@@ -849,7 +865,9 @@ async function loadKnowledgePointCatalog(force = false) {
                 if (!data.items.length && items.length < total) throw new Error('知识点目录不完整，请重新加载');
                 for (const item of data.items) {
                     if (!item || typeof item.code !== 'string' || !item.code.trim()
-                        || typeof item.name !== 'string' || !item.name.trim() || codes.has(item.code)) {
+                        || typeof item.name !== 'string' || !item.name.trim() || codes.has(item.code)
+                        || (item.course_id !== undefined && item.course_id !== course)
+                        || (course !== 'cn_hs_math' && item.course_id !== course)) {
                         throw new Error('知识点目录编码重复或项目无效');
                     }
                     codes.add(item.code); items.push(item);
@@ -860,15 +878,15 @@ async function loadKnowledgePointCatalog(force = false) {
             // replace the last complete cache with a partial tree.
             entry.items = items;
             entry.hierarchy = hierarchy;
-            if (knowledgePointCatalogCache.get(version) === entry && version === knowledgePointVersion()) {
-                items.forEach(item => knowledgePointNames.set(item.code, item.name));
+            if (knowledgePointCatalogCache.get(key) === entry && key === knowledgePointCatalogKey()) {
+                items.forEach(item => knowledgePointNames.set(knowledgePointNameKey(item.code, course), item.name));
             }
             entry.ready = true;
             return entry.items;
         } catch (error) { entry.error = error.message; throw error; }
         finally {
             entry.promise = null;
-            if (knowledgePointCatalogCache.get(version) === entry && version === knowledgePointVersion()) renderKnowledgePointViews();
+            if (knowledgePointCatalogCache.get(key) === entry && key === knowledgePointCatalogKey()) renderKnowledgePointViews();
         }
     })();
     renderKnowledgePointViews();
@@ -1103,7 +1121,7 @@ function knowledgePointOption(view, point, selected, tree = false) {
     return option;
 }
 function renderKnowledgePointTree(view, roots, selected, location) {
-    const version = knowledgePointVersion();
+    const version = knowledgePointCatalogKey();
     if (!view.treeExpanded.has(version) && roots.length && !view.picker.hidden) {
         const expanded = new Set();
         let branches = roots;
@@ -1154,7 +1172,7 @@ function renderKnowledgePointTree(view, roots, selected, location) {
     roots.forEach(branch => appendBranch(list, branch, 0)); view.options.append(list);
 }
 function renderKnowledgePointOptions(view) {
-    const entry = knowledgePointCatalogCache.get(knowledgePointVersion());
+    const entry = knowledgePointCatalogCache.get(knowledgePointCatalogKey());
     const location = currentKnowledgePointLocation(view.kind);
     view.current.disabled = !location.compulsory || !location.chapter;
     if (view.search.value !== view.query) view.search.value = view.query;
@@ -1194,7 +1212,7 @@ function renderKnowledgePointPicker(kind) {
             view.menuCode = ''; setKnowledgePointPickerOpen(view, false);
             view.editorGeneration = EditorState.generation;
         }
-        const labels = KnowledgePointState.snapshot(); labels.forEach(item => { if (item.name) knowledgePointNames.set(item.code,item.name); });
+        const labels = KnowledgePointState.snapshot(); labels.forEach(item => { if (item.name) knowledgePointNames.set(knowledgePointNameKey(item.code),item.name); });
         const accepted = labels;
         accepted.forEach(item => {
             const button = knowledgePointButton(item.name || knowledgePointName(item.code), () => {
@@ -1252,29 +1270,32 @@ async function createEditorKnowledgePoint(view) {
     if (view.createButton.disabled || KnowledgePointState.busy) return;
     const name = view.createName.value.trim(); view.createError.textContent = '';
     if (!name) { view.createError.textContent = '请填写知识点名称。'; return; }
-    const version = knowledgePointVersion(); const session = EditorState.snapshot();
+    const version = knowledgePointVersion(), course = knowledgePointCourse(), key = knowledgePointCatalogKey();
+    const session = EditorState.snapshot();
     const aliases = view.createAliases.value.split(/\r?\n/).map(value => value.trim()).filter(Boolean);
-    const existing = (knowledgePointCatalogCache.get(version)?.items || []).find(point =>
+    const existing = (knowledgePointCatalogCache.get(key)?.items || []).find(point =>
         [point.name, ...(point.aliases || [])].some(value => String(value).trim().toLowerCase() === name.toLowerCase()));
     if (existing) { view.createError.textContent = '目录中已存在该名称或别名，请直接选择：' + existing.name; return; }
     const paths = view.createPath.checked ? [{version_code: version, ...currentKnowledgePointLocation('edit')}] : [];
     view.createButton.disabled = true; view.createButton.setAttribute('aria-busy','true');
     try {
         const response = await fetch('/api/knowledge-points', {method:'POST', headers:{'Content-Type':'application/json'},
-            body:JSON.stringify({name, aliases, curriculum_paths: paths, expected_version_code: version})});
+            body:JSON.stringify({name, aliases, curriculum_paths: paths, expected_version_code: version, course_id: course, curriculum_id: version})});
         const point = await response.json();
         if (!response.ok || !point || typeof point.code !== 'string') throw new Error(typeof point?.detail === 'string' ? point.detail : '新增知识点失败，请检查名称是否重复。');
-        knowledgePointCatalogCache.delete(version); knowledgePointNames.set(point.code,point.name);
-        if (EditorState.isCurrent(session) && knowledgePointVersion() === version) {
+        if (point.course_id !== course) throw new Error('新增知识点课程不一致');
+        knowledgePointCatalogCache.delete(key);
+        if (EditorState.isCurrent(session) && knowledgePointCatalogKey() === key) {
+            knowledgePointNames.set(knowledgePointNameKey(point.code, course),point.name);
             KnowledgePointState.add({code:point.code,name:point.name}); view.createName.value = ''; view.createAliases.value = '';
+            await loadKnowledgePointCatalog(true);
         }
-        await loadKnowledgePointCatalog(true);
-    } catch (error) { if (EditorState.isCurrent(session)) view.createError.textContent = error.message; }
+    } catch (error) { if (EditorState.isCurrent(session) && knowledgePointCatalogKey() === key) view.createError.textContent = error.message; }
     finally { view.createButton.disabled = false; view.createButton.removeAttribute('aria-busy'); }
 }
 function renderKnowledgePointBadges(host, value, f = null, compact = false) {
     if (!host) return;
-    const labels = KnowledgePointState.normalize(value); labels.forEach(item => { if (item.name) knowledgePointNames.set(item.code,item.name); });
+    const labels = KnowledgePointState.normalize(value); labels.forEach(item => { if (item.name) knowledgePointNames.set(knowledgePointNameKey(item.code),item.name); });
     const filtered = f?.knowledge_point_codes.length ? KnowledgePointState.matching(labels,f) : labels;
     if (!filtered.length) return;
     const container = knowledgePointNode('div', '', 'mb-kp-badges');
@@ -2013,7 +2034,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             const label = document.getElementById('bankFilterToggleText');
             const clear = document.getElementById('clearBankFiltersBtn');
             if (!label || !clear) return;
-            const selected = ['filterCompulsory', 'filterChapter', 'filterKnowledge', 'filterType', 'filterDifficulty', 'filterExamType', 'filterSource']
+            const selected = ['filterCompulsory', 'filterChapter', 'filterKnowledge', 'filterType', 'filterDifficulty', 'filterExamType', 'filterSource', 'filterTopic']
                 .map(id => document.getElementById(id)).filter(element => element && element.value);
             const subdivisions = getFilterSubKnowledge();
             const searchRules = getBankSearchRules();
@@ -2034,7 +2055,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             KnowledgePointState.setFilter('bank', {knowledge_point_codes: [], knowledge_point_mode:'any',
                 knowledge_point_role:'main', knowledge_point_status:'all', knowledge_point_unlabeled:false});
             renderKnowledgePointPicker('bank');
-            ['filterCompulsory', 'filterChapter', 'filterKnowledge', 'filterType', 'filterDifficulty', 'filterExamType', 'filterSource'].forEach(id => {
+            ['filterCompulsory', 'filterChapter', 'filterKnowledge', 'filterType', 'filterDifficulty', 'filterExamType', 'filterSource', 'filterTopic'].forEach(id => {
                 const element = document.getElementById(id);
                 if (element) element.value = '';
             });
@@ -2558,6 +2579,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             const qtype = document.getElementById('filterType').value;
             const difficulty = document.getElementById('filterDifficulty').value;
             const examType = document.getElementById('filterExamType')?.value || '';
+            const topic = document.getElementById('filterTopic')?.value || '';
             const compulsory = document.getElementById('filterCompulsory').value;
             const chapter = document.getElementById('filterChapter').value;
             const knowledge = document.getElementById('filterKnowledge')?.value || '';
@@ -2576,6 +2598,9 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             }
             if (examType) {
                 drafts = drafts.filter(item => (item.exam_type || 'unknown') === examType);
+            }
+            if (topic) {
+                drafts = drafts.filter(item => questionHasTopic(item.tags, topic));
             }
             
             // One complete path must satisfy the cascade; never combine fields
@@ -3123,6 +3148,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             const knowSelect = document.getElementById('filterKnowledge');
             if (!compSelect || !chapSelect || !knowSelect || !categoryTree || typeof categoryTree !== 'object') return;
             const previous = [compSelect.value, chapSelect.value, knowSelect.value];
+            const topicSelect = document.getElementById('filterTopic');
             function fill(select, values, placeholder, selected = '') {
                 select.innerHTML = '<option value="">' + placeholder + '</option>' + values.map(value =>
                     `<option value="${window.QSmithSafe.escapeAttribute(value)}">${window.QSmithSafe.escapeText(value)}</option>`).join('');
@@ -3154,6 +3180,9 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             compSelect.onchange = () => { fillChapters(); renderSubKnowledgeOptions('filter', []); reload(); };
             chapSelect.onchange = () => { fillKnowledge(); renderSubKnowledgeOptions('filter', []); reload(); };
             knowSelect.onchange = () => { renderSubKnowledgeOptions('filter', []); reload(); };
+            if (topicSelect) {
+                topicSelect.onchange = reload;
+            }
             const mode = document.getElementById('filterSubKnowledgeMode');
             if (mode) mode.onchange = reload;
             renderSubKnowledgeOptions('filter');
@@ -3183,6 +3212,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             const qtype = document.getElementById('filterType').value;
             const difficulty = document.getElementById('filterDifficulty').value;
             const examType = document.getElementById('filterExamType')?.value || '';
+            const topic = document.getElementById('filterTopic')?.value || '';
             const compulsory = document.getElementById('filterCompulsory').value;
             const chapter = document.getElementById('filterChapter').value;
             const knowledge = document.getElementById('filterKnowledge')?.value || '';
@@ -3197,6 +3227,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             if (qtype) params.append('qtype', qtype);
             if (difficulty) params.append('difficulty', difficulty);
             if (examType) params.append('exam_type', examType);
+            if (topic) params.append('topic', topic);
             if (compulsory) params.append('compulsory', compulsory);
             if (chapter) params.append('chapter', chapter);
             if (knowledge) params.append('knowledge', knowledge);
@@ -3289,8 +3320,16 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                         const chapterLabel = item.category_chapter || item.category_compulsory || '未分类';
                         
                         let tagsHtml = '';
-                        if (item.tags) {
-                            const tagList = item.tags.split(/[,，]+/).map(t => t.trim()).filter(t => t.length > 0);
+                        const semanticTopics = Array.isArray(item.topic_matches)
+                            ? item.topic_matches.map(topic => topic && topic.name).filter(Boolean)
+                            : [];
+                        {
+                            const tagList = Array.from(new Set(
+                                String(item.tags || '').split(/[,，;；、\r\n]+/)
+                                    .map(t => t.trim())
+                                    .filter(t => t.length > 0)
+                                    .concat(semanticTopics)
+                            ));
                             if (tagList.length > 0) {
                                 const displayTags = tagList.slice(0, 2);
                                 const hiddenCount = tagList.length - 2;

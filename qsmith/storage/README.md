@@ -5,7 +5,7 @@
 ## 职责
 
 - `database.py`：SQLAlchemy 模型、会话工厂、SQLite 连接配置和显式 `init_db`。
-- `db_migrations.py`：按版本顺序迁移 schema，先备份再改表；当前 `LATEST_SCHEMA_VERSION` 为 17。
+- `db_migrations.py`：按版本顺序迁移 schema，先备份再改表；版本以 `LATEST_SCHEMA_VERSION` 为准。
 - `backup.py`：带清单、SHA-256、成员边界和恢复校验的完整备份；同时提供运行时锁和保留策略。
 - `asset_security.py`：上传资产的内容校验、路径包含检查、符号链接拒绝、原子写入与图像规范化。
 - `asset_lifecycle.py`：上传资产的注册、隔离、恢复和生命周期元数据；不替业务判断图片是否仍被引用。
@@ -18,6 +18,7 @@
 | 模块 | 主要入口 | 用途 |
 | --- | --- | --- |
 | `qsmith.storage.database` | `Base`, `Question`, `SessionLocal`, `engine`, `get_db`, `init_db` | ORM 与会话 |
+| `qsmith.storage.database` | `QuestionAnnotationState`, `QuestionTeachingFacet` | 教学标注修订状态与题级教学信息；写入入口见 [questions 契约](../questions/contract.md#教学标注) |
 | `qsmith.storage.db_migrations` | `migrate_database`, `schema_version`, `LATEST_SCHEMA_VERSION` | schema 迁移 |
 | `qsmith.storage.backup` | `create_full_backup`, `verify_full_backup`, `restore_full_backup` | 完整备份与恢复 |
 | `qsmith.storage.asset_security` | `resolve_upload_asset`, `normalize_raster_image`, `write_private_text_atomic` | 上传安全 |
@@ -44,6 +45,12 @@ python -m pytest tests/test_database.py tests/test_database_migrations.py \
   tests/test_asset_lifecycle.py tests/test_tiered_storage.py \
   tests/test_storage_access.py tests/test_question_asset_references.py -q
 python -m scripts.governance.check boundaries
+```
+
+修改教学标注表、迁移或备份链路后，在同一隔离副本运行：
+
+```text
+python -m pytest --noconftest tests/test_annotation_schema.py tests/test_question_annotations.py tests/test_database_migrations.py tests/test_full_backup.py -q
 ```
 
 重点核对迁移前备份、备份清单哈希、符号链接拒绝、资产路径不发生越界，以及外置存储停用后的 restore-local 可逆性。

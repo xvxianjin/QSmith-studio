@@ -56,6 +56,79 @@ def test_keyword_and_existing_cart_remain_hard_constraints(client, db_session):
     assert fresh.usage_count == 0
 
 
+def test_topic_filter_restricts_ai_and_local_paper_candidates(client, db_session):
+    dynamic = add(
+        db_session, '动态平衡目标题', tags='动态平衡,相似三角形法'
+    )
+    add(db_session, '传送带题目', tags='传送带问题')
+    result = select(client, prompt='选5道题', topic='动态平衡').json()
+    assert result['status'] == 'success'
+    assert [item['id'] for item in result['data']] == [dynamic.id]
+    assert result['selection_summary']['shortfall'] == 4
+    assert select(
+        client, prompt='选1道题', topic='动态平衡,传送带问题'
+    ).status_code == 400
+
+
+def test_topic_filter_reuses_saved_teaching_annotations_for_paper_selection(
+    client, db_session
+):
+    from qsmith.storage.database import QuestionTeachingFacet
+
+    dynamic = add(
+        db_session,
+        '光滑铰链连接的三力平衡目标题',
+        course_id='cn_hs_physics',
+        subject='physics',
+    )
+    conveyor = add(
+        db_session,
+        '水平传送带上的物块运动',
+        course_id='cn_hs_physics',
+        subject='physics',
+    )
+    db_session.add_all([
+        QuestionTeachingFacet(
+            question_id=dynamic.id,
+            course_id='cn_hs_physics',
+            facet_type='method',
+            content='缓慢转动过程中用相似三角形法分析三力动态平衡',
+            evidence_source='inferred',
+            evidence_quote='',
+            status='confirmed',
+            origin='{}',
+            position=0,
+        ),
+        QuestionTeachingFacet(
+            question_id=conveyor.id,
+            course_id='cn_hs_physics',
+            facet_type='core',
+            content='传送带先判断物块与传送带的相对运动方向',
+            evidence_source='inferred',
+            evidence_quote='',
+            status='confirmed',
+            origin='{}',
+            position=0,
+        ),
+    ])
+    db_session.commit()
+
+    result = select(
+        client,
+        prompt='选5道题',
+        course_id='cn_hs_physics',
+        curriculum_id='cn_physics_renjiao_2019',
+        topic='动态平恒',
+    ).json()
+
+    assert result['status'] == 'success'
+    assert [item['id'] for item in result['data']] == [dynamic.id]
+    assert '动态平衡' in {
+        item['name'] for item in result['data'][0]['topic_matches']
+    }
+    assert result['selection_summary']['shortfall'] == 4
+
+
 def test_ai_and_manual_selection_share_keyword_rules(client, db_session, monkeypatch):
     valid = add(db_session, '函数专题 ![图示](/static/uploads/旧卷.png)', answer_markdown='换元', source=None)
     excluded = add(db_session, '函数专题', answer_markdown='换元', source='旧卷')

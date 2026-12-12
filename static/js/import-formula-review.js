@@ -368,7 +368,7 @@ function openParsedFormulaReview(index, notice, anchor) {
                 ? (wordSource ? '正在渲染原 Word 页面…' : '正在渲染原文档页面…')
                 : '正在定位原页…';
             try {
-                const ready = await window.ensureImportPageImages?.(searchText);
+                const ready = await window.ensureImportPageImages?.(searchText, pageNumber);
                 if (!ready) throw new Error('无法取得原文档页面，暂时不能截图识别公式。');
                 if (!pageNumber && ready.pageNumber) pageNumber = ready.pageNumber;
                 if (Array.isArray(ready.focusBox) && ready.focusBox.length === 4

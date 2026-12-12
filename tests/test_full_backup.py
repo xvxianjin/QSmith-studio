@@ -547,6 +547,50 @@ def test_restore_rejects_future_schema_before_replacing_current_database(tmp_pat
             "CREATE TABLE library_import_receipts (archive_sha256 VARCHAR(64) PRIMARY KEY NOT NULL, "
             "imported_at DATETIME NOT NULL, question_count INTEGER NOT NULL)"
         )
+        # Schema 19's annotation tables must exist in a future schema too;
+        # the backup writer still counts every supported data table before the
+        # restore layer rejects the newer version.
+        connection.execute(
+            "CREATE TABLE question_annotation_states ("
+            "question_id INTEGER NOT NULL PRIMARY KEY, "
+            "generation INTEGER NOT NULL, course_id VARCHAR(64) NOT NULL, "
+            "source_fingerprint VARCHAR(64) NOT NULL, catalog_digest VARCHAR(64) NOT NULL, "
+            "policy_version VARCHAR(100) NOT NULL, state VARCHAR(20) NOT NULL, "
+            "review_status VARCHAR(20) NOT NULL, proposal_digest VARCHAR(64) NOT NULL, "
+            "annotation_digest VARCHAR(64) NOT NULL, batch_id VARCHAR(200) NOT NULL, "
+            "annotator_id VARCHAR(200) NOT NULL, reviewer_id VARCHAR(200) NOT NULL, "
+            "review_note TEXT NOT NULL, updated_at DATETIME NOT NULL, "
+            "FOREIGN KEY(question_id) REFERENCES questions(id) ON DELETE CASCADE, "
+            "CONSTRAINT ck_annotation_generation CHECK (generation >= 1), "
+            "CONSTRAINT ck_annotation_state CHECK (state IN ('pending', 'reviewed', 'stale', 'needs_evidence')), "
+            "CONSTRAINT ck_annotation_review CHECK (review_status IN ('pending', 'approved', 'rejected'))"
+            ")"
+        )
+        connection.execute(
+            "CREATE TABLE question_teaching_facets ("
+            "id INTEGER PRIMARY KEY, question_id INTEGER NOT NULL, course_id VARCHAR(64) NOT NULL, "
+            "facet_type VARCHAR(20) NOT NULL, content TEXT NOT NULL, "
+            "evidence_source VARCHAR(30) NOT NULL, evidence_quote TEXT NOT NULL, "
+            "status VARCHAR(20) NOT NULL, confidence FLOAT, origin TEXT NOT NULL, "
+            "position INTEGER NOT NULL, "
+            "FOREIGN KEY(question_id) REFERENCES questions(id) ON DELETE CASCADE, "
+            "CONSTRAINT ck_teaching_facet_type CHECK (facet_type IN ('core', 'condition', 'method', 'pitfall')), "
+            "CONSTRAINT ck_teaching_facet_status CHECK (status IN ('suggested', 'confirmed')), "
+            "CONSTRAINT ck_teaching_facet_source CHECK (evidence_source IN ('content', 'answer_markdown', 'review', 'inferred')), "
+            "CONSTRAINT ck_teaching_facet_confidence CHECK (confidence IS NULL OR (confidence >= 0 AND confidence <= 1)), "
+            "CONSTRAINT ck_teaching_facet_position CHECK (position >= 0), "
+            "CONSTRAINT ck_teaching_facet_evidence CHECK ("
+            "(evidence_quote = '' AND evidence_source = 'inferred') OR "
+            "(evidence_quote != '' AND evidence_source != 'inferred'))"
+            ")"
+        )
+        connection.execute(
+            "CREATE INDEX idx_annotation_course_state ON question_annotation_states (course_id, state)"
+        )
+        connection.execute(
+            "CREATE INDEX idx_teaching_facets_course_type ON question_teaching_facets "
+            "(course_id, facet_type, question_id)"
+        )
     archive = create_full_backup(
         output_dir=tmp_path / "snapshots",
         database_path=future_database,

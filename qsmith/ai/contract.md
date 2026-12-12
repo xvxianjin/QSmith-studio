@@ -34,6 +34,7 @@
 - `ai_knowledge_points` 读取当前数据库的完整紧凑目录（含自定义点），只返回经点码、角色和逐字 `target_evidence` 校验的建议；不写库、不伪造教师复核、不把方法自动升级为主点。目录不可用、点码未知或证据不匹配时保留可用结果并给出诊断，不重拆题文。
 - `knowledge_annotation_targets` 只提取明确编号的小问锚点并诊断覆盖；`knowledge_image_evidence` 只接受本次实际发送且属于原解/评析的图片引用和逐字步骤引文；`knowledge_solution_context` 区分 absent/answer_only/reasoning/uncertain，不把纯答案或否定方法当辅助依据。
 - `knowledge_prompt_profiles` 只从只读 JSON 资源构造紧凑档位；`knowledge_annotation_guidance` 的版本和指导文本保持迁移前内容。B6 不批量迁移历史标注或改写题目。
+- `physics_annotation` 的纯提示与规范化入口统一使用 `content`、`answer_markdown`、`review_markdown` 三个原文字段，不接受旧内部名 `review`；main 的证据源限定 `content`，`core`/`condition` facet 限定 `content`，`method`/`pitfall` 可用 `content`、`answer_markdown`、`review_markdown` 或空引文的 `inferred`。生产接线由主整合阶段完成，不在本模块伪造数据库或模型调用。
 
 ## TikZ 契约
 

@@ -20,7 +20,7 @@ from qsmith.paths import SCHEMA_SNAPSHOT_DIR
 from qsmith.curriculum.sub_knowledge import normalize_sub_knowledge
 
 
-LATEST_SCHEMA_VERSION = 18
+LATEST_SCHEMA_VERSION = 19
 LEGACY_REQUIRED_TABLES = {
     "questions",
     "question_curriculums",
@@ -28,8 +28,9 @@ LEGACY_REQUIRED_TABLES = {
     "paper_questions",
 }
 KNOWLEDGE_POINT_TABLES = {"knowledge_points", "knowledge_point_curriculums", "question_knowledge_points"}
+ANNOTATION_TABLES = {"question_annotation_states", "question_teaching_facets"}
 QUESTION_REFERENCE_TABLES = {"question_source_labels", "question_references"}
-REQUIRED_TABLES = LEGACY_REQUIRED_TABLES | {"question_fingerprints", "question_sub_knowledge", "document_import_receipts", "library_import_receipts"} | KNOWLEDGE_POINT_TABLES | QUESTION_REFERENCE_TABLES
+REQUIRED_TABLES = LEGACY_REQUIRED_TABLES | {"question_fingerprints", "question_sub_knowledge", "document_import_receipts", "library_import_receipts"} | KNOWLEDGE_POINT_TABLES | QUESTION_REFERENCE_TABLES | ANNOTATION_TABLES
 
 V6_QUESTION_FINGERPRINT_COLUMNS = {
     "question_id",
@@ -694,14 +695,23 @@ def _ensure_knowledge_point_tables(connection) -> dict[str, int]:
         if missing:
             model.__table__.create(bind=connection)
         stats[f"added_{model.__tablename__}"] = int(missing)
-    _validate_knowledge_point_schema(connection)
+    if "course_id" not in {row[1] for row in connection.exec_driver_sql("PRAGMA table_info(knowledge_points)")}:
+        connection.exec_driver_sql(
+            "ALTER TABLE knowledge_points ADD COLUMN course_id VARCHAR(64) NOT NULL DEFAULT 'cn_hs_math'"
+        )
+    connection.exec_driver_sql("CREATE INDEX IF NOT EXISTS ix_knowledge_points_course_id ON knowledge_points (course_id)")
+    _validate_knowledge_point_schema(connection, require_point_course=True)
     return stats
 
 
-def _validate_knowledge_point_schema(connection, *, require_course: bool = True) -> None:
+def _validate_knowledge_point_schema(
+    connection, *, require_course: bool = True, require_point_course: bool | None = None,
+) -> None:
     """Fail closed for incomplete constraints, indexes, or persisted point data."""
 
     from qsmith.storage.database import KnowledgePoint, KnowledgePointCurriculum, QuestionKnowledgePoint
+    if require_point_course is None:
+        require_point_course = int(connection.exec_driver_sql("PRAGMA user_version").scalar_one()) >= 19
     models = (KnowledgePoint, KnowledgePointCurriculum, QuestionKnowledgePoint)
     expected_indexes = {
         "knowledge_points": {(False, ("name",))},
@@ -715,16 +725,21 @@ def _validate_knowledge_point_schema(connection, *, require_course: bool = True)
             (False, ("point_code", "role", "status", "question_id")),
         },
     }
+    if require_point_course:
+        expected_indexes["knowledge_points"].add((False, ("course_id",)))
     for model in models:
         table = model.__tablename__
         info = {row[1]: row for row in connection.exec_driver_sql(f'PRAGMA table_info("{table}")')}
         columns = {column.name: column for column in model.__table__.columns}
-        if not require_course:
+        optional_course = (model is KnowledgePoint and not require_point_course) or (
+            model is KnowledgePointCurriculum and not require_course
+        )
+        if optional_course:
             # Backups written before schema v17 may omit or already contain the
             # optional column; restore migrates the former after validation.
             columns.pop("course_id", None)
         actual_columns = set(info)
-        if not require_course:
+        if optional_course:
             actual_columns.discard("course_id")
         if actual_columns != set(columns) or any(not column.nullable and not int(info[column.name][3]) for column in columns.values() if column.name != "id"):
             raise RuntimeError(f"知识点表 {table} 缺少核心字段或非空约束")
@@ -752,6 +767,10 @@ def _validate_knowledge_point_schema(connection, *, require_course: bool = True)
             aliases = json.loads(row[4])
             if not isinstance(aliases, list) or any(not isinstance(alias, str) or not alias.strip() for alias in aliases):
                 raise ValueError("aliases")
+        if require_point_course and connection.exec_driver_sql(
+            "SELECT 1 FROM knowledge_points WHERE course_id IS NULL OR TRIM(course_id)='' OR LENGTH(course_id)>64 LIMIT 1"
+        ).first():
+            raise ValueError("point course")
         for row in connection.exec_driver_sql("SELECT level, knowledge FROM knowledge_point_curriculums"):
             if row[0] not in {"leaf", "parent", "chapter"} or (row[0] == "chapter") != (not row[1]):
                 raise ValueError("point curriculum")
@@ -762,6 +781,64 @@ def _validate_knowledge_point_schema(connection, *, require_course: bool = True)
                 json.loads(value)
     except (ValueError, TypeError) as exc:
         raise RuntimeError("知识点表包含无效数据") from exc
+
+
+def _ensure_annotation_schema(connection) -> dict[str, int]:
+    from qsmith.storage.database import QuestionAnnotationState, QuestionTeachingFacet
+    existing = set(inspect(connection).get_table_names())
+    stats: dict[str, int] = {}
+    for model in (QuestionAnnotationState, QuestionTeachingFacet):
+        stats[f"added_{model.__tablename__}"] = int(model.__tablename__ not in existing)
+        model.__table__.create(bind=connection, checkfirst=True)
+    _validate_annotation_schema(connection)
+    return stats
+
+
+def _validate_annotation_schema(connection) -> None:
+    """Verify v19 tables, constraints and course ownership during startup/restore."""
+    from qsmith.storage.database import QuestionAnnotationState, QuestionTeachingFacet
+    inspector = inspect(connection)
+    for model in (QuestionAnnotationState, QuestionTeachingFacet):
+        table = model.__tablename__
+        info = {row[1]: row for row in connection.exec_driver_sql(f'PRAGMA table_info("{table}")')}
+        columns = {column.name: column for column in model.__table__.columns}
+        if set(info) != set(columns) or any(
+            not column.nullable and not column.primary_key and not info[column.name][3]
+            for column in columns.values()
+        ):
+            raise RuntimeError(f"教学标注表 {table} 缺少字段或非空约束")
+        primary = tuple(row[1] for row in sorted(info.values(), key=lambda row: row[5]) if row[5])
+        if primary != tuple(column.name for column in columns.values() if column.primary_key):
+            raise RuntimeError(f"教学标注表 {table} 主键异常")
+        indexes = {
+            tuple(index["column_names"]) for index in inspector.get_indexes(table)
+            if not index.get("dialect_options", {}).get("sqlite_where")
+        }
+        if any(tuple(column.name for column in index.columns) not in indexes for index in model.__table__.indexes):
+            raise RuntimeError(f"教学标注表 {table} 缺少索引")
+        ddl = connection.exec_driver_sql(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name=?", (table,)
+        ).scalar_one()
+        for constraint in model.__table__.constraints:
+            if hasattr(constraint, "sqltext") and str(constraint.sqltext) not in ddl:
+                raise RuntimeError(f"教学标注表 {table} 缺少值域约束")
+        keys = connection.exec_driver_sql(f'PRAGMA foreign_key_list("{table}")').fetchall()
+        if not any(row[2] == "questions" and row[3] == "question_id" and row[4] == "id"
+                   and row[6].upper() == "CASCADE" for row in keys):
+            raise RuntimeError(f"教学标注表 {table} 缺少级联外键")
+        if connection.exec_driver_sql(f'PRAGMA foreign_key_check("{table}")').fetchall():
+            raise RuntimeError(f"教学标注表 {table} 存在外键异常")
+        if connection.exec_driver_sql(
+            f'SELECT 1 FROM "{table}" a JOIN questions q ON q.id=a.question_id '
+            "WHERE a.course_id != q.course_id OR TRIM(a.course_id)='' LIMIT 1"
+        ).first():
+            raise RuntimeError(f"教学标注表 {table} 课程归属异常")
+    if connection.exec_driver_sql(
+        "SELECT 1 FROM question_annotation_states WHERE "
+        "state='reviewed' AND (review_status!='approved' OR annotator_id='' OR reviewer_id='' "
+        "OR TRIM(annotator_id)=TRIM(reviewer_id) OR LENGTH(proposal_digest)!=64) LIMIT 1"
+    ).first():
+        raise RuntimeError("教学标注审核身份异常")
 
 
 def _ensure_document_import_receipts(connection) -> dict[str, int]:
@@ -1184,6 +1261,7 @@ def _rebuild_relationship_tables(engine: Engine) -> dict[str, int]:
             if violations:
                 raise RuntimeError(f"迁移后仍存在外键异常: {violations[:5]}")
 
+            annotation_stats = _ensure_annotation_schema(connection)
             connection.exec_driver_sql(f"PRAGMA user_version={LATEST_SCHEMA_VERSION}")
             connection.exec_driver_sql("COMMIT")
             transaction_started = False
@@ -1198,6 +1276,7 @@ def _rebuild_relationship_tables(engine: Engine) -> dict[str, int]:
                 **sub_knowledge_stats,
                 **knowledge_point_stats,
                 **question_reference_stats,
+                **annotation_stats,
                 **question_order_stats,
             }
         except Exception:
@@ -1235,6 +1314,7 @@ def _upgrade_derived_schema(engine: Engine) -> dict[str, int]:
             _validate_figure_layout_schema(connection)
             _validate_exam_type_schema(connection)
             _validate_course_schema(connection)
+            stats.update(_ensure_annotation_schema(connection))
             connection.exec_driver_sql(f"PRAGMA user_version={LATEST_SCHEMA_VERSION}")
             connection.exec_driver_sql("COMMIT")
             transaction_started = False
@@ -1312,6 +1392,7 @@ def _upgrade_v6_or_v7_fingerprint_schema(
             _ensure_library_import_receipts(connection)
             _validate_figure_layout_schema(connection)
             _validate_course_schema(connection)
+            annotation_stats = _ensure_annotation_schema(connection)
             connection.exec_driver_sql(f"PRAGMA user_version={LATEST_SCHEMA_VERSION}")
             connection.exec_driver_sql("COMMIT")
             transaction_started = False
@@ -1325,6 +1406,7 @@ def _upgrade_v6_or_v7_fingerprint_schema(
                 **sub_knowledge_stats,
                 **knowledge_point_stats,
                 **question_reference_stats,
+                **annotation_stats,
                 **question_order_stats,
             }
         except Exception:
@@ -1361,6 +1443,7 @@ def migrate_database(
             _validate_document_import_receipts(connection)
             _validate_library_import_receipts(connection)
             _validate_question_order_schema(connection)
+            _validate_annotation_schema(connection)
         return {"from_version": current, "to_version": current, "backup": None}
 
     if not table_names:

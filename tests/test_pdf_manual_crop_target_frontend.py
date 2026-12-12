@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 @pytest.fixture(scope="module")
 def crop_script(pdf_script):
     source = (ROOT / "static/js/import.js").read_text(encoding="utf-8")
-    begin = source.index("function openPdfCropModalForQuestion(")
+    begin = source.index("function parsedQuestionCropSourceSearchText(")
     opening = source[begin:source.index("function renderPdfPagesThumbnails(", begin)]
     api = (ROOT / "static/js/api.js").read_text(encoding="utf-8")
     assets = api[api.index("window.QSmithImageAssets ="):api.index("// Image references remain")]
@@ -25,7 +25,7 @@ window.ImageLayoutTools={key:path=>path.replace(/^\//,''),normalize:layouts=>JSO
 Element.prototype.setSelectionRange=function(start,end){this.selectionStart=start;this.selectionEnd=end;};
 window.QSmithModal={open(){},close(){}};
 window.QSmithDocumentImportSession={getProjectId:()=>window.__projectId,saveSoon:()=>{window.__saves+=1;}};
-window.__projectId='project-one';window.__saves=0;window.currentPdfTaskId='task-one';
+window.__projectId='project-one';window.__saves=0;window.currentPdfTaskId=null;
 window.tempCroppedPathsThisSession=[];
 window.__reocrMathRenders=0;
 function parseMarkdownWithMath(text){
@@ -44,7 +44,7 @@ function renderPdfPagesThumbnails(){}
 function setupPdfCropDrawListeners(){}
 function ready(content='题干正文',answer='第一步。\n\n[插图待补：答案几何图]\n\n第二步，继续解答。'){
  window.pdfPageImages=['/static/uploads/tmp/page-three.png','/static/uploads/tmp/page-seven.png'];
- window.pdfPageNumbers=[3,7];window.activePdfCropSession=null;
+ window.pdfPageNumbers=[3,7];window.currentPdfTaskId=null;window.activePdfCropSession=null;
  const q={project_card_id:'card-a',content,answer_markdown:answer,image_paths:[],source_number:16,
   source_review:{required:true,reasons:['image_pending']}};
  const card=show([q]);return {q,card,content:card.querySelector('.card-content-textarea'),answer:card.querySelector('.card-answer-textarea')};
@@ -62,6 +62,13 @@ async function resolveReocr(data, path='/static/uploads/tmp/manual-question.png'
  const ocrRequest=requests.at(-1);assert.equal(ocrRequest.url,'/api/ocr');
  ocrRequest.resolve({ok:true,json:async()=>data});await flush();await flush();
  return ocrRequest;
+}
+async function resolveSourceFocus(pageNumber=7, focusBox=[100,220,900,280]){
+ const request=requests.at(-1);assert.equal(request.url,'/api/document/source-pages');
+ request.resolve({ok:true,json:async()=>({status:'success',
+  page_images:['/static/uploads/tmp/page-three.png','/static/uploads/tmp/page-seven.png'],
+  page_numbers:[3,7],page_number:pageNumber,focus_box:focusBox})});
+ await flush();await flush();return request;
 }
 """
 
@@ -92,6 +99,8 @@ async function resolveReocr(data, path='/static/uploads/tmp/manual-question.png'
     "options_reocr_replaces_only_the_choices_block",
     "options_reocr_preview_renders_katex",
     "answer_reocr_replaces_only_the_answer",
+    "reocr_modes_request_source_locator_and_auto_focus",
+    "source_focus_failure_still_opens_the_known_page",
     "options_reocr_is_rejected_for_non_choice_question",
     "reocr_response_cannot_cross_project_or_edited_card",
 ])
@@ -157,6 +166,43 @@ const cropScenarios={
   assert.equal(q.answer_markdown,'新解析 $T_1=T_2$');
   assert.equal(content.value,'题干保持不变');assert.equal(q.content,'题干保持不变');
   assert.ok(toasts.some(text=>text.includes('替换本题答案与解析')));
+ },
+ async reocr_modes_request_source_locator_and_auto_focus(){
+  for(const mode of ['question','options','answer']){
+   const stem='关于重力与重心的说法正确的是';
+   const choices='\\begin{choices}\\item 重力方向总是竖直向下\\item 运动的物体不受重力\\end{choices}';
+   const answer='解析：重力是万有引力的一个分力。';
+   const {q}=ready(stem+'\n'+choices,answer);
+   window.currentPdfTaskId='task-one';
+   q.question_type='single_choice';q.source_review.source_pages=[7];
+   q.source_review.source_excerpt=stem+'\n'+choices;
+   q.source_review.source_answer_excerpt=answer;
+   openPdfCropModalForQuestion(0,{reocrMode:mode});
+   const request=requests.at(-1);assert.ok(request,'re-recognition requests source focus');
+   assert.equal(request.url,'/api/document/source-pages');
+   const payload=JSON.parse(request.options.body);
+   assert.equal(payload.page_number,7,'known source page is sent as a locator fallback');
+   assert.ok(payload.search_text.length>4);
+   if(mode==='answer')assert.ok(payload.search_text.includes('万有引力'));
+   if(mode==='options')assert.ok(payload.search_text.includes('竖直向下'));
+   await resolveSourceFocus();
+   assert.equal(activePageIndex,1,'the located page wins over the first loaded page');
+   assert.equal(window.activePdfCropSession.autoFocus,true);
+   assert.deepEqual(window.activePdfCropSession.focusRegion,{pageIndex:1,bbox:[100,220,900,280]});
+   closePdfCropModal();
+  }
+ },
+ async source_focus_failure_still_opens_the_known_page(){
+  const {q}=ready('题干\\begin{choices}\\item 甲\\item 乙\\end{choices}','答案');
+  window.currentPdfTaskId='task-one';q.question_type='single_choice';q.source_review.source_pages=[7];
+  openPdfCropModalForQuestion(0,{reocrMode:'options'});
+  const request=requests.at(-1);assert.equal(request.url,'/api/document/source-pages');
+  request.resolve({ok:false,status:503,json:async()=>({message:'isolated locator failure'})});
+  await flush();await flush();
+  assert.equal(activePageIndex,1);
+  assert.equal(window.activePdfCropSession.autoFocus,false);
+  assert.ok(toasts.some(text=>text.includes('已改为按已知页码打开截图')));
+  closePdfCropModal();
  },
  async options_reocr_is_rejected_for_non_choice_question(){
   const {card}=ready('填空题干','答案');card.querySelector('.card-qtype').value='fill_in_blank';

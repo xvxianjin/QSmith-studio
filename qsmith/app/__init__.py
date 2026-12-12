@@ -99,6 +99,7 @@ from qsmith.app.agent_api import create_agent_router
 from qsmith.curriculum.knowledge_points import (
     apply_knowledge_point_filters,
     create_local_point,
+    get_catalog_semantics,
     list_catalog,
     normalize_question_points,
     replace_question_points,
@@ -108,6 +109,10 @@ from qsmith.ai.ai_knowledge_points import (
 )
 from qsmith.ai.ai_classification import (
     CLASSIFICATION_TIMEOUT_SECONDS, build_classification_user_message, parse_classification_response,
+)
+from qsmith.ai.physics_annotation import (
+    build_physics_annotation_prompt,
+    normalize_physics_annotation,
 )
 from qsmith.questions.question_references import (
     export_reference_text,
@@ -2738,6 +2743,83 @@ def _save_metadata_config(payload: dict, background_tasks: BackgroundTasks, db: 
 
 
 
+def is_physics_annotation_course(course_id):
+    """Return True only for the two registered physics annotation catalogs."""
+    from qsmith.ai.physics_annotation import COURSE_CODE_PREFIXES
+    return isinstance(course_id, str) and course_id in COURSE_CODE_PREFIXES
+
+
+def classification_image_evidence_status(input_context):
+    """Derive image delivery from the classifier's factual input context."""
+    if not isinstance(input_context, dict):
+        return "uncertain"
+    referenced = input_context.get("referenced_image_count")
+    visible = input_context.get("visible_image_count")
+    if not isinstance(referenced, int) or not isinstance(visible, int):
+        return "uncertain"
+    if referenced <= 0:
+        return "not_required"
+    if visible >= referenced:
+        return "provided"
+    if visible <= 0:
+        return "missing"
+    return "uncertain"
+
+
+def parse_image_evidence_status(source):
+    """Paper splitting is text-only; referenced figures are never sent as pixels."""
+    if not isinstance(source, str):
+        return "uncertain"
+    if re.search(r"\\includegraphics", source) or markdown_image_references(source):
+        return "missing"
+    return "not_required"
+
+
+def question_image_evidence_status(question):
+    """Return image evidence for one parsed question, not the whole source."""
+    if not isinstance(question, dict):
+        return "uncertain"
+    for key in ("image_paths", "referenced_images"):
+        value = question.get(key)
+        if isinstance(value, list) and value:
+            return "missing"
+        if isinstance(value, str) and value.strip() not in {"", "[]", "null", "None"}:
+            return "missing"
+    for key in ("content", "answer_markdown", "review_markdown", "review"):
+        if parse_image_evidence_status(question.get(key, "")) == "missing":
+            return "missing"
+    return "not_required"
+
+
+def normalize_physics_question_annotation(question, *, course_id, catalog_semantics, image_evidence_status):
+    """Attach a conservatively normalized physics annotation to one question."""
+    def text(key):
+        value = question.get(key)
+        return value if isinstance(value, str) else ""
+    normalized = normalize_physics_annotation(
+        question,
+        course_id=course_id,
+        catalog_semantics=catalog_semantics,
+        content=text("content"),
+        answer_markdown=text("answer_markdown"),
+        review_markdown=text("review_markdown") or text("review"),
+        image_evidence_status=image_evidence_status,
+    )
+    def persistence_source(source):
+        # The annotation service persists the source-text column as ``review``.
+        return "review" if source == "review_markdown" else source
+    for point in normalized["knowledge_points"]:
+        point["evidence_source"] = persistence_source(point["evidence_source"])
+    for facet in normalized["facets"]:
+        facet["evidence_source"] = persistence_source(facet["evidence_source"])
+    question["knowledge_points"] = normalized["knowledge_points"]
+    question["facets"] = normalized["facets"]
+    question["annotation_diagnostics"] = normalized["diagnostics"]
+    question["annotation_state"] = normalized["state"]
+    return normalized
+
+
+
 def parse_paper_text_internal(
     latex_content: str,
     generate_answers_bool: bool,
@@ -2767,6 +2849,9 @@ def parse_paper_text_internal(
         raise ValueError(f"未配置对应的 API Key ({provider.credential_label})，无法智能拆解试卷！请在工作台右上角设置面板进行配置。")
 
     course = require_question_course(course_id) if course_id else None
+    physics_annotation = False
+    catalog_semantics = {}
+    image_evidence_status = "not_required"
     if course and course["subject"] == "physics":
         resolved_curriculum = resolve_course_curriculum(course, curriculum_id)
         _, curriculum = course_curriculum_tree(course, resolved_curriculum)
@@ -2775,7 +2860,18 @@ def parse_paper_text_internal(
         system_instructions = build_pdf_parse_system_prompt(
             curriculum, generate_answers_bool, [],
             subject="physics", exam=exam,
+            annotation_enabled=is_physics_annotation_course(course["id"]),
         )
+        if is_physics_annotation_course(course["id"]):
+            physics_annotation = True
+            knowledge_catalog = copy.deepcopy(load_ai_knowledge_catalog(course_id=course["id"]))
+            catalog_semantics = get_catalog_semantics(course_id=course["id"])
+            image_evidence_status = parse_image_evidence_status(latex_content)
+            system_instructions += build_physics_annotation_prompt(
+                course_id=course["id"],
+                catalog_semantics=catalog_semantics,
+                image_evidence_status=image_evidence_status,
+            )
     else:
         if course:
             resolved_curriculum = resolve_course_curriculum(course, curriculum_id)
@@ -2837,19 +2933,35 @@ def parse_paper_text_internal(
             diagnostics=diagnostics,
         )
     for question in parsed_questions:
+        if physics_annotation:
+            continue
         bind_ai_knowledge_catalog(question, knowledge_catalog)
     if preserve_source_answers:
         validate_import_knowledge(parsed_questions, curriculum, diagnostics=diagnostics)
-        if course and course["subject"] == "physics":
+        if physics_annotation:
+            for question in parsed_questions:
+                normalize_physics_question_annotation(
+                    question,
+                    course_id=course["id"],
+                    catalog_semantics=catalog_semantics,
+                    image_evidence_status=question_image_evidence_status(question),
+                )
+        if course and course["subject"] == "physics" and not physics_annotation:
             for question in parsed_questions:
                 question["knowledge_points"] = []
+                question.pop("facets", None)
+                question.pop("annotation_diagnostics", None)
+                question.pop("annotation_state", None)
         # Compare the original response before answer filtering or formula edits.
         return parsed_questions
 
     validate_import_knowledge(parsed_questions, curriculum, diagnostics=diagnostics)
-    if course and course["subject"] == "physics":
+    if course and course["subject"] == "physics" and not physics_annotation:
         for question in parsed_questions:
             question["knowledge_points"] = []
+            question.pop("facets", None)
+            question.pop("annotation_diagnostics", None)
+            question.pop("annotation_state", None)
 
     # 强制进行静默净化：若未勾选自动生成答案，则对于没有带有 [EXTRACTED_ORIGINAL] 的解析和解答，将其强行抹平为空。
     for q in parsed_questions:
@@ -2868,6 +2980,15 @@ def parse_paper_text_internal(
             value = q.get(field, "")
             if isinstance(value, str) and value:
                 q[field] = normalize_question_math_markdown(value)
+
+    if physics_annotation:
+        for question in parsed_questions:
+            normalize_physics_question_annotation(
+                question,
+                course_id=course["id"],
+                catalog_semantics=catalog_semantics,
+                image_evidence_status=question_image_evidence_status(question),
+            )
 
     return parsed_questions
 
@@ -3402,7 +3523,10 @@ def _line_focus_bbox(page_text, before, after, formula=""):
     else:
         return None
 
-    line_height = 1000.0 / len(line_keys)
+    # Text extracted from a PDF or Word page can collapse into one or two
+    # paragraphs. Using the page height divided by that line count would mark
+    # the whole page as the target and prevent the crop modal from zooming.
+    line_height = min(1000.0 / len(line_keys), 160.0)
     center = (line_index + 0.5) * line_height
     half = max(9.0, line_height * 0.9)
     return [90, round(max(0.0, center - half)), 910, round(min(1000.0, center + half))]
@@ -3544,9 +3668,11 @@ def _docx_source_focus_box(task_id, task, page_number, before, after, formula=""
         return None
 
 
-def _find_source_focus(task_id, task, search_text):
-    """Return the best page plus a normalized formula focus box when possible."""
+def _find_source_focus(task_id, task, search_text, page_number_hint=None):
+    """Return the best page plus a normalized target focus box when possible."""
     page_number = _find_source_page_number(task, search_text)
+    if not page_number and type(page_number_hint) is int and page_number_hint > 0:
+        page_number = page_number_hint
     if not page_number:
         return None, None
     before, after, formula = _focus_text_parts(search_text)
@@ -3554,7 +3680,8 @@ def _find_source_focus(task_id, task, search_text):
         box = _pdf_source_focus_box(task_id, page_number, before, after, formula)
         if box:
             return page_number, box
-    elif task.get("document_type") == "docx" and task.get("source_page_texts"):
+    elif task.get("document_type") == "docx" and (
+            task.get("source_page_texts") or (type(page_number_hint) is int and page_number_hint > 0)):
         box = _docx_source_focus_box(task_id, task, page_number, before, after, formula)
         if box:
             return page_number, box
@@ -3570,7 +3697,7 @@ def _find_source_focus(task_id, task, search_text):
     return page_number, _focus_band_bbox(center / len(page_key))
 
 
-def _ensure_document_page_images(task_id, search_text=""):
+def _ensure_document_page_images(task_id, search_text="", page_number=None):
     """Return source page images for a Word task, rendering them on demand.
 
     Word imports keep the private DOCX source on disk.  Crop/re-recognition and
@@ -3585,6 +3712,12 @@ def _ensure_document_page_images(task_id, search_text=""):
     task = DOCUMENT_TASKS.snapshot(task_id)
     if not task:
         raise ValueError("未找到对应的文档任务。")
+    try:
+        page_number = int(page_number)
+    except (TypeError, ValueError):
+        page_number = None
+    if page_number is not None and page_number < 1:
+        page_number = None
     existing = task.get("page_images") or []
     if existing:
         result = {
@@ -3593,9 +3726,9 @@ def _ensure_document_page_images(task_id, search_text=""):
             "page_numbers": list(task.get("page_numbers") or []),
         }
         if search_text:
-            page_number, focus_box = _find_source_focus(task_id, task, search_text)
-            if page_number:
-                result["page_number"] = page_number
+            located_page, focus_box = _find_source_focus(task_id, task, search_text, page_number)
+            if located_page:
+                result["page_number"] = located_page
             if focus_box:
                 result["focus_box"] = focus_box
         return result
@@ -3634,9 +3767,9 @@ def _ensure_document_page_images(task_id, search_text=""):
         result = {"status": "success", "page_images": page_images, "page_numbers": page_numbers}
         if search_text:
             current = DOCUMENT_TASKS.snapshot(task_id) or task
-            page_number, focus_box = _find_source_focus(task_id, current, search_text)
-            if page_number:
-                result["page_number"] = page_number
+            located_page, focus_box = _find_source_focus(task_id, current, search_text, page_number)
+            if located_page:
+                result["page_number"] = located_page
             if focus_box:
                 result["focus_box"] = focus_box
         return result
@@ -3657,9 +3790,9 @@ def _ensure_document_page_images(task_id, search_text=""):
     if search_text:
         current = DOCUMENT_TASKS.snapshot(task_id) or {**task, "page_numbers": page_numbers,
                                                        "source_page_texts": page_texts}
-        page_number, focus_box = _find_source_focus(task_id, current, search_text)
-        if page_number:
-            result["page_number"] = page_number
+        located_page, focus_box = _find_source_focus(task_id, current, search_text, page_number)
+        if located_page:
+            result["page_number"] = located_page
         if focus_box:
             result["focus_box"] = focus_box
     return result
@@ -4027,7 +4160,7 @@ def post_process_pdf_parsed_questions(parsed_questions: list, paper_title: str, 
     knowledge_catalog = (load_ai_knowledge_catalog() if any(
         not hasattr(question.get("knowledge_points"), "catalog") for question in parsed_questions) else [])
     for question in parsed_questions:
-        if "knowledge_points" in question:
+        if "knowledge_points" in question and not question.get("annotation_state") and not question.get("annotation_diagnostics"):
             annotate_ai_knowledge_points(question, knowledge_catalog)
     apply_exam_type(parsed_questions, paper_title)
     return parsed_questions

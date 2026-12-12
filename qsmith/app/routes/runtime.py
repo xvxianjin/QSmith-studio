@@ -43,13 +43,13 @@ def read_index():
             html_content = f.read()
         qa_enabled = community_qa_enabled()
         html_content = render_qa_visibility(html_content, enabled=qa_enabled)
-        js_files = ['api.js', 'image-resize.js', 'course.js', 'editor.js', 'ocr.js', 'import-formula-review.js', 'import.js', 'document-import-session.js', 'paper.js', 'dashboard.js', 'workspace.js', 'command-palette.js', 'qa-data.js', 'qa.js', 'dev-hot-reload.js']
+        js_files = ['api.js', 'image-resize.js', 'course.js', 'editor.js', 'ocr.js', 'import-formula-review.js', 'import.js', 'document-import-session.js', 'paper.js', 'teaching-search.js', 'dashboard.js', 'workspace.js', 'command-palette.js', 'qa-data.js', 'qa.js', 'dev-hot-reload.js']
         for js in js_files:
             js_path = str(_core.STATIC_JS_DIR / js)
             mtime = int(_core.os.path.getmtime(js_path)) if _core.os.path.exists(js_path) else 0
             html_content = html_content.replace(f'/static/js/{js}?v=1.0.1', f'/static/js/{js}?v={mtime}')
             html_content = html_content.replace(f'src="/static/js/{js}"', f'src="/static/js/{js}?v={mtime}"')
-        for css in ('tailwind.css', 'app.css'):
+        for css in ('tailwind.css', 'app.css', 'teaching-search.css'):
             css_path = str(_core.STATIC_CSS_DIR / css)
             css_mtime = int(_core.os.path.getmtime(css_path)) if _core.os.path.exists(css_path) else 0
             html_content = html_content.replace(f'/static/css/{css}', f'/static/css/{css}?v={css_mtime}')

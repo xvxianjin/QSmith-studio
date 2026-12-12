@@ -10,6 +10,7 @@ import sys
 import textwrap
 
 import pytest
+from test_agent_reads import SCHEMA
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -27,35 +28,32 @@ def cli(tmp_path):
 
     def python(source):
         result = subprocess.run(
-            [sys.executable, "-B", "-c", textwrap.dedent(source)],
-            cwd=tmp_path, env=environment, text=True, capture_output=True, timeout=30,
+            [sys.executable, "-B", "-c", "SCHEMA = " + repr(SCHEMA) + "\n" + textwrap.dedent(source)],
+            cwd=tmp_path, env=environment, text=True, encoding="utf-8", capture_output=True, timeout=30,
         )
         assert result.returncode == 0, result.stdout + result.stderr
         return result.stdout
 
     python(r'''
-        import base64, json
+        import base64, json, sqlite3
         from pathlib import Path
-        from qsmith.storage.database import Base, engine, SessionLocal, Question, KnowledgePoint, QuestionKnowledgePoint
-        Base.metadata.create_all(engine)
-        db = SessionLocal()
-        point = KnowledgePoint(code='1136', name='判断或证明函数的单调性', original_name='单调性证明', source='custom')
-        point.aliases = ['递增函数证明']
-        db.add(point)
-        first = Question(id=1, content='完整题干 $f(x)=x^2$，证明给定区间的性质。',
+        db = sqlite3.connect('math_question_bank.db')
+        db.executescript(SCHEMA)
+        db.execute("INSERT INTO knowledge_points VALUES(?,?,?,?,?)", ('1136','判断或证明函数的单调性','单调性证明','custom',json.dumps(['递增函数证明'])))
+        first = dict(id=1, content='完整题干 $f(x)=x^2$，证明给定区间的性质。',
             category_compulsory='必修一', category_chapter='第三章', category_knowledge='3.2',
             question_type='detailed_answer', difficulty='normal', source='甲讲义｜教师版',
             answer_markdown='独立解析甲', review='原书错印说明甲', association_group_id='linked',
             tags='自定义标签甲')
-        first.image_paths = ['/static/uploads/standalone.png']
-        first.answer_tikz_assets = [{'image_path':'/static/uploads/teacher-only.png', 'tikz_code':'draw(0,0)--(1,1);'}]
-        second = Question(id=2, content='完整题干乙 ' + '条件不应截断。' * 40 + '平行四边形▱',
+        first['image_paths'] = json.dumps(['/static/uploads/standalone.png'])
+        first['answer_tikz_assets'] = json.dumps([{'image_path':'/static/uploads/teacher-only.png', 'tikz_code':'draw(0,0)--(1,1);'}])
+        second = dict(id=2, content='完整题干乙 ' + '条件不应截断。' * 40 + '平行四边形▱',
             question_type='detailed_answer', difficulty='challenge', source='乙讲义',
             answer_markdown='独立解析乙', review='评析乙', association_group_id='linked')
-        db.add_all([first, second]); db.flush()
-        db.add(QuestionKnowledgePoint(question_id=1, point_code='1136', role='main',
-            status='confirmed', evidence=json.dumps({'excerpt':'给定区间'}),
-            origin=json.dumps({'trace':'审计依据仅按需'})))
+        for row in (first, second):
+            db.execute('INSERT INTO questions('+','.join(row)+') VALUES('+','.join('?' for _ in row)+')',list(row.values()))
+        db.execute("INSERT INTO question_knowledge_points(question_id,point_code,role,status,evidence,origin) VALUES(1,'1136','main','confirmed',?,?)",
+                   (json.dumps({'excerpt':'给定区间'}), json.dumps({'trace':'审计依据仅按需'})))
         db.commit(); db.close()
         path = Path('static/uploads'); path.mkdir(parents=True)
         (path / 'standalone.png').write_bytes(base64.b64decode(
@@ -65,7 +63,7 @@ def cli(tmp_path):
     def run(*arguments, expected=0):
         result = subprocess.run(
             [sys.executable, "-B", "-m", "scripts.search_questions", *arguments],
-            cwd=tmp_path, env=environment, text=True, capture_output=True, timeout=30,
+            cwd=tmp_path, env=environment, text=True, encoding="utf-8", capture_output=True, timeout=30,
         )
         assert result.returncode == expected, result.stdout + result.stderr
         return result
@@ -104,6 +102,18 @@ def test_knowledge_alias_retrieval_catalog_and_source_filters(cli):
     assert [item["id"] for item in result["items"]] == [1]
     catalog = json.loads(cli("--catalog", "--knowledge-query", "递增函数证明", "--format", "json").stdout)
     assert catalog["items"][0]["code"] == "1136"
+
+
+def test_teaching_goal_json_and_markdown_preserve_saved_evidence(cli):
+    result = json.loads(cli("--teaching-query", "递增函数证明", "--format", "json").stdout)
+    assert result["total"] == 1
+    evidence = result["items"][0]["teaching_evidence"]
+    assert evidence["annotation_state"]["state"] == "unannotated"
+    assert evidence["knowledge_points"][0]["evidence"] == {"excerpt": "给定区间"}
+    assert result["items"][0]["match_reasons"] == []
+    output = cli("--teaching-query", "递增函数证明").stdout
+    assert "unannotated / pending" in output and "知识点依据" in output and "给定区间" in output
+    assert json.loads(cli("--teaching-query", "x" * 501, "--format", "json", expected=2).stdout)["status"] == "error"
 
 
 def test_selected_teaching_detail_keeps_review_and_reports_missing(cli):
@@ -177,9 +187,9 @@ def test_cli_never_mutates_database_and_empty_search_is_success(cli):
 
 def test_large_legacy_limits_and_pages_preserve_order(cli):
     cli.python('''
-        from qsmith.storage.database import Question, SessionLocal
-        db = SessionLocal()
-        db.add_all([Question(id=i, content='分页题'+str(i)) for i in range(3, 244)])
+        import sqlite3
+        db = sqlite3.connect('math_question_bank.db')
+        db.executemany("INSERT INTO questions(id,content) VALUES(?,?)", [(i,'分页题'+str(i)) for i in range(3,244)])
         db.commit(); db.close()
     ''')
     result = json.loads(cli("-n", "120", "--page", "2", "--format", "json").stdout)

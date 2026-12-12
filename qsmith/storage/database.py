@@ -3,6 +3,7 @@ import sqlite3
 import json
 from pathlib import Path
 from sqlalchemy import (
+    Float,
     Boolean,
     CheckConstraint,
     Column,
@@ -437,6 +438,10 @@ class KnowledgePoint(Base):
 
     __tablename__ = "knowledge_points"
     code = Column(String(100), primary_key=True)
+    course_id = Column(
+        String(64), nullable=False, default="cn_hs_math",
+        server_default="cn_hs_math", index=True,
+    )
     name = Column(String(200), nullable=False, index=True)
     original_name = Column(String(200), nullable=False)
     source = Column(String(50), nullable=False)
@@ -458,6 +463,7 @@ class KnowledgePoint(Base):
     def to_dict(self):
         return {
             "code": self.code, "name": self.name,
+            "course_id": self.course_id,
             "original_name": self.original_name, "source": self.source,
             "aliases": self.aliases,
             "curriculum_paths": [row.to_dict() for row in self.curriculum_paths],
@@ -535,6 +541,73 @@ class QuestionKnowledgePoint(Base):
                 "scope", "evidence_source", "evidence", "reason", "origin",
             )},
         }
+
+
+class QuestionAnnotationState(Base):
+    """A compact revision guard; source bodies and annotation arrays stay elsewhere."""
+
+    __tablename__ = "question_annotation_states"
+    __table_args__ = (
+        CheckConstraint("generation >= 1", name="ck_annotation_generation"),
+        CheckConstraint("state IN ('pending', 'reviewed', 'stale', 'needs_evidence')", name="ck_annotation_state"),
+        CheckConstraint("review_status IN ('pending', 'approved', 'rejected')", name="ck_annotation_review"),
+        Index("idx_annotation_course_state", "course_id", "state"),
+    )
+    question_id = Column(Integer, ForeignKey("questions.id", ondelete="CASCADE"), primary_key=True)
+    generation = Column(Integer, nullable=False, default=1)
+    course_id = Column(String(64), nullable=False)
+    source_fingerprint = Column(String(64), nullable=False)
+    catalog_digest = Column(String(64), nullable=False)
+    policy_version = Column(String(100), nullable=False)
+    state = Column(String(20), nullable=False, default="pending")
+    review_status = Column(String(20), nullable=False, default="pending")
+    proposal_digest = Column(String(64), nullable=False, default="")
+    annotation_digest = Column(String(64), nullable=False)
+    batch_id = Column(String(200), nullable=False, default="")
+    annotator_id = Column(String(200), nullable=False, default="")
+    reviewer_id = Column(String(200), nullable=False, default="")
+    review_note = Column(Text, nullable=False, default="")
+    updated_at = Column(DateTime, nullable=False, default=_utcnow_naive)
+
+    def to_dict(self):
+        return {
+            column.name: (
+                self.updated_at.isoformat() if self.updated_at else None
+            ) if column.name == "updated_at" else getattr(self, column.name)
+            for column in self.__table__.columns
+        }
+
+
+class QuestionTeachingFacet(Base):
+    """Question-specific teaching observations, separate from point identities."""
+
+    __tablename__ = "question_teaching_facets"
+    __table_args__ = (
+        CheckConstraint("facet_type IN ('core', 'condition', 'method', 'pitfall')", name="ck_teaching_facet_type"),
+        CheckConstraint("status IN ('suggested', 'confirmed')", name="ck_teaching_facet_status"),
+        CheckConstraint("evidence_source IN ('content', 'answer_markdown', 'review', 'inferred')", name="ck_teaching_facet_source"),
+        CheckConstraint("confidence IS NULL OR (confidence >= 0 AND confidence <= 1)", name="ck_teaching_facet_confidence"),
+        CheckConstraint("position >= 0", name="ck_teaching_facet_position"),
+        CheckConstraint("(evidence_quote = '' AND evidence_source = 'inferred') OR (evidence_quote != '' AND evidence_source != 'inferred')", name="ck_teaching_facet_evidence"),
+        Index("idx_teaching_facets_course_type", "course_id", "facet_type", "question_id"),
+    )
+    id = Column(Integer, primary_key=True)
+    question_id = Column(Integer, ForeignKey("questions.id", ondelete="CASCADE"), nullable=False, index=True)
+    course_id = Column(String(64), nullable=False)
+    facet_type = Column(String(20), nullable=False)
+    content = Column(Text, nullable=False)
+    evidence_source = Column(String(30), nullable=False)
+    evidence_quote = Column(Text, nullable=False, default="")
+    status = Column(String(20), nullable=False, default="suggested")
+    confidence = Column(Float, nullable=True)
+    origin = Column(Text, nullable=False)
+    position = Column(Integer, nullable=False, default=0)
+
+    def to_dict(self):
+        return {key: getattr(self, key) for key in (
+            "facet_type", "content", "evidence_source", "evidence_quote",
+            "status", "confidence", "origin", "position",
+        )}
 
 
 class QuestionSourceLabel(Base):
@@ -1025,9 +1098,9 @@ def init_db():
         engine,
         pre_migration_backup=(pre_migration_backup or migration_result.get("backup")),
     ))
-    from qsmith.curriculum.knowledge_points import seed_catalog
+    from qsmith.curriculum.knowledge_points import seed_all_catalogs
     with sessionmaker(bind=engine)() as catalog_session:
-        seed_catalog(catalog_session)
+        seed_all_catalogs(catalog_session)
         catalog_session.commit()
     configure_sqlite_wal(engine)
     if (migration_result.get("from_version") != migration_result.get("to_version")

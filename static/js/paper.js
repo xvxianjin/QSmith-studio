@@ -46,6 +46,7 @@
             question_type: '',
             difficulty: '',
             exam_type: '',
+            topic: '',
             keyword: '',
             knowledge_point_codes: [],
             knowledge_point_mode: 'any',
@@ -604,7 +605,7 @@
     function paperFilterCount() {
         const f = window.PaperStore.filters;
         const points = KnowledgePointState.filter('paper');
-        return ['compulsory', 'chapter', 'knowledge', 'question_type', 'difficulty', 'exam_type'].filter(key => f[key]).length
+        return ['compulsory', 'chapter', 'knowledge', 'question_type', 'difficulty', 'exam_type', 'topic'].filter(key => f[key]).length
             + activePaperSearchRules().length + (f.sub_knowledge?.length ? 1 : 0)
             + (points.knowledge_point_codes?.length || points.knowledge_point_unlabeled ? 1 : 0);
     }
@@ -682,7 +683,7 @@
         if (!meta && open) window.loadPaperReferenceExams();
     };
     window.clearPaperFilters = function () {
-        Object.assign(window.PaperStore.filters, {compulsory:'', chapter:'', knowledge:'', sub_knowledge:[], sub_knowledge_mode:'any', question_type:'', difficulty:'', exam_type:''});
+        Object.assign(window.PaperStore.filters, {compulsory:'', chapter:'', knowledge:'', sub_knowledge:[], sub_knowledge_mode:'any', question_type:'', difficulty:'', exam_type:'', topic:''});
         window.PaperStore.keywordRules = [];
         KnowledgePointState.setFilter('paper', {knowledge_point_codes:[], knowledge_point_mode:'any', knowledge_point_role:'main',
             knowledge_point_status:'all', knowledge_point_unlabeled:false});
@@ -693,7 +694,7 @@
         clearTimeout(filterDebounceTimer);
         cancelBankQuestionsFetch();
         const f = window.PaperStore.filters;
-        Object.assign(f, {compulsory:'', chapter:'', knowledge:'', sub_knowledge:[], sub_knowledge_mode:'any', exam_type:''});
+        Object.assign(f, {compulsory:'', chapter:'', knowledge:'', sub_knowledge:[], sub_knowledge_mode:'any', exam_type:'', topic:''});
         const pagination = window.PaperStore.streamPagination.all;
         Object.assign(pagination, {page:1, total:null, totalPages:1, loading:false, error:'', retryPage:1});
         window.PaperStore.bankQuestions = [];
@@ -1020,6 +1021,9 @@
         if (f.exam_type) {
             params.append('exam_type', f.exam_type);
         }
+        if (f.topic) {
+            params.append('topic', f.topic);
+        }
         (f.sub_knowledge || []).forEach(path => params.append('sub_knowledge', JSON.stringify(path)));
         if ((f.sub_knowledge || []).length) {
             params.append('sub_knowledge_mode', f.sub_knowledge_mode || 'any');
@@ -1161,7 +1165,6 @@
         difficulties.forEach(d => {
             diffOptions += `<option value="${escapeHtml(d.value)}" ${f.difficulty === d.value ? 'selected' : ''}>${escapeHtml(d.label)}</option>`;
         });
-
         container.innerHTML = `
             <div class="question-filter-anchor">
                 <div class="workspace-command-bar paper-command-bar">
@@ -1185,6 +1188,7 @@
                             <label>题型<select id="paperFilterType" class="glass-select" onchange="onPaperFilterChange('question_type', this.value)">${qTypeOptions}</select></label>
                             <label>难度<select id="paperFilterDifficulty" class="glass-select" onchange="onPaperFilterChange('difficulty', this.value)">${diffOptions}</select></label>
                             <label>真题类型<select id="paperFilterExamType" class="glass-select" onchange="onPaperFilterChange('exam_type', this.value)"><option value="">全部来源</option><option value="real_exam" ${f.exam_type === 'real_exam' ? 'selected' : ''}>真题</option><option value="practice" ${f.exam_type === 'practice' ? 'selected' : ''}>非真题</option><option value="unknown" ${f.exam_type === 'unknown' ? 'selected' : ''}>未判定</option></select></label>
+                            <label>专题<input id="paperFilterTopic" list="questionTopicSuggestions" value="${escapeHtml(f.topic || '')}" class="glass-input" autocomplete="off" placeholder="专题、别名或近义说法" onchange="onPaperFilterChange('topic', this.value.trim())" onkeydown="if(event.key==='Enter'&&!event.isComposing){this.blur();}"></label>
                             <label>附加章节匹配<select id="paperSubKnowledgeMode" class="glass-select" onchange="onPaperFilterChange('sub_knowledge_mode', this.value)"><option value="any" ${f.sub_knowledge_mode !== 'all' ? 'selected' : ''}>命中任一</option><option value="all" ${f.sub_knowledge_mode === 'all' ? 'selected' : ''}>同时包含</option></select></label>
                             <details id="paperSubKnowledgePicker" class="sub-knowledge-picker">
                                 <summary id="paperSubKnowledgeSummary" class="sub-knowledge-trigger">
@@ -1499,6 +1503,7 @@
             question_type: f.question_type,
             difficulty: f.difficulty,
             exam_type: f.exam_type,
+            topic: f.topic,
             sub_knowledge: f.sub_knowledge || [],
             sub_knowledge_mode: f.sub_knowledge_mode || 'any',
             keyword: f.keyword,
@@ -2154,6 +2159,10 @@
             const primaryPath = [q.category_compulsory, q.category_chapter, q.category_knowledge].filter(Boolean).join(' · ');
             const additionalPathBadges = typeof window.renderSubKnowledgeBadges === 'function'
                 ? window.renderSubKnowledgeBadges(q.sub_knowledge, true) : '';
+            const semanticTopicBadges = (Array.isArray(q.topic_matches) ? q.topic_matches : [])
+                .slice(0, 4)
+                .map(topic => `<span class="ui-tag ui-tag-warn" title="${escapeHtml(topic.domain || '专题')}"><i class="fa-solid fa-tag text-[8px]" aria-hidden="true"></i>${escapeHtml(topic.name || '')}</span>`)
+                .join('');
             seedPaperAnswerCache(q);
             const { answerExpanded, answerLoading, hasAnswer, answerBodyHtml } = getPaperQuestionAnswerState(q);
 
@@ -2225,6 +2234,7 @@
                         <span class="paper-resource-category" title="${escapeHtml(primaryPath)}">${escapeHtml(primaryPath)}</span>
                         <span class="paper-resource-exam-type" title="真题类型">${escapeHtml(examLabel)}</span>
                         ${additionalPathBadges}
+                        ${semanticTopicBadges}
                         ${usageCount ? `<span class="paper-resource-usage">引用 ${escapeHtml(usageCount)} 次</span>` : ''}
                     </div>
                     ${questionSource ? `<p class="paper-resource-source" data-tooltip="${escapeHtml(questionSource)}" data-tooltip-variant="paper-source"><span class="paper-resource-source-text">来源：${escapeHtml(questionSource)}</span></p>` : ''}
@@ -2497,6 +2507,9 @@
                 // The drag placeholder changes block heights. Keep pages still
                 // until drop/cancel removes it and renders the final cart.
                 if (draggedItemData) return;
+                // A resize pointer owns the live image width. Repaginating now
+                // would move the page under the pointer; the commit rerenders.
+                if (sheet.querySelector('.mb-image-resizer.is-resizing')) return;
                 if (window.activeA4PaginationFrame) return;
                 if (typeof requestAnimationFrame === 'function') {
                     const frame = requestAnimationFrame(() => {
@@ -2875,12 +2888,24 @@
 
     const imageLayoutWrites = Object.create(null);
 
-    function savePaperImageLayouts(question, nextLayouts, previousLayouts) {
+    function focusPaperImageResizeHandle(qid, key) {
+        if (!key) return;
+        const item = document.querySelector(`.paper-q-item[data-qid="${qid}"]`);
+        if (!item) return;
+        const wrapper = Array.from(item.querySelectorAll('.mb-image-resizer')).find(candidate => {
+            const image = candidate.querySelector('img');
+            return image && window.ImageLayoutTools.key(image.getAttribute('src')) === key;
+        });
+        wrapper?.querySelector('.mb-image-resize-handle')?.focus({preventScroll: true});
+    }
+
+    function savePaperImageLayouts(question, nextLayouts, previousLayouts, focusKey = '') {
         if (!question || !question.id) return;
         const qid = Number(question.id);
         const normalized = window.ImageLayoutTools.normalize(nextLayouts);
         question.image_layouts = normalized;
         rerenderFigureLayoutPreviews();
+        focusPaperImageResizeHandle(qid, focusKey);
         const write = (imageLayoutWrites[qid] || Promise.resolve())
             .catch(() => undefined)
             .then(() => {
@@ -2895,11 +2920,13 @@
                 }
                 question.image_layouts = window.ImageLayoutTools.normalize(data.image_layouts || normalized);
                 rerenderFigureLayoutPreviews();
+                focusPaperImageResizeHandle(qid, focusKey);
             })
             .catch(error => {
                 if (window.PaperStore.questionsMap[qid] === question) {
                     question.image_layouts = window.ImageLayoutTools.normalize(previousLayouts || {});
                     rerenderFigureLayoutPreviews();
+                    focusPaperImageResizeHandle(qid, focusKey);
                 }
                 console.error('Update question image layout failed:', error);
                 if (window.showToast) window.showToast(`题目配图位置保存失败：${error.message}`, 'error');
@@ -2914,13 +2941,16 @@
             const qid = parseInt(item.dataset.qid, 10);
             const question = window.PaperStore.questionsMap[qid];
             if (!qid || !question) return;
-            window.QSmithImageResize.mount(item, question.image_layouts || {}, (key, layout) => {
+            window.QSmithImageResize.mount(item, question.image_layouts || {}, (key, layout, image, options = {}) => {
                 const current = window.PaperStore.questionsMap[qid];
                 if (current !== question) return;
                 const previous = {...(question.image_layouts || {})};
                 savePaperImageLayouts(question,
-                    {...(question.image_layouts || {}), [key]: layout}, previous);
-            }, {resize: false, placement: true, skipSelector: '[data-figure-align-qid]'});
+                    {...(question.image_layouts || {}), [key]: layout}, previous,
+                    options.focusHandle ? key : '');
+            }, {placement: true, placementSkipSelector: '[data-figure-align-qid]',
+                containerSelector: '.paper-q-item',
+                getScale: () => Number(sheet.dataset.paperPreviewZoom) || 1});
         });
     }
 

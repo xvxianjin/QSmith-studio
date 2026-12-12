@@ -699,6 +699,7 @@
 
         // Global variables
         let categoryTree = {};
+        let questionTopics = [];
         let systemMetadata = { question_types: [], difficulties: [], curriculum: {} };
         let uploadedImages = [];
         let uploadedAnswerImages = [];
@@ -2175,6 +2176,40 @@
             return collectNumberRows('#settingsTimeoutRows [data-limit-field]', EDITABLE_TIMEOUT_LABELS);
         }
 
+        function populateQuestionTopicOptions() {
+            const topics = Array.from(new Set(questionTopics)).sort((a, b) => a.localeCompare(b, 'zh-CN'));
+            const filter = document.getElementById('filterTopic');
+            if (filter && filter.tagName === 'SELECT') {
+                const selected = filter.value;
+                filter.innerHTML = '<option value="">全部专题</option>';
+                topics.forEach(topic => {
+                    const option = document.createElement('option');
+                    option.value = topic;
+                    option.textContent = topic;
+                    filter.appendChild(option);
+                });
+                filter.value = topics.includes(selected) ? selected : '';
+            }
+            const suggestions = document.getElementById('questionTopicSuggestions');
+            if (suggestions) {
+                suggestions.replaceChildren();
+                topics.forEach(topic => {
+                    const option = document.createElement('option');
+                    option.value = topic;
+                    suggestions.appendChild(option);
+                });
+            }
+            const paperSuggestions = document.getElementById('paperQuestionTopicSuggestions');
+            if (paperSuggestions) {
+                paperSuggestions.replaceChildren();
+                topics.forEach(topic => {
+                    const option = document.createElement('option');
+                    option.value = topic;
+                    paperSuggestions.appendChild(option);
+                });
+            }
+        }
+
         // Load Categories from Database to Autocomplete Selects
         function loadCategories(options = {}) {
             const reloadCurrentQuestion = options.reloadCurrentQuestion === true;
@@ -2195,15 +2230,24 @@
                     const categoryParams = new URLSearchParams();
                     if (window.QSmithCourse) window.QSmithCourse.appendTo(categoryParams);
                     const query = categoryParams.toString();
-                    return fetch('/api/categories' + (query ? '?' + query : ''));
+                    return Promise.all([
+                        fetch('/api/categories' + (query ? '?' + query : '')).then(r => {
+                            if (!r.ok) throw new Error(`HTTP 状态码异常: ${r.status}`);
+                            return r.json();
+                        }),
+                        fetch('/api/question-topics' + (query ? '?' + query : '')).then(r => {
+                            if (!r.ok) throw new Error(`专题列表状态异常: ${r.status}`);
+                            return r.json();
+                        }).catch(error => {
+                            console.warn('专题列表暂不可用', error);
+                            return {topics: []};
+                        })
+                    ]);
                 })
-                .then(r => {
-                    if (!r.ok) {
-                        throw new Error(`HTTP 状态码异常: ${r.status}`);
-                    }
-                    return r.json();
-                })
-                .then(async data => {
+                .then(async ([data, topicPayload]) => {
+                    questionTopics = Array.isArray(topicPayload?.topics) ? topicPayload.topics.filter(topic => typeof topic === 'string') : [];
+                    window.questionTopics = questionTopics;
+                    populateQuestionTopicOptions();
                     categoryTree = data;
                     window.categoryTree = data;
                     window.systemMetadata = systemMetadata;

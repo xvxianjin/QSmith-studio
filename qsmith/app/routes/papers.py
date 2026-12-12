@@ -27,6 +27,7 @@ def ai_select_paper(payload: dict, db: _core.Session=_core.Depends(_core.get_db)
     from qsmith.papers.paper_selection import parse_selection_request, build_reference_context, collect_candidates, select_local_candidates
     from qsmith.papers.paper_selection_ai import candidate_prompt_items, parse_selection_response, checked_selection, selection_summary, candidate_revision, review_shortlist, prepare_full_review, changed_review_image_ids, MAX_REVIEW_CANDIDATES
     from qsmith.questions.question_search import apply_question_search, apply_question_search_rules
+    from qsmith.questions.question_topics import apply_question_topic_filter, resolve_topic_query, topic_matches_for_questions
     from qsmith.papers.paper_standards import build_paper_standard_context
     from qsmith.papers.paper_standard_alignment import validate_standard_alignment, standard_analysis_text
     course = _core.require_question_course(payload.get('course_id') or 'cn_hs_math')
@@ -36,7 +37,7 @@ def ai_select_paper(payload: dict, db: _core.Session=_core.Depends(_core.get_db)
         request = parse_selection_request(payload)
         prompt = payload.get('prompt', '').strip()
         scope_topics = [] if _core.re.search('整卷|全卷|高考卷|仿真卷|其中', prompt) else request['topics']
-        for field in ('compulsory', 'chapter', 'knowledge', 'difficulty', 'keyword', 'question_type', 'exam_type'):
+        for field in ('compulsory', 'chapter', 'knowledge', 'difficulty', 'keyword', 'question_type', 'exam_type', 'topic'):
             if not isinstance(payload.get(field, ''), str):
                 raise ValueError('组卷筛选条件须为文字。')
         reference_mode = payload.get('reference_mode', 'recent_gaokao')
@@ -51,6 +52,10 @@ def ai_select_paper(payload: dict, db: _core.Session=_core.Depends(_core.get_db)
             query = query.filter(~_core.Question.question_type.in_(request['excluded_question_types']))
         if payload.get('difficulty'):
             query = query.filter(_core.Question.difficulty == payload['difficulty'])
+        topic_plan = resolve_topic_query(payload.get('topic'), course['id']) if payload.get('topic') else None
+        query = apply_question_topic_filter(
+            query, payload.get('topic'), course_id=course['id'], plan=topic_plan,
+        )
         sub_paths = _core.normalize_sub_knowledge(payload.get('sub_knowledge', []))
         query = _core.apply_curriculum_filters(query, payload.get('compulsory', ''), payload.get('chapter', ''), payload.get('knowledge', ''), sub_knowledge=sub_paths, sub_knowledge_mode=payload.get('sub_knowledge_mode', 'any'))
         exam_type = str(payload.get('exam_type') or '').strip().lower()
@@ -225,7 +230,8 @@ def ai_select_paper(payload: dict, db: _core.Session=_core.Depends(_core.get_db)
             reasons.append(item['text_unavailable_reason'])
         if reasons:
             ai_analysis += '未完整复读原因：' + '、'.join(reasons) + '。'
-    return {'status': 'success', 'data': [{**q.to_dict(resolved_curriculum), 'seq_num': sequence.get(q.id)} for q in selected], 'count': len(selected), 'ai_analysis': ai_analysis, 'model_used': model_label, 'fallback': engine_name == 'local', 'selection_engine': engine_name, 'warnings': list(dict.fromkeys(warnings)), 'selection_summary': summary, 'selection_reading': reading, 'standard_context': standard_context, 'standards_alignment': standards_alignment, 'reference_profile': reference}
+    selected_topics = topic_matches_for_questions(db, course['id'], [q.id for q in selected])
+    return {'status': 'success', 'data': [{**q.to_dict(resolved_curriculum), 'seq_num': sequence.get(q.id), 'topic_matches': selected_topics.get(q.id, [])} for q in selected], 'count': len(selected), 'ai_analysis': ai_analysis, 'model_used': model_label, 'fallback': engine_name == 'local', 'selection_engine': engine_name, 'warnings': list(dict.fromkeys(warnings)), 'selection_summary': summary, 'selection_reading': reading, 'standard_context': standard_context, 'standards_alignment': standards_alignment, 'reference_profile': reference}
 
 @router.get('/api/paper/questions')
 def get_paper_questions(ids: str='', course_id: str='cn_hs_math', curriculum_id: _core.Optional[str]=None, db: _core.Session=_core.Depends(_core.get_db)):
@@ -242,7 +248,9 @@ def get_paper_questions(ids: str='', course_id: str='cn_hs_math', curriculum_id:
         q_map = {q.id: q.to_dict(curriculum_id) for q in questions}
         refs_by_id = _core.reference_payloads(db, questions)
         seq_map = _core.get_seq_mapping(db, id_list)
-        result = [{**q_map[qid], 'question_references': refs_by_id.get(qid, []), 'seq_num': seq_map.get(qid)} for qid in id_list if qid in q_map]
+        from qsmith.questions.question_topics import topic_matches_for_questions
+        topic_matches = topic_matches_for_questions(db, course['id'], list(q_map))
+        result = [{**q_map[qid], 'question_references': refs_by_id.get(qid, []), 'seq_num': seq_map.get(qid), 'topic_matches': topic_matches.get(qid, [])} for qid in id_list if qid in q_map]
         return {'status': 'success', 'data': result}
     except Exception as e:
         return _core.JSONResponse(content={'status': 'error', 'message': str(e)}, status_code=500)

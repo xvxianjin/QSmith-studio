@@ -19,14 +19,14 @@ LEGACY_COLUMNS = (
 )
 
 
-def _reader():
+def _reader(course_id="cn_hs_math"):
     # A local terminal can open local files. HTTP adapters omit local paths.
-    return AgentReader(db_path=DB_PATH, include_local_paths=True)
+    return AgentReader(db_path=DB_PATH, include_local_paths=True, course_id=course_id)
 
 
-def get_association_group(question_id):
+def get_association_group(question_id, *, course_id="cn_hs_math"):
     """Return the existing group without opening a writable connection."""
-    with _reader() as reader:
+    with _reader(course_id) as reader:
         return reader.association_group(question_id)
 
 
@@ -69,7 +69,7 @@ def _search_page(reader, *, limit=20, page=1, **filters):
 
 
 def search_questions(query=None, qtype=None, difficulty=None, limit=50,
-                     with_answers=False, associated_to_id=None):
+                     with_answers=False, associated_to_id=None, *, course_id="cn_hs_math"):
     """Compatibility API: return the original twelve-column tuple layout.
 
     As before, ``with_answers`` controls presentation in the CLI, not which
@@ -77,7 +77,7 @@ def search_questions(query=None, qtype=None, difficulty=None, limit=50,
     """
     if limit == 0:
         return []
-    with _reader() as reader:
+    with _reader(course_id) as reader:
         result = _search_page(
             reader, query=query or "", qtype=qtype or "",
             difficulty=difficulty or "", limit=-1 if limit is None else limit,
@@ -115,7 +115,7 @@ class AgentArgumentParser(argparse.ArgumentParser):
 
 def build_parser():
     parser = AgentArgumentParser(
-        description="只读检索数学题库，按知识点找题、按ID取题和读取图片清单。"
+        description="按课程只读检索题库，按知识点找题、按ID取题和读取图片清单。"
     )
     parser.add_argument("-q", "--query", help="字面关键词；保留原册/章/小节、正文、来源和标签检索")
     parser.add_argument("-t", "--type", dest="qtype", help="题型值；通过 --capabilities 查看当前可用值")
@@ -125,13 +125,16 @@ def build_parser():
     parser.add_argument("-r", "--related-to", type=int, help="查找与指定稳定题目ID同组的其他题")
     parser.add_argument("--format", choices=("markdown", "json"), default="markdown")
     parser.add_argument("--source", default="", help="来源包含的字面文字")
+    parser.add_argument("--course-id", default="cn_hs_math", help="课程范围；默认 cn_hs_math")
     parser.add_argument("--compulsory", default="", help="精确册名")
     parser.add_argument("--chapter", default="", help="精确章节名称")
     parser.add_argument("--knowledge", default="", help="精确教材小节名称")
     parser.add_argument("--knowledge-point", action="append", default=[], help="独立知识点编码，可重复传入")
     parser.add_argument("--knowledge-query", default="", help="按知识点名称、原名、别名或编码搜索")
+    parser.add_argument("--teaching-query", default="", help="按已保存知识点、标注依据和教学要素检索")
     parser.add_argument("--knowledge-mode", choices=("any", "all"), default="any")
-    parser.add_argument("--knowledge-role", choices=("main", "all"), default="main")
+    parser.add_argument("--knowledge-role", choices=("main", "auxiliary", "all"), default="main")
+    parser.add_argument("--knowledge-status", choices=("all", "confirmed", "suggested"), default="all")
     parser.add_argument("--version-code", help="教材版本；省略时使用现有活跃版本")
     parser.add_argument("--page", type=int, default=1)
     parser.add_argument("--sort", choices=("asc", "desc"), default="desc")
@@ -168,13 +171,15 @@ def _read(reader, args):
                 args.knowledge_point, args.knowledge_query, args.qtype, args.difficulty,
                 args.related_to is not None, args.profile, args.with_answers, args.version_code,
                 args.page != 1, args.limit is not None, args.sort != "desc", args.no_seq_num,
-                args.knowledge_mode != "any", args.knowledge_role != "main")):
+                args.knowledge_mode != "any", args.knowledge_role != "main", args.knowledge_status != "all",
+                args.teaching_query)):
             raise ValueError("--capabilities 读取全库能力，不能同时使用题目筛选、分层或分页参数")
         return reader.capabilities(), "capabilities", False
     if args.catalog:
         if any((ids, args.source, args.knowledge_point, args.qtype, args.difficulty,
                 args.related_to is not None, args.profile, args.with_answers, args.no_seq_num,
-                args.sort != "desc", args.knowledge_mode != "any", args.knowledge_role != "main")):
+                args.sort != "desc", args.knowledge_mode != "any", args.knowledge_role != "main",
+                args.knowledge_status != "all", args.teaching_query)):
             raise ValueError("--catalog 查询知识点目录，不支持题目ID、来源、题型、难度或详情参数")
         if not 1 <= limit <= 100:
             raise ValueError("知识点目录每页数量必须在1到100之间")
@@ -191,7 +196,7 @@ def _read(reader, args):
                 args.related_to is not None, args.profile, args.with_answers, args.no_seq_num,
                 args.version_code, args.page != 1, args.limit is not None,
                 args.sort != "desc", args.knowledge_mode != "any",
-                args.knowledge_role != "main")):
+                args.knowledge_role != "main", args.knowledge_status != "all", args.teaching_query)):
             raise ValueError("--assets 只读取指定ID的图片清单，不能同时使用搜索、分层或分页参数")
         return reader.assets(ids), "assets", False
 
@@ -207,7 +212,8 @@ def _read(reader, args):
                 args.knowledge, args.knowledge_point, args.knowledge_query,
                 args.qtype, args.difficulty, args.related_to is not None,
                 args.page != 1, args.limit is not None, args.sort != "desc",
-                args.knowledge_mode != "any", args.knowledge_role != "main")):
+                args.knowledge_mode != "any", args.knowledge_role != "main", args.knowledge_status != "all",
+                args.teaching_query)):
             raise ValueError("--ids 按指定ID读取，不能同时使用搜索筛选条件")
         result = reader.get_questions(
             ids, profile=profile, include_answers=include_answers,
@@ -220,6 +226,8 @@ def _read(reader, args):
             knowledge=args.knowledge, knowledge_point_codes=args.knowledge_point,
             knowledge_query=args.knowledge_query, knowledge_point_mode=args.knowledge_mode,
             knowledge_point_role=args.knowledge_role, qtype=args.qtype or "",
+            knowledge_point_status=args.knowledge_status,
+            teaching_query=args.teaching_query,
             difficulty=args.difficulty or "", related_to=args.related_to,
             profile=profile, include_answers=include_answers, sort=args.sort,
             version_code=args.version_code, include_seq_num=include_seq_num,
@@ -270,6 +278,25 @@ def _markdown(result, action, include_answers):
                 f"{point.get('name', '')} [{point.get('code', '')}] ({point.get('role', '')})"
                 for point in item["knowledge_points"]
             ))
+        if result.get("teaching_order"):
+            evidence = item["teaching_evidence"]
+            state = evidence["annotation_state"]
+            print(f"- **标注审核**: {state['state']} / {state['review_status']}")
+            if state["stale_reasons"]:
+                print("- **标注状态原因**: " + "、".join(state["stale_reasons"]))
+            if item.get("teaching_match_reasons"):
+                print("- **检索命中**: " + "；".join(
+                    f"{reason['field']}: {reason['query']}" for reason in item["teaching_match_reasons"]
+                ))
+            for point in evidence["knowledge_points"]:
+                print(f"- **知识点依据**: {point['name']} [{point['code']}]；范围：{point.get('scope') or '未记录'}")
+                print(f"  证据来源：{point.get('evidence_source') or '未记录'}；证据：{point.get('evidence') or '未记录'}；理由：{point.get('reason') or '未记录'}")
+            for facet in evidence["facets"]:
+                print(f"- **{facet['facet_type']}**: {facet['content']}；标注状态：{facet['status']}")
+                if facet["evidence_source"] == "inferred" or not facet["evidence_quote"]:
+                    print("  推断性标注，无原文引文。")
+                else:
+                    print(f"  原文引文（{facet['evidence_source']}）：{facet['evidence_quote']}")
         print("\n#### 【题干】\n" + (item.get("content") or item.get("content_preview") or "") + "\n")
         if include_answers:
             if item.get("answer_markdown"):
@@ -304,7 +331,7 @@ def main(argv=None):
     )
     args = parser.parse_args(arguments)
     try:
-        with _reader() as reader:
+        with _reader(args.course_id) as reader:
             result, action, include_answers = _read(reader, args)
         if args.format == "json":
             print(json.dumps(result, ensure_ascii=False, separators=(",", ":")))

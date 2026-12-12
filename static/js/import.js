@@ -4312,18 +4312,68 @@
             return true;
         }
 
-        async function ensureImportPageImages(searchText = '') {
+        function parsedQuestionCropSourceSearchText(question, options = {}) {
+            const mode = ['question', 'options', 'answer'].includes(options?.reocrMode)
+                ? options.reocrMode : '';
+            if (!mode) return '';
+            const review = question?.source_review && typeof question.source_review === 'object'
+                ? question.source_review : {};
+            const choicesBlock = value => {
+                const match = String(value || '').match(/\\begin\{choices\}[\s\S]*?\\end\{choices\}/);
+                return match ? match[0] : '';
+            };
+            let sourceText = '';
+            if (mode === 'answer') {
+                sourceText = String(review.source_answer_excerpt || question?.answer_markdown || '');
+            } else if (mode === 'options') {
+                sourceText = choicesBlock(review.source_excerpt) || choicesBlock(question?.content);
+            } else {
+                const excerpt = String(review.source_excerpt || '');
+                const answerExcerpt = String(review.source_answer_excerpt || '');
+                sourceText = (answerExcerpt && excerpt.includes(answerExcerpt)
+                    ? excerpt.slice(0, excerpt.indexOf(answerExcerpt))
+                    : excerpt) || String(question?.content || '');
+            }
+            sourceText = sourceText.trim();
+            if (sourceText.length < 8) return sourceText;
+            // The backend treats the two parts as text immediately before and
+            // after a target line. Splitting a whole question keeps its middle
+            // in view instead of fitting the line after its final option.
+            const middle = Math.floor(sourceText.length / 2);
+            let splitAt = middle;
+            let splitChosen = false;
+            for (let distance = 0; distance < Math.min(80, sourceText.length); distance += 1) {
+                for (const candidate of [middle - distance, middle + distance]) {
+                    if (candidate <= 0 || candidate >= sourceText.length) continue;
+                    if (/[\s\\{}，。；：,.!?]/.test(sourceText[candidate - 1])) {
+                        splitAt = candidate;
+                        splitChosen = true;
+                        break;
+                    }
+                }
+                if (splitChosen) break;
+            }
+            return sourceText.slice(0, splitAt) + '\x00' + sourceText.slice(splitAt);
+        }
+
+        async function ensureImportPageImages(searchText = '', pageNumberHint = null) {
             const hasImages = Boolean(window.pdfPageImages?.length);
             if (hasImages && !searchText) return {ready: true, pageNumber: null, focusBox: null};
             const taskId = window.currentPdfTaskId;
             if (!taskId) return false;
+            const pageNumber = Number(pageNumberHint);
+            const validPageNumber = Number.isSafeInteger(pageNumber) && pageNumber > 0;
             const response = await fetch('/api/document/source-pages', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
                     'X-Local-Token': localStorage.getItem('local_token') || ''
                 },
-                body: JSON.stringify({task_id: taskId, ...(searchText ? {search_text: searchText} : {})})
+                body: JSON.stringify({
+                    task_id: taskId,
+                    ...(searchText ? {search_text: searchText} : {}),
+                    ...(validPageNumber ? {page_number: pageNumber} : {})
+                })
             });
             const data = await response.json().catch(() => ({}));
             if (!response.ok || data.status !== 'success'
@@ -4344,18 +4394,55 @@
             const question = parsedQuestionsData[questionIndex];
             const card = document.getElementById(`parsed-card-${questionIndex}`);
             if (!question || !card || card.__sourceQuestion !== question) return;
-            if (!window.pdfPageImages?.length) {
-                showToast('正在渲染原文档页面，请稍候…', 'info');
-                ensureImportPageImages().then(ready => {
+            const reocrMode = ['question', 'options', 'answer'].includes(options.reocrMode)
+                ? options.reocrMode : '';
+            if (reocrMode === 'options') {
+                const questionType = card.querySelector('.card-qtype')?.value || question.question_type;
+                if (!['single_choice', 'multi_choice'].includes(questionType)) {
+                    showToast('只有选择题支持选项重识别。', 'info');
+                    return;
+                }
+            }
+            const sourceSearchText = parsedQuestionCropSourceSearchText(question, {...options, reocrMode});
+            const locateSource = Boolean(sourceSearchText && window.currentPdfTaskId
+                && options.sourceFocusResolved !== true && !validPdfCropFocusBox(options.focusBox));
+            if (!window.pdfPageImages?.length || locateSource) {
+                showToast(locateSource ? '正在定位原页并放大…' : '正在渲染原文档页面，请稍候…', 'info');
+                const pageNumberHint = parsedQuestionCropPageNumber(question, options, questionIndex);
+                const openWithoutFocus = () => {
+                    if (!window.pdfPageImages?.length
+                            || card.__sourceQuestion !== parsedQuestionsData[questionIndex]
+                            || card !== document.getElementById(`parsed-card-${questionIndex}`)) return false;
+                    openPdfCropModalForQuestion(questionIndex, {
+                        ...options,
+                        ...(pageNumberHint ? {pageNumber: pageNumberHint} : {}),
+                        sourceFocusResolved: true
+                    });
+                    return true;
+                };
+                ensureImportPageImages(locateSource ? sourceSearchText : '', pageNumberHint).then(ready => {
                     if (!ready) {
-                        showToast('当前导入没有可用于截图的原页。', 'info');
+                        if (!openWithoutFocus()) showToast('当前导入没有可用于截图的原页。', 'info');
                         return;
                     }
                     if (card.__sourceQuestion !== parsedQuestionsData[questionIndex]
                             || card !== document.getElementById(`parsed-card-${questionIndex}`)) return;
-                    openPdfCropModalForQuestion(questionIndex, options);
+                    const locatedPage = Number.isSafeInteger(ready.pageNumber) && ready.pageNumber > 0
+                        ? ready.pageNumber : null;
+                    const focusBox = locatedPage && validPdfCropFocusBox(ready.focusBox)
+                        && pdfFigureReviewPageIndex(locatedPage) >= 0 ? ready.focusBox : null;
+                    openPdfCropModalForQuestion(questionIndex, {
+                        ...options,
+                        ...(locateSource && locatedPage ? {pageNumber: locatedPage} : {}),
+                        ...(locateSource && focusBox ? {focusBox: [...focusBox]} : {}),
+                        ...(locateSource ? {sourceFocusResolved: true} : {})
+                    });
                 }).catch(error => {
-                    showToast(error.message || '无法取得原文档页面，暂时不能截图识别。', 'error');
+                    if (openWithoutFocus()) {
+                        showToast('原页定位失败，已改为按已知页码打开截图。', 'warning');
+                    } else {
+                        showToast(error.message || '无法取得原文档页面，暂时不能截图识别。', 'error');
+                    }
                 });
                 return;
             }
@@ -4368,14 +4455,6 @@
             const contentInput = card.querySelector('.card-content-textarea');
             const answerInput = card.querySelector('.card-answer-textarea');
             const snapshots = {content: String(contentInput?.value || ''), answer_markdown: String(answerInput?.value || '')};
-            const reocrMode = ['question', 'options', 'answer'].includes(options.reocrMode) ? options.reocrMode : '';
-            if (reocrMode === 'options') {
-                const questionType = card.querySelector('.card-qtype')?.value || question.question_type;
-                if (!['single_choice', 'multi_choice'].includes(questionType)) {
-                    showToast('只有选择题支持选项重识别。', 'info');
-                    return;
-                }
-            }
             const replacement = options.replacement || null;
             if (replacement && !pdfCropReplacementIsValid(question, snapshots, replacement)) {
                 showToast('插图位置已变化，请在最新预览中重新点击需要替换的图片。', 'info');
@@ -10597,6 +10676,7 @@
         window.closeParsedDuplicateReviewModal = closeParsedDuplicateReviewModal;
         window.associateRelatedQuestion = associateRelatedQuestion;
         window.clearRelatedQuestion = clearRelatedQuestion;
+        window.selectQuestionById = selectQuestionById;
 
 // 步骤状态从现有导入视图推导，不改变任务或折叠行为。
 (function bindImportWorkspaceSteps() {

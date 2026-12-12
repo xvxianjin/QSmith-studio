@@ -44,6 +44,7 @@
     <script src="/static/lib/dompurify/purify.min.js"></script>
 
     <link rel="stylesheet" href="/static/css/app.css">
+    <link rel="stylesheet" href="/static/css/teaching-search.css">
 </head>
 <body class="h-screen overflow-hidden text-slate-800 font-sans antialiased flex">
 
@@ -371,6 +372,12 @@
                         </span>
                         <input type="text" id="searchInput" aria-label="搜索题库" placeholder="搜索题干、解析、来源或标签（#题号）…"
                                class="glass-input w-full pl-8 pr-4 py-1.5 text-xs rounded-xl">
+                        <button type="button" id="teachingSearchOpen" class="teaching-search-trigger"
+                                aria-haspopup="dialog" aria-expanded="false" aria-controls="teachingSearchPanel"
+                                title="按教学目标检索当前课程" onclick="openTeachingSearch()">
+                            <i class="fa-solid fa-bullseye" aria-hidden="true"></i>
+                            <span>教学目标</span>
+                        </button>
                     </div>
                     <div id="bankViewSwitcher" class="ui-seg bank-view-switcher" role="group" aria-label="题库列表视图">
                         <button type="button" data-bank-view="card" aria-pressed="true" onclick="setBankViewMode('card')">卡片</button>
@@ -479,6 +486,12 @@
                                     <!-- Options will be injected here -->
                                 </div>
                             </div>
+                            <label>专题
+                                <input id="filterTopic" list="questionTopicSuggestions"
+                                       class="glass-input text-xs px-2.5 py-2.5 rounded-xl"
+                                       aria-label="专题" autocomplete="off"
+                                       placeholder="输入专题、别名或近义说法">
+                            </label>
                             <div id="bankKnowledgePointPicker" class="mb-knowledge-point-field"></div>
                         </div>
                         <div class="bank-keyword-filters" role="group" aria-labelledby="bankKeywordHeading">
@@ -517,6 +530,50 @@
                             </template>
                         </div>
                     </div>
+                </section>
+            </div>
+
+            <div id="teachingSearchPanel" class="teaching-search-overlay" hidden>
+                <section class="teaching-search-panel" role="dialog" aria-modal="true"
+                         aria-labelledby="teachingSearchTitle" tabindex="-1">
+                    <header class="teaching-search-header">
+                        <div class="teaching-search-heading">
+                            <h2 id="teachingSearchTitle" tabindex="-1">教学目标检索</h2>
+                            <p id="teachingSearchCourseHint">按当前课程检索已保存的教学目标与标注。</p>
+                        </div>
+                        <button type="button" id="teachingSearchClose" class="teaching-search-close"
+                                aria-label="关闭教学目标检索">
+                            <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+                        </button>
+                    </header>
+                    <form id="teachingSearchForm" class="teaching-search-form">
+                        <label for="teachingSearchQuery">教学目标</label>
+                        <textarea id="teachingSearchQuery" rows="3" maxlength="500"
+                                  aria-describedby="teachingSearchHelp"
+                                  placeholder="例如：理解牛顿第二定律，并能处理连接体问题"></textarea>
+                        <label for="teachingSearchDifficulty" class="teaching-search-filter-label">难度类型</label>
+                        <select id="teachingSearchDifficulty" class="teaching-search-filter">
+                            <option value="">全部难度</option>
+                            <option value="easy_error">易错题</option>
+                            <option value="normal">常规题（基础与典型）</option>
+                            <option value="challenge">挑战题</option>
+                            <option value="qiangji">强基题</option>
+                        </select>
+                        <div class="teaching-search-form-foot">
+                            <p id="teachingSearchHelp">只检索当前课程中已保存的教学目标、知识点标注与依据；不会调用模型，也不会自动加入题篮。</p>
+                            <button type="submit" id="teachingSearchSubmit" class="teaching-search-submit">
+                                <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                                <span>检索</span>
+                            </button>
+                        </div>
+                    </form>
+                    <div id="teachingSearchStatus" class="teaching-search-status" role="status" aria-live="polite"></div>
+                    <div id="teachingSearchResults" class="teaching-search-results"></div>
+                    <footer id="teachingSearchPager" class="teaching-search-pager" hidden>
+                        <button type="button" id="teachingSearchPrev">上一页</button>
+                        <span id="teachingSearchPageLabel">第 1 / 1 页</span>
+                        <button type="button" id="teachingSearchNext">下一页</button>
+                    </footer>
                 </section>
             </div>
 
@@ -721,14 +778,16 @@
 
                     <div id="editKnowledgePointPicker" class="mb-knowledge-point-field"></div>
 
-                    <!-- Row 3: Custom Tags -->
+                    <!-- Row 3: Topics -->
                     <div class="mt-3">
                         <label for="editTags" class="block text-xs font-medium text-slate-500 mb-1 flex items-center">
                             <i class="fa-solid fa-tags text-slate-400 mr-1"></i>
-                            <span>自定义标签 (Tag)</span>
+                            <span>专题（可多个，逗号分隔）</span>
                         </label>
-                        <input type="text" id="editTags" placeholder="如：高一, 期中, 真题 (使用逗号分隔)"
+                        <input type="text" id="editTags" list="questionTopicSuggestions"
+                               placeholder="如：动态平衡, 滑块与木板问题, 传送带问题"
                                class="glass-input w-full px-2.5 text-xs rounded-xl">
+                        <datalist id="questionTopicSuggestions"></datalist>
                     </div>
                 </div>
 
@@ -2666,6 +2725,7 @@
     <script src="/static/js/import.js"></script>
     <script src="/static/js/document-import-session.js"></script>
     <script src="/static/js/paper.js"></script>
+    <script src="/static/js/teaching-search.js"></script>
     <script src="/static/js/dashboard.js"></script>
     <script src="/static/js/workspace.js"></script>
     <script src="/static/js/command-palette.js"></script>

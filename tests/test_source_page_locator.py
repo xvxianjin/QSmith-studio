@@ -62,6 +62,25 @@ def test_source_focus_estimates_the_formula_band_between_prose():
     assert 200 <= center <= 800
 
 
+def test_sparse_source_text_still_produces_a_zoomable_focus_band():
+    task = {
+        "document_type": "pdf",
+        "pdf_source_pages": [
+            {"page_number": 1, "markdown": "Before formula prose d2 d1 After formula prose"},
+        ],
+    }
+
+    page_number, box = _find_source_focus(
+        "00000000-0000-0000-0000-000000000000",
+        task,
+        "Before formula prose\x00After formula prose\x00$d_2 < d_1$",
+    )
+
+    assert page_number == 1
+    assert box and len(box) == 4
+    assert box[3] - box[1] <= 300
+
+
 def test_word_focus_prefers_the_formula_line_when_prose_anchors_are_short():
     task = {
         "document_type": "docx",
@@ -161,3 +180,34 @@ def test_pdf_source_focus_matches_two_character_formula_exactly(monkeypatch):
     center = (box[1] + box[3]) / 2
     assert 300 <= center <= 420
     assert box[3] - box[1] < 120
+
+
+def test_known_source_page_recovers_focus_without_a_retained_text_map(monkeypatch):
+    import pymupdf as fitz
+
+    document = fitz.open()
+    page = document.new_page(width=595, height=842)
+    page.insert_text((72, 180), "Before formula prose", fontsize=12)
+    page.insert_text((72, 240), "qvB equals something", fontsize=12)
+    page.insert_text((72, 420), "After formula prose", fontsize=12)
+    payload = document.tobytes()
+    document.close()
+
+    class Store:
+        def source(self, task_id):
+            return payload
+
+    monkeypatch.setattr(app_module, "DOCUMENT_TASK_STORE", Store())
+    task = {"document_type": "pdf"}
+
+    page_number, box = _find_source_focus(
+        "00000000-0000-0000-0000-000000000000",
+        task,
+        "Before formula prose\x00After formula prose\x00$qv$",
+        page_number_hint=1,
+    )
+
+    assert page_number == 1
+    assert box and len(box) == 4
+    center = (box[1] + box[3]) / 2
+    assert 180 <= center <= 400

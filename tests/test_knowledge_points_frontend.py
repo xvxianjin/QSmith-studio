@@ -127,7 +127,8 @@ def test_paper_filters_share_semantics_without_touching_the_cart():
 
 
 def test_directory_caching_uses_the_current_curriculum_and_never_hydrates_labels():
-    loader = section(EDITOR, "async function loadKnowledgePointCatalog", "function reloadBankKnowledgePointFilters")
+    loader = (section(EDITOR, "function knowledgePointCourse", "function knowledgePointNode")
+              + section(EDITOR, "async function loadKnowledgePointCatalog", "function reloadBankKnowledgePointFilters"))
     extra = r"""
       const knowledgePointCatalogCache=new Map(),knowledgePointNames=new Map();
       let renders=0;const requests=[];
@@ -143,13 +144,14 @@ def test_directory_caching_uses_the_current_curriculum_and_never_hydrates_labels
       requests[1].resolve({ok:true,json:async()=>({items:[{code:'B1',name:'B目录'}],total:1})});await b;
       const rendered=renders;
       requests[0].resolve({ok:true,json:async()=>({items:[{code:'A1',name:'A目录'}],total:1})});await a;await aAgain;
-      assert.equal(renders,rendered);assert.equal(knowledgePointCatalogCache.get('B').items[0].code,'B1');
+      assert.equal(renders,rendered);assert.equal(knowledgePointCatalogCache.get(JSON.stringify(['cn_hs_math','B'])).items[0].code,'B1');
       assert.equal(KnowledgePointState.snapshot()[0].code,'1796');
     """, extra)
 
 
 def test_directory_fetches_every_page_before_publishing_or_marking_ready():
-    loader = section(EDITOR, "async function loadKnowledgePointCatalog", "function reloadBankKnowledgePointFilters")
+    loader = (section(EDITOR, "function knowledgePointCourse", "function knowledgePointNode")
+              + section(EDITOR, "async function loadKnowledgePointCatalog", "function reloadBankKnowledgePointFilters"))
     extra = r"""
       const knowledgePointCatalogCache=new Map(),knowledgePointNames=new Map();
       const requests=[];let renders=0;
@@ -168,21 +170,22 @@ def test_directory_fetches_every_page_before_publishing_or_marking_ready():
       await tick();
       assert.equal(requests.length,2);
       assert.equal(new URL(requests[1].url,'http://localhost').searchParams.get('offset'),'1000');
-      assert.equal(knowledgePointCatalogCache.get('A').ready,false);
-      assert.equal(knowledgePointCatalogCache.get('A').items.length,0);
+      assert.equal(knowledgePointCatalogCache.get(JSON.stringify(['cn_hs_math','A'])).ready,false);
+      assert.equal(knowledgePointCatalogCache.get(JSON.stringify(['cn_hs_math','A'])).items.length,0);
       assert.equal(knowledgePointNames.size,0);
       requests[1].resolve({ok:true,json:async()=>({items:[{code:'1000',name:'末页甲'},{code:'1001',name:'末页乙'}],total:1002,offset:1000,version_code:'A'})});
       const items=await pending;
       assert.equal(items.length,1002);assert.equal(new Set(items.map(p=>p.code)).size,1002);
-      assert.equal(knowledgePointCatalogCache.get('A').ready,true);
-      assert.deepEqual(knowledgePointCatalogCache.get('A').hierarchy,hierarchy);
-      assert.equal(knowledgePointNames.get('1001'),'末页乙');
+      assert.equal(knowledgePointCatalogCache.get(JSON.stringify(['cn_hs_math','A'])).ready,true);
+      assert.deepEqual(knowledgePointCatalogCache.get(JSON.stringify(['cn_hs_math','A'])).hierarchy,hierarchy);
+      assert.equal(knowledgePointNames.get(knowledgePointNameKey('1001')),'末页乙');
       await loadKnowledgePointCatalog();assert.equal(requests.length,2);
     """, extra)
 
 
 def test_directory_failure_keeps_the_last_complete_cache_and_never_accepts_partial_pages():
-    loader = section(EDITOR, "async function loadKnowledgePointCatalog", "function reloadBankKnowledgePointFilters")
+    loader = (section(EDITOR, "function knowledgePointCourse", "function knowledgePointNode")
+              + section(EDITOR, "async function loadKnowledgePointCatalog", "function reloadBankKnowledgePointFilters"))
     extra = r"""
       const knowledgePointCatalogCache=new Map(),knowledgePointNames=new Map();
       function knowledgePointVersion(){return window.activeCurriculumVersion;}
@@ -206,21 +209,22 @@ def test_directory_failure_keeps_the_last_complete_cache_and_never_accepts_parti
         [{items:[],total:0,hierarchy:[{compulsory:'册',chapter:'章',knowledge:'节',ancestors:['节']}]}]
       ];
       for (const pages of cases) {
-        knowledgePointCatalogCache.set('A',{ready:true,items:prior,promise:null});
+        knowledgePointCatalogCache.set(JSON.stringify(['cn_hs_math','A']),{ready:true,items:prior,promise:null});
         responses=pages;
         await assert.rejects(loadKnowledgePointCatalog(true));
-        const cached=knowledgePointCatalogCache.get('A');
+        const cached=knowledgePointCatalogCache.get(JSON.stringify(['cn_hs_math','A']));
         assert.equal(cached.ready,false);assert.deepEqual(cached.items,prior);assert.ok(cached.error);
-        assert.equal(knowledgePointNames.has('one'),false);
+        assert.equal(knowledgePointNames.has(knowledgePointNameKey('one')),false);
       }
       responses=[{items:[],total:0,offset:0,version_code:'A'}];
       assert.deepEqual(await loadKnowledgePointCatalog(true),[]);
-      assert.equal(knowledgePointCatalogCache.get('A').ready,true);
+      assert.equal(knowledgePointCatalogCache.get(JSON.stringify(['cn_hs_math','A'])).ready,true);
     """, extra)
 
 
 def test_forced_directory_reload_cannot_be_overwritten_by_a_late_same_version_request():
-    loader = section(EDITOR, "async function loadKnowledgePointCatalog", "function reloadBankKnowledgePointFilters")
+    loader = (section(EDITOR, "function knowledgePointCourse", "function knowledgePointNode")
+              + section(EDITOR, "async function loadKnowledgePointCatalog", "function reloadBankKnowledgePointFilters"))
     extra = r"""
       const knowledgePointCatalogCache=new Map(),knowledgePointNames=new Map(),requests=[];
       let renders=0;
@@ -234,8 +238,89 @@ def test_forced_directory_reload_cannot_be_overwritten_by_a_late_same_version_re
       await fresh;const rendered=renders;
       requests[0].resolve({ok:true,json:async()=>({items:[{code:'shared',name:'迟到旧目录'}],total:1})});
       await old;
-      assert.equal(knowledgePointCatalogCache.get('A').items[0].name,'新目录');
-      assert.equal(knowledgePointNames.get('shared'),'新目录');assert.equal(renders,rendered);
+      assert.equal(knowledgePointCatalogCache.get(JSON.stringify(['cn_hs_math','A'])).items[0].name,'新目录');
+      assert.equal(knowledgePointNames.get(knowledgePointNameKey('shared')),'新目录');assert.equal(renders,rendered);
+    """, extra)
+
+
+def test_course_directory_cache_is_scoped_and_late_math_cannot_publish_names():
+    extra = section(EDITOR, "const knowledgePointCatalogCache", "function knowledgePointNode") + r"""
+      const requests=[];let renders=0;
+      function renderKnowledgePointViews(){renders++;}
+      function fetch(url){return new Promise(resolve=>requests.push({url,resolve}));}
+    """ + section(EDITOR, "async function loadKnowledgePointCatalog", "function reloadBankKnowledgePointFilters")
+    run_js(r"""
+      window.QSmithCourse={active:{courseId:'cn_hs_math',curriculumId:'A'}};
+      const math=loadKnowledgePointCatalog();
+      window.QSmithCourse.active={courseId:'cn_hs_physics',curriculumId:'cn_physics_renjiao_2019'};
+      const physical=loadKnowledgePointCatalog();
+      const params=new URL(requests[1].url,'http://localhost').searchParams;
+      assert.equal(params.get('course_id'),'cn_hs_physics');
+      assert.equal(params.get('curriculum_id'),'cn_physics_renjiao_2019');
+      requests[1].resolve({ok:true,json:async()=>({items:[{
+        code:'phys:cn_hs:mech:force',name:'合力',course_id:'cn_hs_physics',curriculum_paths:[]}],
+        total:1,course_id:'cn_hs_physics',curriculum_id:'cn_physics_renjiao_2019'})});
+      await physical;
+      const rendered=renders;
+      requests[0].resolve({ok:true,json:async()=>({items:[{code:'1015',name:'数学名称'}],total:1})});
+      await math;
+      assert.equal(renders,rendered);
+      assert.equal(knowledgePointName('phys:cn_hs:mech:force'),'合力');
+      assert.equal(knowledgePointName('1015'),'1015');
+      assert.equal(knowledgePointCatalogCache.size,2);
+      await loadKnowledgePointCatalog();assert.equal(requests.length,2);
+      window.QSmithCourse.active={courseId:'cn_hs_math',curriculumId:'A'};
+      await loadKnowledgePointCatalog();assert.equal(requests.length,2);
+      assert.equal(knowledgePointName('1015'),'数学名称');
+      assert.equal(knowledgePointName('phys:cn_hs:mech:force'),'phys:cn_hs:mech:force');
+    """, extra)
+
+
+def test_physics_directory_requires_course_and_curriculum_identity_on_every_page():
+    extra = section(EDITOR, "const knowledgePointCatalogCache", "function knowledgePointNode") + r"""
+      function renderKnowledgePointViews(){}
+      let responses=[];
+      async function fetch(){return {ok:true,json:async()=>responses.shift()};}
+    """ + section(EDITOR, "async function loadKnowledgePointCatalog", "function reloadBankKnowledgePointFilters")
+    run_js(r"""
+      window.QSmithCourse={active:{courseId:'cn_hs_physics',curriculumId:'cn_physics_renjiao_2019'}};
+      const valid={course_id:'cn_hs_physics',curriculum_id:'cn_physics_renjiao_2019'};
+      const item={code:'phys:cn_hs:mech:force',name:'合力',course_id:'cn_hs_physics'};
+      for (const bad of [{items:[],total:0},
+          {...valid,course_id:'cn_hs_math',items:[],total:0},
+          {...valid,curriculum_id:'A',items:[],total:0},
+          {...valid,items:[{...item,course_id:'cn_hs_math'}],total:1},
+          {...valid,items:[{code:item.code,name:item.name}],total:1}]) {
+        responses=[bad];await assert.rejects(loadKnowledgePointCatalog(true));
+        assert.equal(knowledgePointCatalogCache.get(knowledgePointCatalogKey()).ready,false);
+      }
+      responses=[{...valid,items:[item],total:2},{items:[{code:'1015',name:'数学'}],total:2}];
+      await assert.rejects(loadKnowledgePointCatalog(true));
+      assert.equal(knowledgePointNames.size,0);
+    """, extra)
+
+
+def test_local_creation_late_course_response_cannot_change_current_selection_or_reload():
+    extra = section(EDITOR, "const knowledgePointCatalogCache", "function knowledgePointNode") + r"""
+      let complete,request,reloads=0;
+      function fetch(url,options){request=JSON.parse(options.body);return new Promise(resolve=>complete=resolve);}
+      function loadKnowledgePointCatalog(){reloads++;return Promise.resolve([]);}
+      function currentKnowledgePointLocation(){return {};}
+    """ + section(EDITOR, "async function createEditorKnowledgePoint", "function renderKnowledgePointBadges")
+    run_js(r"""
+      window.QSmithCourse={active:{courseId:'cn_hs_physics',curriculumId:'cn_physics_renjiao_2019'}};
+      EditorState.useQuestion({id:1});
+      const view={createButton:{disabled:false,setAttribute(){},removeAttribute(){}},
+        createName:{value:'合力'},createAliases:{value:''},createPath:{checked:false},createError:{textContent:''}};
+      const pending=createEditorKnowledgePoint(view);
+      assert.equal(request.course_id,'cn_hs_physics');
+      assert.equal(request.curriculum_id,'cn_physics_renjiao_2019');
+      window.QSmithCourse.active={courseId:'cn_hs_math',curriculumId:'A'};
+      complete({ok:true,json:async()=>({code:'local:force',name:'合力',course_id:'cn_hs_physics'})});
+      await pending;
+      assert.equal(KnowledgePointState.snapshot().length,0);
+      assert.equal(reloads,0);assert.equal(view.createName.value,'合力');
+      assert.equal(knowledgePointNames.size,0);
     """, extra)
 
 

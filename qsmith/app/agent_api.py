@@ -28,12 +28,14 @@ def create_agent_router(
     """Resolve application paths at request time; never initialize a database."""
     router = APIRouter(prefix="/api/agent", tags=["Agent read-only"])
 
-    def read(method, **kwargs):
+    def read(method, *, course_id="cn_hs_math", **kwargs):
         try:
             with AgentReader(
                 db_path=Path(database_path()), uploads_dir=Path(uploads_dir()),
                 metadata_path=Path(metadata_path()),
-                active_version_code=active_version_code(), include_local_paths=False,
+                active_version_code=active_version_code() if course_id in ("cn_hs_math", "") else None,
+                include_local_paths=False,
+                course_id=course_id,
             ) as reader:
                 return getattr(reader, method)(**kwargs)
         except ValueError as exc:
@@ -45,32 +47,35 @@ def create_agent_router(
             raise HTTPException(status_code=503, detail="题库读取暂不可用，请检查服务就绪状态后重试") from exc
 
     @router.get("/capabilities")
-    def capabilities():
-        return read("capabilities")
+    def capabilities(course_id: str = "cn_hs_math"):
+        return read("capabilities", course_id=course_id)
 
     @router.get("/knowledge-points")
     def knowledge_points(
         q: str = "", version_code: Optional[str] = None,
         compulsory: str = "", chapter: str = "", knowledge: str = "",
         limit: int = Query(20, ge=1, le=100), offset: int = Query(0, ge=0),
+        course_id: str = "cn_hs_math",
     ):
         return read("knowledge_points", query=q, version_code=version_code,
                     compulsory=compulsory, chapter=chapter, knowledge=knowledge,
-                    limit=limit, offset=offset)
+                    limit=limit, offset=offset, course_id=course_id)
 
     @router.get("/questions")
     def search(
         q: str = "", source: str = "", compulsory: str = "", chapter: str = "",
         knowledge: str = "", knowledge_point_codes: Optional[List[str]] = Query(None),
         knowledge_query: str = "", knowledge_point_mode: Literal["any", "all"] = "any",
-        knowledge_point_role: Literal["main", "all"] = "main",
-        knowledge_point_status: Literal["all", "confirmed"] = "all",
+        knowledge_point_role: Literal["main", "auxiliary", "all"] = "main",
+        knowledge_point_status: Literal["all", "confirmed", "suggested"] = "all",
         qtype: str = "", difficulty: str = "", page: int = Query(1, ge=1),
         page_size: int = Query(20, ge=1, le=100),
         related_to: Optional[int] = Query(None, ge=1), profile: Profile = "candidate",
         include_answers: Optional[bool] = None, include_seq_num: bool = True,
         sort: Literal["asc", "desc"] = "desc",
         version_code: Optional[str] = None,
+        course_id: str = "cn_hs_math",
+        teaching_query: str = "",
     ):
         return read(
             "search", query=q, source=source, compulsory=compulsory, chapter=chapter,
@@ -82,32 +87,36 @@ def create_agent_router(
             profile=profile, include_answers=(profile != "candidate" if include_answers is None
                                               else include_answers), sort=sort,
             version_code=version_code, include_seq_num=include_seq_num,
+            course_id=course_id,
+            teaching_query=teaching_query,
         )
 
     @router.get("/questions/batch")
     def batch(ids: str, profile: Profile = "teaching", include_answers: bool = True,
-              version_code: Optional[str] = None, include_seq_num: bool = True):
+              version_code: Optional[str] = None, include_seq_num: bool = True,
+              course_id: str = "cn_hs_math"):
         return read("get_questions", ids=_ids(ids), profile=profile,
                     include_answers=include_answers, version_code=version_code,
-                    include_seq_num=include_seq_num)
+                    include_seq_num=include_seq_num, course_id=course_id)
 
     @router.get("/assets")
-    def assets(ids: str):
-        return read("assets", ids=_ids(ids))
+    def assets(ids: str, course_id: str = "cn_hs_math"):
+        return read("assets", ids=_ids(ids), course_id=course_id)
 
     @router.get("/questions/{question_id}")
     def question(question_id: int, profile: Profile = "teaching", include_answers: bool = True,
-                 version_code: Optional[str] = None, include_seq_num: bool = True):
+                 version_code: Optional[str] = None, include_seq_num: bool = True,
+                 course_id: str = "cn_hs_math"):
         result = read("get_questions", ids=[question_id], profile=profile,
                       include_answers=include_answers, version_code=version_code,
-                      include_seq_num=include_seq_num)
+                      include_seq_num=include_seq_num, course_id=course_id)
         if result["missing_ids"]:
             raise HTTPException(status_code=404, detail="未找到对应的题目")
         return result["items"][0]
 
     @router.get("/questions/{question_id}/assets")
-    def question_assets(question_id: int):
-        result = read("assets", ids=[question_id])
+    def question_assets(question_id: int, course_id: str = "cn_hs_math"):
+        result = read("assets", ids=[question_id], course_id=course_id)
         if result["missing_ids"]:
             raise HTTPException(status_code=404, detail="未找到对应的题目")
         return result

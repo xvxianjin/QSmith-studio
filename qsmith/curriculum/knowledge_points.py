@@ -10,6 +10,7 @@ import json
 import sqlite3
 import uuid
 from collections import Counter
+from copy import deepcopy
 from datetime import datetime
 from functools import lru_cache
 import re
@@ -18,12 +19,15 @@ from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import selectinload
 
 from qsmith.curriculum.curriculums import load_curriculum, normalize_version_code
+from qsmith.curriculum.courses import MATH_COURSE_ID, require_available_course
+from qsmith.curriculum.course_curriculum import curriculum_tree as course_curriculum_tree, resolve_curriculum_id
 from qsmith.paths import PROJECT_ROOT
 
 
 MAX_QUESTION_POINTS = 64
 METADATA_FIELDS = ("scope", "evidence_source", "evidence", "reason", "origin")
 CATALOG_FILE = PROJECT_ROOT / "qsmith" / "resources" / "knowledge_points.json"
+CATALOG_MANIFEST_FILE = PROJECT_ROOT / "qsmith" / "resources" / "knowledge_catalogs.json"
 
 # These platform identities shipped in the original A catalogue.  Additional
 # textbooks may add identities, but must never silently remove existing codes.
@@ -66,6 +70,11 @@ _CATALOG_PATH_FIELDS = frozenset({
     "version_code", "compulsory", "chapter", "knowledge", "reference_section", "level",
 })
 _ZXXK_CATALOG_CODE = re.compile(r"zxxk:catalog:[1-9][0-9]*")
+_PHYSICS_CODE_PREFIXES = {
+    "cn_hs_physics": "phys:cn_hs:mech:",
+    "ap_physics_c_mechanics": "phys:ap_c:mech:",
+    "ap_physics_c_em": "phys:ap_c:em:",
+}
 
 
 def is_zxxk_catalog_code(code):
@@ -92,14 +101,28 @@ def _text(value, field, maximum=200, *, allow_empty=False, preserve=False):
     return original if preserve else value
 
 
-def _normalize_path(path):
+def _catalog_course(course_id):
+    return require_available_course(_text(course_id, "课程标识", 64))
+
+
+def _catalog_curriculum(course, version_code=None, curriculum_id=None):
+    if version_code is not None and curriculum_id is not None:
+        if resolve_curriculum_id(course, version_code) != resolve_curriculum_id(course, curriculum_id):
+            raise ValueError("version_code 与 curriculum_id 冲突")
+    return resolve_curriculum_id(course, curriculum_id if curriculum_id is not None else version_code)
+
+
+def _normalize_path(path, *, course_id=MATH_COURSE_ID):
     if not isinstance(path, dict):
         raise ValueError("知识点教材归属必须是对象")
-    version = normalize_version_code(path.get("version_code", "A"))
+    course = _catalog_course(course_id)
+    if "course_id" in path and path["course_id"] != course_id:
+        raise ValueError("知识点教材路径与课程不匹配")
+    version = _catalog_curriculum(course, path.get("version_code"), path.get("curriculum_id"))
     compulsory = _text(path.get("compulsory"), "学段", 100)
     chapter = _text(path.get("chapter"), "章节", 100)
     knowledge = _text(path.get("knowledge", ""), "小节", 100, allow_empty=True)
-    tree = load_curriculum(version)
+    tree = load_curriculum(version) if course_id == MATH_COURSE_ID else course_curriculum_tree(course, version)
     if compulsory not in tree or chapter not in tree[compulsory]:
         raise ValueError("知识点归属不是所选教材中的真实学段/章节")
     if knowledge and knowledge not in tree[compulsory][chapter]:
@@ -115,6 +138,97 @@ def _normalize_path(path):
         "reference_section": _text(path.get("reference_section", knowledge or chapter), "参考小节", 200, allow_empty=True, preserve=True),
         "level": level,
     }
+
+
+def _course_resource_catalog(course_id):
+    """Keep the original math resource validator and its cache entry intact."""
+    course = _catalog_course(course_id)
+    if course["id"] == MATH_COURSE_ID:
+        return _resource_catalog()
+    manifest = _catalog_manifest()
+    relative = manifest["catalogs"].get(course_id)
+    if relative is None:
+        return {"points": [], "hierarchies": {}, "source_code_aliases": {}, "source_catalogs": {}}
+    if not isinstance(relative, str) or not relative or "\\" in relative:
+        raise ValueError("知识点目录资源路径无效")
+    root = CATALOG_MANIFEST_FILE.parent.resolve()
+    path = (root / relative).resolve()
+    if path == root or not path.is_relative_to(root) or path.suffix != ".json":
+        raise ValueError("知识点目录资源路径越界或格式无效")
+    try:
+        resource = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_catalog_object)
+    except OSError as exc:
+        raise ValueError("知识点目录资源不可读取") from exc
+    if (not isinstance(resource, dict) or resource.get("schema_version") != "qsmith-physics-knowledge-points-v1"
+            or resource.get("course_id") != course_id or course_id not in _PHYSICS_CODE_PREFIXES
+            or resource.get("source") != "qsmith" or not isinstance(resource.get("points"), list)):
+        raise ValueError("物理知识点目录版本、课程或来源无效")
+    normalized, seen = [], set()
+    for point in resource["points"]:
+        if not isinstance(point, dict):
+            raise ValueError("物理知识点目录项目必须是对象")
+        code = _text(point.get("code"), "知识点编码", 100)
+        if (code != point["code"] or not re.fullmatch(re.escape(_PHYSICS_CODE_PREFIXES[course_id]) + r"[a-z0-9]+(?:-[a-z0-9]+)*", code)
+                or code in seen or point.get("source") != "qsmith"):
+            raise ValueError("物理知识点编码重复或来源不一致")
+        seen.add(code)
+        if point.get("course_id", course_id) != course_id:
+            raise ValueError("物理知识点课程不一致")
+        paths = point.get("curriculum_paths")
+        if not isinstance(paths, list):
+            raise ValueError("物理知识点教材路径必须是列表")
+        normalized_paths = [_normalize_path(entry, course_id=course_id) for entry in paths]
+        if len({tuple(entry.values()) for entry in normalized_paths}) != len(normalized_paths):
+            raise ValueError("物理知识点教材路径重复")
+        semantics = point.get("semantics")
+        semantic_fields = {"definition", "include_when", "exclude_when", "prerequisites"}
+        if (not isinstance(semantics, dict) or not semantic_fields.issubset(semantics)
+                or set(semantics) - semantic_fields - {"boundary_notes"}):
+            raise ValueError("物理知识点语义字段无效")
+        definition = _text(semantics["definition"], "知识点定义", 4000, preserve=True)
+        rules = {}
+        for field in ("include_when", "exclude_when", "boundary_notes"):
+            if field not in semantics:
+                continue
+            if not isinstance(semantics[field], list):
+                raise ValueError("物理知识点语义条件必须是列表")
+            rules[field] = [_text(value, "知识点语义条件", 4000, preserve=True) for value in semantics[field]]
+        prerequisites = semantics["prerequisites"]
+        if not isinstance(prerequisites, dict) or set(prerequisites) != {"required_all", "required_any"}:
+            raise ValueError("物理知识点先备条件字段无效")
+        for values in prerequisites.values():
+            if (not isinstance(values, list) or any(not isinstance(value, str) for value in values)
+                    or len(values) != len(set(values))):
+                raise ValueError("物理知识点先备编码必须是唯一文本列表")
+        normalized.append({
+            "code": code, "name": _text(point.get("name"), "知识点名称", preserve=True),
+            "original_name": _text(point.get("original_name"), "知识点原名", preserve=True),
+            "source": "qsmith", "aliases": _aliases(point.get("aliases")),
+            "curriculum_paths": normalized_paths,
+            "semantics": {"definition": definition, **rules, "prerequisites": deepcopy(prerequisites)},
+        })
+    for point in normalized:
+        for values in point["semantics"]["prerequisites"].values():
+            if any(code not in seen or code == point["code"] for code in values):
+                raise ValueError("物理知识点先备条件不能引用自身或目录外编码")
+    return {"points": normalized, "hierarchies": {}, "source_code_aliases": {}, "source_catalogs": {}}
+
+
+def _catalog_manifest():
+    try:
+        manifest = json.loads(CATALOG_MANIFEST_FILE.read_text(encoding="utf-8"), object_pairs_hook=_catalog_object)
+    except OSError as exc:
+        raise ValueError("知识点目录清单不可读取") from exc
+    if (not isinstance(manifest, dict) or type(manifest.get("schema_version")) is not int
+            or manifest["schema_version"] != 1 or not isinstance(manifest.get("catalogs"), dict)):
+        raise ValueError("知识点目录清单版本或格式无效")
+    return manifest
+
+
+def get_catalog_semantics(*, course_id=MATH_COURSE_ID):
+    """Return resource-only hint metadata; prerequisites never label a question."""
+    return {point["code"]: deepcopy(point["semantics"])
+            for point in _course_resource_catalog(course_id)["points"] if "semantics" in point}
 
 
 def _aliases(value):
@@ -395,16 +509,20 @@ def get_curriculum_ancestors(version_code):
     }
 
 
-def seed_catalog(db):
+def seed_catalog(db, *, course_id=MATH_COURSE_ID):
     """Insert missing catalogue records; preserve all existing user edits."""
 
     from qsmith.storage.database import KnowledgePoint, KnowledgePointCurriculum
+    _catalog_course(course_id)
+    definitions = _resource_points() if course_id == MATH_COURSE_ID else _course_resource_catalog(course_id)["points"]
     existing = {point.code: point for point in db.query(KnowledgePoint).options(selectinload(KnowledgePoint.curriculum_paths)).all()}
+    if any(existing[row["code"]].course_id != course_id for row in definitions if row["code"] in existing):
+        raise ValueError("知识点稳定编码已属于其他课程")
     point_count = path_count = 0
-    for definition in _resource_points():
+    for definition in definitions:
         point = existing.get(definition["code"])
         if point is None:
-            point = KnowledgePoint(**{field: definition[field] for field in ("code", "name", "original_name", "source")})
+            point = KnowledgePoint(course_id=course_id, **{field: definition[field] for field in ("code", "name", "original_name", "source")})
             point.aliases = definition["aliases"]
             db.add(point)
             point_count += 1
@@ -412,25 +530,38 @@ def seed_catalog(db):
         for path in definition["curriculum_paths"]:
             key = tuple(path.values())
             if key not in paths:
-                point.curriculum_paths.append(KnowledgePointCurriculum(**path))
+                point.curriculum_paths.append(KnowledgePointCurriculum(course_id=course_id, **path))
                 paths.add(key)
                 path_count += 1
     db.flush()
     return {"added_points": point_count, "added_paths": path_count}
 
 
-def list_catalog(db, version_code="A", q="", compulsory="", chapter="", knowledge="", limit=700, offset=0):
+def seed_all_catalogs(db):
+    """Seed math first, then each physics catalogue registered in the manifest."""
+
+    results = {MATH_COURSE_ID: seed_catalog(db)}
+    for course_id in _catalog_manifest()["catalogs"]:
+        if course_id == MATH_COURSE_ID:
+            continue
+        results[course_id] = seed_catalog(db, course_id=course_id)
+    return results
+
+
+def list_catalog(db, version_code=None, q="", compulsory="", chapter="", knowledge="", limit=700, offset=0,
+                 *, course_id=MATH_COURSE_ID, curriculum_id=None):
     from qsmith.storage.database import KnowledgePoint, KnowledgePointCurriculum
-    version_code = normalize_version_code(version_code)
+    course = _catalog_course(course_id)
+    version_code = _catalog_curriculum(course, version_code, curriculum_id)
     q = _text(q, "知识点搜索", 200, allow_empty=True)
     if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 1000:
         raise ValueError("知识点目录返回上限必须在1到1000之间")
     if isinstance(offset, bool) or not isinstance(offset, int) or not 0 <= offset <= 2**63 - 1:
         raise ValueError("知识点目录起始位置必须是非负整数")
-    resource = _resource_catalog()
+    resource = _course_resource_catalog(course_id)
     hierarchy = resource["hierarchies"].get(version_code, [])
     source_aliases = resource.get("source_code_aliases", {})
-    query = db.query(KnowledgePoint)
+    query = db.query(KnowledgePoint).filter(KnowledgePoint.course_id == course_id)
     if q.startswith("#"):
         requested_code = q[1:].strip()
         query = query.filter(KnowledgePoint.code == source_aliases.get(requested_code, requested_code))
@@ -467,10 +598,14 @@ def list_catalog(db, version_code="A", q="", compulsory="", chapter="", knowledg
     for source_code, canonical in source_aliases.items():
         source_codes.setdefault(canonical, []).append(source_code)
     payload = []
+    allowed_versions = {entry["id"] for entry in course["curriculums"]}
     for point in items:
         codes = ([point.code] if point.source in {"zhixue", "zxxk"} else []) + source_codes.get(point.code, [])
-        payload.append({**point.to_dict(), "source_codes": codes})
-    result = {"items": payload, "total": total, "limit": limit, "offset": offset, "version_code": version_code}
+        item = point.to_dict()
+        item["curriculum_paths"] = [path for path in item["curriculum_paths"] if path["version_code"] in allowed_versions]
+        payload.append({**item, "course_id": course_id, "source_codes": codes})
+    result = {"items": payload, "total": total, "limit": limit, "offset": offset,
+              "version_code": version_code, "curriculum_id": version_code, "course_id": course_id}
     if offset == 0:
         result["hierarchy"] = [
             {**row, "ancestors": list(row["ancestors"]),
@@ -480,10 +615,13 @@ def list_catalog(db, version_code="A", q="", compulsory="", chapter="", knowledg
     return result
 
 
-def create_local_point(db, payload):
+def create_local_point(db, payload, *, course_id=MATH_COURSE_ID):
     from qsmith.storage.database import KnowledgePoint, KnowledgePointCurriculum
+    _catalog_course(course_id)
     if not isinstance(payload, dict):
         raise ValueError("新增知识点必须是对象")
+    if "course_id" in payload and payload["course_id"] != course_id:
+        raise ValueError("知识点与请求课程不匹配")
     name = _text(payload.get("name"), "知识点名称")
     aliases = _aliases(payload.get("aliases", []))
     names = {name.casefold(), *(alias.casefold() for alias in aliases)}
@@ -496,26 +634,27 @@ def create_local_point(db, payload):
         connection.exec_driver_sql("BEGIN IMMEDIATE")
     # Catalogue creation is rare and bounded; exact aliases require decoding
     # their JSON arrays.  Question searches below remain entirely indexed SQL.
-    for existing in db.query(KnowledgePoint).all():
+    for existing in db.query(KnowledgePoint).filter(KnowledgePoint.course_id == course_id).all():
         existing_names = {existing.name.strip().casefold(), existing.original_name.strip().casefold(), *(alias.strip().casefold() for alias in existing.aliases)}
         if names & existing_names:
             raise ValueError(f"已有同名或同义知识点：{existing.name}（{existing.code}）")
     paths_value = payload.get("curriculum_paths", payload.get("paths", []))
     if not isinstance(paths_value, list) or len(paths_value) > 32:
         raise ValueError("知识点教材归属必须是最多32项的列表")
-    paths = [_normalize_path(path) for path in paths_value]
+    paths = [_normalize_path(path, course_id=course_id) for path in paths_value]
     if len({tuple(path.values()) for path in paths}) != len(paths):
         raise ValueError("知识点教材归属重复")
-    point = KnowledgePoint(code=f"local:{uuid.uuid4().hex}", name=name, original_name=name, source="local")
+    point = KnowledgePoint(code=f"local:{uuid.uuid4().hex}", course_id=course_id, name=name, original_name=name, source="local")
     point.aliases = aliases
-    point.curriculum_paths = [KnowledgePointCurriculum(**path) for path in paths]
+    point.curriculum_paths = [KnowledgePointCurriculum(course_id=course_id, **path) for path in paths]
     db.add(point)
     db.flush()
     return point.to_dict()
 
 
-def normalize_question_points(value, db):
+def normalize_question_points(value, db, *, course_id=MATH_COURSE_ID):
     from qsmith.storage.database import KnowledgePoint
+    _catalog_course(course_id)
     if not isinstance(value, list) or len(value) > MAX_QUESTION_POINTS:
         raise ValueError("题目知识点必须是最多64项的列表")
     normalized = []
@@ -542,7 +681,8 @@ def normalize_question_points(value, db):
                 raise ValueError(f"知识点{field}超过允许长度")
             row[field] = metadata
         normalized.append(row)
-    known = {row[0] for row in db.query(KnowledgePoint.code).filter(KnowledgePoint.code.in_(codes)).all()} if codes else set()
+    known = {row[0] for row in db.query(KnowledgePoint.code).filter(
+        KnowledgePoint.course_id == course_id, KnowledgePoint.code.in_(codes)).all()} if codes else set()
     if codes - known:
         raise ValueError("未知知识点编码：" + ", ".join(sorted(codes - known)))
     return normalized
@@ -552,6 +692,9 @@ def replace_question_points(question, normalized, db):
     """Replace explicit selections inside the caller's question transaction."""
 
     from qsmith.storage.database import KnowledgePoint, QuestionKnowledgePoint
+    normalized = normalize_question_points(
+        normalized, db, course_id=getattr(question, "course_id", None) or MATH_COURSE_ID,
+    )
     existing = {row.point_code: row for row in question.knowledge_points}
     points = {row.code: row for row in db.query(KnowledgePoint).filter(KnowledgePoint.code.in_([item["code"] for item in normalized])).all()} if normalized else {}
     rows = []

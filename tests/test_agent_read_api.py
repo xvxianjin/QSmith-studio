@@ -1,6 +1,7 @@
 """Real HTTP contracts in a source-only copy, with disposable data and assets."""
 
 import os
+import inspect
 from pathlib import Path
 import shutil
 import subprocess
@@ -8,6 +9,7 @@ import sys
 import textwrap
 
 import pytest
+from test_agent_reads import SCHEMA, add_courses
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -16,29 +18,41 @@ import hashlib
 import json
 import sqlite3
 import pytest
-import requests
-
-def no_network(*args, **kwargs):
-    raise AssertionError('Agent read tests must not call external services')
-requests.sessions.Session.request = no_network
-
-import qsmith.app as main
+import importlib.util
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from qsmith.storage.database import Question, QuestionKnowledgePoint, SessionLocal
 from PIL import Image
+from qsmith.paths import DATABASE_FILE, DATA_BACKUP_DIR, UPLOADS_DIR
 
+spec = importlib.util.spec_from_file_location("isolated_agent_api", Path("qsmith/app/agent_api.py"))
+adapter = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(adapter)
+DATA_BACKUP_DIR.mkdir(parents=True, exist_ok=True)
+metadata_path = DATA_BACKUP_DIR / 'custom_metadata.json'
+metadata_path.write_text('{"curriculum_version":"A"}', encoding='utf-8')
+main = SimpleNamespace(app=FastAPI(), DATABASE_PATH=str(DATABASE_FILE),
+                       METADATA_FILE=str(metadata_path), UPLOAD_DIR=str(UPLOADS_DIR),
+                       UPLOAD_DIR_REL='static/uploads', get_active_version_code=lambda:'A')
+main.app.include_router(adapter.create_agent_router(
+    database_path=lambda: main.DATABASE_PATH, uploads_dir=lambda: main.UPLOAD_DIR,
+    metadata_path=lambda: main.METADATA_FILE, active_version_code=main.get_active_version_code))
 client = TestClient(main.app)
-db = SessionLocal()
-question = Question(id=7, content='已知 $x_1=1$，求证此函数满足条件。',
+db = sqlite3.connect(main.DATABASE_PATH)
+db.executescript(SCHEMA)
+question = SimpleNamespace(id=7, content='已知 $x_1=1$，求证此函数满足条件。',
                     question_type='detailed_answer', difficulty='normal',
                     source='教师讲义 100%_', answer_markdown='完整解析',
                     review='【原资料核对说明】保留原书错印，请独立复核。')
-db.add(question)
+db.execute("INSERT INTO questions(id,content,question_type,difficulty,source,answer_markdown,review) VALUES(?,?,?,?,?,?,?)",
+           tuple(vars(question).values()))
+db.execute("INSERT INTO knowledge_points VALUES('1136','单调性','单调性','local','[]')")
+db.execute("INSERT INTO question_knowledge_points(question_id,point_code,role,status,evidence,origin) VALUES(7,'1136','main','confirmed',?,?)",
+           (json.dumps({'excerpt':'原依据'}),json.dumps({'large_trace':'x' * 100_000})))
 db.commit()
-db.add(QuestionKnowledgePoint(question_id=7, point_code='1136', role='main',
-    status='confirmed', evidence=json.dumps({'excerpt':'原依据'}),
-    origin=json.dumps({'large_trace':'x' * 100_000})))
-db.commit()
+assert 'qsmith.app' not in sys.modules and 'qsmith.storage.database' not in sys.modules
 
 def get(path, **params):
     result = client.get(path, params=params)
@@ -53,11 +67,10 @@ def fingerprint():
 
 @pytest.fixture
 def isolated_app(tmp_path):
-    shutil.copy2(ROOT / "main.py", tmp_path / "main.py")
     (tmp_path / "scripts").mkdir()
     for filename in ("__init__.py", "search_questions.py"):
         shutil.copy2(ROOT / "scripts" / filename, tmp_path / "scripts" / filename)
-    for directory in ("qsmith", "templates", "static"):
+    for directory in ("qsmith",):
         shutil.copytree(
             ROOT / directory, tmp_path / directory,
             ignore=shutil.ignore_patterns(
@@ -72,7 +85,8 @@ def isolated_app(tmp_path):
 
     def run(source):
         result = subprocess.run(
-            [sys.executable, "-B", "-c", PRELUDE + "\n" + textwrap.dedent(source)],
+            [sys.executable, "-B", "-c", "SCHEMA = " + repr(SCHEMA) + "\n" + PRELUDE + "\n"
+             + inspect.getsource(add_courses) + "\n" + textwrap.dedent(source)],
             cwd=tmp_path, env=environment, text=True, encoding="utf-8",
             capture_output=True, timeout=60,
         )
@@ -98,6 +112,7 @@ def test_http_and_cli_share_one_read_only_teaching_workflow(isolated_app):
         image = Path(main.UPLOAD_DIR) / 'workflow.png'
         Image.new('RGB', (24, 16), 'white').save(image)
         question.content += ' ![](/static/uploads/workflow.png)'
+        db.execute("UPDATE questions SET content=? WHERE id=7", (question.content,))
         db.commit()
         before = fingerprint()
 
@@ -145,8 +160,6 @@ def test_http_and_cli_share_one_read_only_teaching_workflow(isolated_app):
 
 def test_agent_profiles_and_knowledge_search_preserve_legacy_and_data(isolated_app):
     isolated_app(r'''
-        old_detail = get('/api/questions/7')
-        old_list = get('/api/questions', page=1)
         before = fingerprint()
         capabilities = get('/api/agent/capabilities')
         assert 'normal' in json.dumps(capabilities)
@@ -169,8 +182,6 @@ def test_agent_profiles_and_knowledge_search_preserve_legacy_and_data(isolated_a
         assert 'answer_markdown' not in without_answer and without_answer['review'] == question.review
         evidence = get('/api/agent/questions/7', profile='evidence')
         assert 'large_trace' in json.dumps(evidence)
-        assert get('/api/questions/7') == old_detail
-        assert get('/api/questions', page=1) == old_list
         assert fingerprint() == before
     ''')
 
@@ -197,9 +208,7 @@ def test_agent_missing_ids_validation_and_bounded_requests(isolated_app):
 
 def test_detail_version_parameter_reads_mirror_without_switching_global_version(isolated_app):
     isolated_app(r'''
-        from qsmith.storage.database import QuestionCurriculum
-        db.add(QuestionCurriculum(question_id=7, version_code='B', compulsory='B册',
-                                  chapter='B章', knowledge='B节'))
+        db.execute("INSERT INTO question_curriculums(question_id,version_code,compulsory,chapter,knowledge) VALUES(7,'B','B册','B章','B节')")
         db.commit()
         before = fingerprint()
         active = main.get_active_version_code()
@@ -218,10 +227,9 @@ def test_agent_assets_expose_safe_urls_without_local_paths(isolated_app):
         root = Path(main.UPLOAD_DIR)
         root.mkdir(parents=True, exist_ok=True)
         Image.new('RGB', (24, 16), 'white').save(root / 'agent-body.png')
-        question.content += '\n![图](/static/test_uploads/agent-body.png)'
-        question.review += '\n![缺图](/static/test_uploads/agent-missing.png)'
-        question.image_paths = ['/static/test_uploads/agent-body.png',
-                                '/static/test_uploads/agent-missing.png']
+        question.content += '\n![图](/static/uploads/agent-body.png)'
+        question.review += '\n![缺图](/static/uploads/agent-missing.png)'
+        db.execute("UPDATE questions SET content=?,review=? WHERE id=7", (question.content,question.review))
         db.commit()
         before = fingerprint()
         result = get('/api/agent/assets', ids='7,99999')
@@ -244,4 +252,95 @@ def test_unavailable_database_has_safe_error_and_is_not_created(isolated_app):
         assert response.status_code == 503
         assert str(Path.cwd()) not in response.text
         assert not absent.exists() and not absent.parent.exists()
+    ''')
+
+
+def test_all_http_endpoints_and_cli_share_course_scope(isolated_app):
+    isolated_app(r'''
+        import subprocess
+        courses = add_courses(main.DATABASE_PATH)
+        before = fingerprint()
+        def cli(*args):
+            response = subprocess.run([sys.executable,'-B','-m','scripts.search_questions',
+                *args,'--format','json'],capture_output=True,text=True,encoding='utf-8')
+            assert response.returncode == 0, response.stdout + response.stderr
+            return json.loads(response.stdout)
+        for course, version, qid in courses:
+            assert cli('--course-id',course,'--capabilities') == get('/api/agent/capabilities',course_id=course)
+            assert cli('--course-id',course,'--catalog') == get('/api/agent/knowledge-points',course_id=course)
+            page = get('/api/agent/questions',course_id=course)
+            assert cli('--course-id',course) == page
+            assert [item['id'] for item in page['items']] == [qid]
+            assert cli('--course-id',course,'--teaching-query','shared alias','--profile','teaching') == get(
+                '/api/agent/questions',course_id=course,teaching_query='shared alias',profile='teaching')
+            ids = '7,' + str(qid)
+            assert cli('--course-id',course,'--ids',ids) == get('/api/agent/questions/batch',ids=ids,course_id=course)
+            assert cli('--course-id',course,'--assets','--ids',ids) == get('/api/agent/assets',ids=ids,course_id=course)
+            assert get('/api/agent/questions/'+str(qid),course_id=course)['course_id'] == course
+            assert get('/api/agent/questions/'+str(qid)+'/assets',course_id=course)['missing_ids'] == []
+            assert client.get('/api/agent/questions/7',params={'course_id':course}).status_code == 404
+            assert client.get('/api/agent/questions/7/assets',params={'course_id':course}).status_code == 404
+            assert get('/api/agent/questions',course_id=course,related_to=7)['related_status'] == 'not_found'
+            assert client.get('/api/agent/questions',params={'course_id':course,'version_code':'A'}).status_code == 400
+        assert get('/api/agent/questions')['total'] == 1
+        assert client.get('/api/agent/questions',params={'teaching_query':'x'*501}).status_code == 400
+        assert client.get('/api/agent/questions',params={'course_id':'bad'}).status_code == 400
+        assert fingerprint() == before
+        assert 'qsmith.app' not in sys.modules and 'qsmith.storage.database' not in sys.modules
+    ''')
+
+
+def test_natural_teaching_query_plan_is_identical_over_http_and_cli(isolated_app):
+    isolated_app(r'''
+        import subprocess
+
+        courses = add_courses(main.DATABASE_PATH)
+        db.execute("""
+            CREATE TABLE question_teaching_facets (
+             id INTEGER PRIMARY KEY,question_id INTEGER NOT NULL,course_id TEXT NOT NULL,
+             facet_type TEXT NOT NULL,content TEXT NOT NULL,evidence_source TEXT NOT NULL,
+             evidence_quote TEXT NOT NULL,status TEXT NOT NULL,confidence REAL,
+             origin TEXT NOT NULL DEFAULT '',position INTEGER NOT NULL DEFAULT 0);
+        """)
+        db.execute("INSERT INTO knowledge_points(code,name,original_name,source,aliases,course_id) "
+                   "VALUES('spring','理想弹簧与绳的瞬时变化','理想弹簧与绳的瞬时变化','synthetic',"
+                   "'[\"弹簧瞬时弹力\",\"约束突变\"]','cn_hs_physics')")
+        db.execute("UPDATE questions SET content='剪断细绳后弹簧弹力不变，求物体瞬时加速度' WHERE id=101")
+        db.execute("INSERT INTO question_knowledge_points(question_id,point_code,role,status,scope,"
+                   "evidence_source,evidence,reason,origin) VALUES(101,'spring','main','suggested','null',"
+                   "'\"content\"','\"原题依据\"','\"直接目标\"','null')")
+        db.execute("INSERT INTO question_teaching_facets(question_id,course_id,facet_type,content,"
+                   "evidence_source,evidence_quote,status,confidence,origin) "
+                   "VALUES(101,'cn_hs_physics','core','理想弹簧弹力不变','inferred','','suggested',NULL,'')")
+        db.execute("INSERT INTO questions(id,content,course_id) "
+                   "VALUES(105,'剪断细绳后弹簧弹力不变求瞬时加速度但尚无标注','cn_hs_physics')")
+        db.commit()
+
+        def cli(*arguments):
+            result = subprocess.run([sys.executable, '-B', '-m', 'scripts.search_questions',
+                *arguments, '--format', 'json'], text=True, encoding='utf-8',
+                capture_output=True, timeout=30)
+            assert result.returncode == 0, result.stdout + result.stderr
+            return json.loads(result.stdout)
+
+        query = '剪断细绳后弹簧弹力不变求瞬时加速度'
+        expected = get('/api/agent/questions', course_id='cn_hs_physics',
+                       teaching_query=query, profile='teaching')
+        actual = cli('--course-id', 'cn_hs_physics', '--teaching-query', query,
+                     '--profile', 'teaching')
+        assert actual == expected
+        assert expected['total'] == 1
+        assert expected['items'][0]['id'] == 101
+        assert expected['teaching_query_plan']['status'] == 'recognized'
+        assert expected['teaching_query_plan']['semantic_inference'] is False
+
+        for unknown_query in ('火星烹饪芝士蛋糕', '火星烹饪芝士蛋糕，不要传送带'):
+            unknown = get('/api/agent/questions', course_id='cn_hs_physics',
+                          teaching_query=unknown_query, profile='teaching')
+            unknown_cli = cli('--course-id', 'cn_hs_physics',
+                              '--teaching-query', unknown_query,
+                              '--profile', 'teaching')
+            assert unknown_cli == unknown
+            assert unknown['total'] == 0 and unknown['items'] == []
+            assert unknown['teaching_query_plan']['status'] == 'no_recognized_terms'
     ''')

@@ -12,8 +12,16 @@
 
 - `database.py` 持有 ORM 模型、`SessionLocal`、`engine` 和 `get_db`。业务代码只在请求边界创建会话，不跨线程复用会话。
 - `db_migrations.py` 的迁移必须幂等，按版本顺序执行；改表前先创建可恢复的 schema 快照。
-- 当前 `LATEST_SCHEMA_VERSION` 是 17。迁移失败必须保留原数据库和快照，不得先删除旧表再等待重建。
+- 当前版本以 `db_migrations.LATEST_SCHEMA_VERSION` 为准。迁移失败必须保留原数据库和快照，不得先删除旧表再等待重建。
 - schema 版本、表集合和列集合以迁移模块的常量为唯一来源，其他模块不复制版本号。
+
+### 教学标注存储
+
+`KnowledgePoint.course_id` 表示目录身份的课程归属；`code` 仍是全库唯一身份。升级保留原有数学点码，不依据题文猜测课程。
+
+`QuestionAnnotationState` 只保存修订号、摘要和审核身份，不复制题文或知识点数组。`QuestionTeachingFacet` 保存题级教学信息，与 `QuestionKnowledgePoint` 分表；条件、方法、易错点不作为目录身份。
+
+字段与约束以 `database.py` 两个模型为准。迁移、启动校验和完整备份恢复共用 `db_migrations` 的结构校验；写入及审核协议见 [questions 契约](../questions/contract.md#教学标注)。
 
 ## 备份与恢复
 

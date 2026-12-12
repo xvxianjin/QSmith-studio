@@ -204,16 +204,32 @@ def ai_classify(content: str=_core.Form(...), answer_markdown: str=_core.Form(''
         course = _core.require_question_course(course_id)
         version_code = _core.require_course_curriculum_version(expected_version_code, course, curriculum_id)
         _, curriculum = _core.course_curriculum_tree(course, version_code)
+        physics_annotation = False
+        catalog_semantics = {}
         if course['subject'] == 'math':
             knowledge_catalog = _core.copy.deepcopy(_core.load_ai_knowledge_catalog(db))
             system_instructions = _core.build_classification_system_prompt(curriculum, knowledge_catalog)
         else:
-            knowledge_catalog = []
             catalog = _core.course_curriculum_catalog(course, version_code)
-            system_instructions = _core.build_physics_classification_system_prompt(curriculum, course_name=course['name'], exam=catalog['exam'])
+            system_instructions = _core.build_physics_classification_system_prompt(
+                curriculum, course_name=course['name'], exam=catalog['exam'],
+                annotation_enabled=_core.is_physics_annotation_course(course['id']),
+            )
+            knowledge_catalog = []
+            if _core.is_physics_annotation_course(course['id']):
+                physics_annotation = True
+                knowledge_catalog = _core.copy.deepcopy(_core.load_ai_knowledge_catalog(db, course_id=course['id']))
+                catalog_semantics = _core.get_catalog_semantics(course_id=course['id'])
         question_input = {'content': content, 'answer_markdown': answer_markdown if isinstance(answer_markdown, str) else '', 'review_markdown': review_markdown if isinstance(review_markdown, str) else ''}
         user_message, input_context, input_warnings = _core.build_classification_user_message(question_input, provider, uploads_dir=_core.UPLOAD_DIR, url_prefix=_core.UPLOAD_DIR_REL)
-        if input_context.get('image_manifest'):
+        image_evidence_status = _core.classification_image_evidence_status(input_context) if physics_annotation else None
+        if physics_annotation:
+            system_instructions += _core.build_physics_annotation_prompt(
+                course_id=course['id'],
+                catalog_semantics=catalog_semantics,
+                image_evidence_status=image_evidence_status,
+            )
+        elif input_context.get('image_manifest'):
             from qsmith.ai.prompts_business import build_classification_image_evidence_rule
             system_instructions += build_classification_image_evidence_rule()
         started = _core.time.monotonic()
@@ -221,9 +237,20 @@ def ai_classify(content: str=_core.Form(...), answer_markdown: str=_core.Form(''
         data = _core.apply_model_thinking_policy(data, provider=provider, task='classify', thinking_enabled=classify_policy.thinking_enabled)
         response = _core.post_chat_completion(provider, data, timeout=_core.CLASSIFICATION_TIMEOUT_SECONDS, provider_name=provider_name)
         result, usage = _core.parse_classification_response(response.json())
-        if 'knowledge_points' in result:
-            question_input['knowledge_points'] = result['knowledge_points']
-        _core.annotate_ai_knowledge_points(question_input, knowledge_catalog, image_sources=input_context.get('image_manifest'))
+        if physics_annotation:
+            question_input['knowledge_points'] = result.get('knowledge_points', [])
+            question_input['facets'] = result.get('facets', [])
+            question_input['diagnostics'] = result.get('diagnostics', [])
+            _core.normalize_physics_question_annotation(
+                question_input,
+                course_id=course['id'],
+                catalog_semantics=catalog_semantics,
+                image_evidence_status=image_evidence_status,
+            )
+        else:
+            if 'knowledge_points' in result:
+                question_input['knowledge_points'] = result['knowledge_points']
+            _core.annotate_ai_knowledge_points(question_input, knowledge_catalog, image_sources=input_context.get('image_manifest'))
         placement = {'category_compulsory': result.get('compulsory', ''), 'category_chapter': result.get('chapter', ''), 'category_knowledge': result.get('knowledge', '')}
         _core.normalize_import_classifications([placement], curriculum)
         compulsory = placement['category_compulsory']
@@ -250,7 +277,24 @@ def ai_classify(content: str=_core.Form(...), answer_markdown: str=_core.Form(''
             return _core.JSONResponse(content={'status': 'error', 'message': '分类期间教材版本已变化，请保留当前编辑并重新分类。'}, status_code=409)
         curr = curriculum
         placement_valid = compulsory in curr and chapter in curr[compulsory] and isinstance(knowledge, str) and (not knowledge or knowledge in curr[compulsory][chapter])
-        return {'status': 'success', 'compulsory': compulsory, 'chapter': chapter, 'knowledge': knowledge, 'additional_paths': additional_paths, 'question_form': question_form, 'question_form_source': question_form_source, 'knowledge_points': question_input['knowledge_points'], 'knowledge_point_warnings': question_input['knowledge_point_warnings'] + input_warnings, 'knowledge_point_diagnostics': question_input['knowledge_point_diagnostics'], 'placement_valid': placement_valid, 'classification_diagnostics': {'elapsed_ms': round((_core.time.monotonic() - started) * 1000), 'usage': usage, 'input_context': input_context, 'policy': _core.public_classification_policy(classify_policy), 'effective_output_tokens': data.get('max_completion_tokens', data.get('max_tokens')), 'effective_enable_thinking': data.get('enable_thinking'), 'effective_reasoning_effort': data.get('reasoning_effort')}, 'version_code': version_code, 'course_id': course['id'], 'curriculum_id': version_code, **({'classification_review': placement['classification_review']} if 'classification_review' in placement else {})}
+        if physics_annotation:
+            warnings = input_warnings + [item['message'] for item in question_input['annotation_diagnostics']]
+            knowledge_point_diagnostics = {
+                'outcome': question_input['annotation_state'],
+                'accepted': len(question_input['knowledge_points']),
+                'facets': len(question_input['facets']),
+                'image_evidence_status': image_evidence_status,
+                'annotation_diagnostics': question_input['annotation_diagnostics'],
+            }
+        else:
+            warnings = question_input['knowledge_point_warnings'] + input_warnings
+            knowledge_point_diagnostics = question_input['knowledge_point_diagnostics']
+        response_payload = {'status': 'success', 'compulsory': compulsory, 'chapter': chapter, 'knowledge': knowledge, 'additional_paths': additional_paths, 'question_form': question_form, 'question_form_source': question_form_source, 'knowledge_points': question_input['knowledge_points'], 'knowledge_point_warnings': warnings, 'knowledge_point_diagnostics': knowledge_point_diagnostics, 'placement_valid': placement_valid, 'classification_diagnostics': {'elapsed_ms': round((_core.time.monotonic() - started) * 1000), 'usage': usage, 'input_context': input_context, 'policy': _core.public_classification_policy(classify_policy), 'effective_output_tokens': data.get('max_completion_tokens', data.get('max_tokens')), 'effective_enable_thinking': data.get('enable_thinking'), 'effective_reasoning_effort': data.get('reasoning_effort')}, 'version_code': version_code, 'course_id': course['id'], 'curriculum_id': version_code, **({'classification_review': placement['classification_review']} if 'classification_review' in placement else {})}
+        if physics_annotation:
+            response_payload['facets'] = question_input['facets']
+            response_payload['annotation_diagnostics'] = question_input['annotation_diagnostics']
+            response_payload['annotation_state'] = question_input['annotation_state']
+        return response_payload
     except _core.HTTPException as exc:
         return _core.JSONResponse(content={'status': 'error', 'message': str(exc.detail)}, status_code=exc.status_code)
     except Exception as e:

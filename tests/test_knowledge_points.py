@@ -574,6 +574,11 @@ def test_fresh_database_init_seeds_only_catalogue_using_the_selected_engine(tmp_
     database.init_db()
     with engine.connect() as connection:
         assert connection.exec_driver_sql("PRAGMA user_version").scalar_one() == db_migrations.LATEST_SCHEMA_VERSION
-        assert connection.exec_driver_sql("SELECT COUNT(*) FROM knowledge_points").scalar_one() == len(knowledge_points._resource_points())
+        expected_points = (
+            len(knowledge_points._resource_points())
+            + len(knowledge_points._course_resource_catalog("cn_hs_physics")["points"])
+            + len(knowledge_points._course_resource_catalog("ap_physics_c_mechanics")["points"])
+        )
+        assert connection.exec_driver_sql("SELECT COUNT(*) FROM knowledge_points").scalar_one() == expected_points
         assert connection.exec_driver_sql("SELECT COUNT(*) FROM question_knowledge_points").scalar_one() == 0
     engine.dispose()

@@ -80,13 +80,15 @@
         container.querySelectorAll('img').forEach(image => {
             const path = window.QSmithSafe.safeImageUrl(image.getAttribute('src'));
             if (!path || image.closest('.mb-image-resizer')) return;
-            if (options.skipSelector && image.closest(options.skipSelector)) return;
             const key = window.ImageLayoutTools.key(path);
+            const placementSkipSelector = options.placementSkipSelector || options.skipSelector;
+            const skipPlacement = Boolean(placementSkipSelector && image.closest(placementSkipSelector));
             const wrapper = document.createElement('span');
             wrapper.className = 'mb-image-resizer' + (resizeEnabled ? '' : ' mb-image-resizer-static');
             image.before(wrapper);
             wrapper.append(image);
-            if (placementEnabled && !image.closest('.choices-item, .choices-content, table, .mb-markdown-table-preview')
+            if (placementEnabled && !skipPlacement
+                    && !image.closest('.choices-item, .choices-content, table, .mb-markdown-table-preview')
                     && !image.closest('[data-figure-align-qid]')) {
                 const placementHandle = document.createElement('button');
                 placementHandle.type = 'button';
@@ -111,7 +113,21 @@
             label.setAttribute('aria-live', 'polite');
             wrapper.append(label);
             let drag = null;
-            const pxPerCm = window.ImageLayoutTools.pxPerCm;
+            const scale = () => {
+                const value = typeof options.getScale === 'function' ? Number(options.getScale()) : 1;
+                return Number.isFinite(value) && value > 0 ? value : 1;
+            };
+            const pxPerCm = () => window.ImageLayoutTools.pxPerCm * scale();
+            const maxWidthCm = () => {
+                // Detached paper figures sit in a shrink-wrapped flex row, so
+                // measure the question box there. Inline and table images stay
+                // bounded by their own layout container.
+                const container = options.containerSelector
+                    && image.matches('[data-figure-align-qid]')
+                    ? wrapper.closest(options.containerSelector) : wrapper.parentElement;
+                const width = container ? container.getBoundingClientRect().width : 0;
+                return width > 0 ? Math.max(1, Math.min(18, width / pxPerCm())) : 18;
+            };
             const apply = width => {
                 image.classList.add('mb-image-custom-width');
                 image.style.width = `${width}cm`;
@@ -119,19 +135,20 @@
                 label.textContent = `${width.toFixed(1)} cm`;
             };
             const bounded = pixels => Math.round(Math.max(1, Math.min(
-                18, Math.max(pxPerCm, wrapper.parentElement.clientWidth) / pxPerCm, pixels / pxPerCm
+                maxWidthCm(), pixels / pxPerCm()
             )) * 100) / 100;
-            const save = width => {
+            const save = (width, focusHandle = false) => {
                 const next = {...(layouts[key] || {align: 'center', size: 'auto'})};
                 if (width === null) delete next.width_cm;
                 else next.width_cm = width;
-                commit(key, next, image);
+                commit(key, next, image, {focusHandle});
             };
             if (layouts[key]?.width_cm) apply(layouts[key].width_cm);
             handle.addEventListener('click', event => {
                 event.preventDefault();
                 event.stopPropagation();
             });
+            handle.addEventListener('dragstart', event => event.preventDefault());
             handle.addEventListener('pointerdown', event => {
                 if (event.button !== 0) return;
                 event.preventDefault();
@@ -164,7 +181,7 @@
                     else image.setAttribute('data-image-width-cm', previous.value);
                     image.classList.toggle('mb-image-custom-width', previous.custom);
                 } else if (previous.moved) {
-                    save(bounded(parseFloat(image.style.width) * pxPerCm || previous.width));
+                    save(bounded(parseFloat(image.style.width) * pxPerCm() || previous.width));
                 }
             };
             handle.addEventListener('pointerup', event => finish(event, false));
@@ -175,9 +192,9 @@
                 event.preventDefault();
                 event.stopPropagation();
                 const delta = ['ArrowRight', 'ArrowDown'].includes(event.key) ? 0.25 : -0.25;
-                const width = bounded(image.getBoundingClientRect().width + delta * pxPerCm);
+                const width = bounded(image.getBoundingClientRect().width + delta * pxPerCm());
                 apply(width);
-                save(width);
+                save(width, true);
             });
             handle.addEventListener('dblclick', event => {
                 event.preventDefault();

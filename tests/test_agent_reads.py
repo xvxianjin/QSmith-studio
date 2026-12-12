@@ -38,6 +38,19 @@ CREATE TABLE question_references(id INTEGER PRIMARY KEY,source_question_id INTEG
  prefix TEXT,suffix TEXT,resolution_state TEXT,reason TEXT);
 """
 
+ANNOTATION_SCHEMA = """
+CREATE TABLE question_annotation_states (
+ question_id INTEGER PRIMARY KEY,generation INTEGER NOT NULL,course_id TEXT NOT NULL,
+ source_fingerprint TEXT NOT NULL,catalog_digest TEXT NOT NULL,policy_version TEXT NOT NULL,
+ state TEXT NOT NULL,review_status TEXT NOT NULL,proposal_digest TEXT NOT NULL DEFAULT '',
+ annotation_digest TEXT NOT NULL,batch_id TEXT NOT NULL DEFAULT '',annotator_id TEXT NOT NULL DEFAULT '',
+ reviewer_id TEXT NOT NULL DEFAULT '',review_note TEXT NOT NULL DEFAULT '',updated_at TEXT);
+CREATE TABLE question_teaching_facets (
+ id INTEGER PRIMARY KEY,question_id INTEGER NOT NULL,course_id TEXT NOT NULL,facet_type TEXT NOT NULL,
+ content TEXT NOT NULL,evidence_source TEXT NOT NULL,evidence_quote TEXT NOT NULL,status TEXT NOT NULL,
+ confidence REAL,origin TEXT NOT NULL DEFAULT '',position INTEGER NOT NULL DEFAULT 0);
+"""
+
 
 @pytest.fixture
 def library(tmp_path):
@@ -69,6 +82,444 @@ def library(tmp_path):
 
 def reader(library, **kwargs):
     return AgentReader(library[0], uploads_dir=library[1], **kwargs)
+
+
+def add_courses(path):
+    """Synthetic mixed-course data, including deliberately corrupt relations."""
+    courses = (("cn_hs_physics", "cn_physics_renjiao_2019", 101),
+               ("ap_physics_c_mechanics", "ap_c_mechanics", 201),
+               ("ap_physics_c_em", "ap_c_em", 301))
+    with sqlite3.connect(path) as db:
+        for table in ("questions", "knowledge_points", "question_curriculums", "knowledge_point_curriculums"):
+            db.execute(f"ALTER TABLE {table} ADD COLUMN course_id TEXT DEFAULT 'cn_hs_math'")
+        for course, version, qid in courses:
+            code = "point:" + course
+            db.execute("INSERT INTO questions(id,content,course_id,source,association_group_id,category_compulsory,"
+                       "category_chapter,category_knowledge,question_type) VALUES(?,?,?,?,?,?,?,?,?)",
+                       (qid, "shared term", course, course, "group", "物理册", "物理章", "物理节", course))
+            db.execute("INSERT INTO knowledge_points(code,name,original_name,aliases,course_id) VALUES(?,?,?,?,?)",
+                       (code, "shared concept", "original", '["shared alias"]', course))
+            db.execute("INSERT INTO question_knowledge_points(question_id,point_code,role,status) VALUES(?,?,?,?)",
+                       (qid, code, "main", "confirmed"))
+            db.execute("INSERT INTO question_curriculums(question_id,version_code,compulsory,chapter,knowledge,course_id)"
+                       " VALUES(?,?,?,?,?,?)", (qid, version, "物理册", "物理章", "物理节", course))
+            db.execute("INSERT INTO knowledge_point_curriculums(point_code,version_code,compulsory,chapter,knowledge,course_id)"
+                       " VALUES(?,?,?,?,?,?)", (code, version, "物理册", "物理章", "物理节", course))
+        # These rows must not let either question ownership or point ownership escape.
+        db.execute("INSERT INTO question_knowledge_points(question_id,point_code,role,status) VALUES(3,?,'main','confirmed')",
+                   ("point:cn_hs_physics",))
+        db.execute("INSERT INTO question_knowledge_points(question_id,point_code,role,status) VALUES(101,'p1','main','confirmed')")
+    return courses
+
+
+@pytest.mark.parametrize("course,version,qid", [
+    ("cn_hs_physics", "cn_physics_renjiao_2019", 101),
+    ("ap_physics_c_mechanics", "ap_c_mechanics", 201),
+    ("ap_physics_c_em", "ap_c_em", 301),
+])
+def test_every_read_is_course_scoped(library, course, version, qid):
+    add_courses(library[0])
+    before = library[0].read_bytes()
+    with reader(library, course_id=course, active_version_code="B") as value:
+        caps = value.capabilities()
+        assert caps["course_id"] == course and caps["total_questions"] == 1
+        assert caps["active_version_code"] == version
+        assert not any(item["value"] == "A" for item in caps["curriculum_versions"])
+        assert sum(item["count"] for item in caps["question_types"]) == 1
+        result = value.search(sort="asc")
+        assert [item["id"] for item in result["items"]] == [qid]
+        assert result["items"][0]["seq_num"] == 1
+        assert result["items"][0]["knowledge_points"][0]["code"] == "point:" + course
+        assert len(result["items"][0]["knowledge_points"]) == 1
+        assert value.search(knowledge_query="shared alias")["total"] == 1
+        assert value.search(knowledge_point_codes=["p1"])["total"] == 0
+        assert value.search(compulsory="物理册", version_code=version)["total"] == 1
+        assert value.search(related_to=3)["related_status"] == "not_found"
+        assert value.search(related_to=qid)["total"] == 0
+        assert value.association_group(3) is None
+        batch = value.get_questions([3, qid])
+        assert batch["missing_ids"] == [3]
+        assert batch["items"][0]["course_id"] == course
+        assert value.assets([3, qid])["missing_ids"] == [3]
+        catalog = value.knowledge_points()
+        assert [item["code"] for item in catalog["items"]] == ["point:" + course]
+        assert [p["version_code"] for p in catalog["items"][0]["curriculum_paths"]] == [version]
+        with pytest.raises(ValueError):
+            value.search(version_code="A")
+    with reader(library) as value:
+        assert value.search()["total"] == 3
+        assert value.get_questions([qid])["missing_ids"] == [qid]
+        assert value.search(knowledge_point_codes=["point:" + course])["total"] == 0
+        assert [item["code"] for item in value.knowledge_points()["items"]] == ["p1", "p2"]
+    assert library[0].read_bytes() == before
+
+
+def test_legacy_schema_is_math_only(library):
+    with reader(library, course_id="cn_hs_physics") as value:
+        assert value.capabilities()["total_questions"] == 0
+        assert value.search()["items"] == []
+        assert value.get_questions([3])["missing_ids"] == [3]
+        assert value.assets([3])["missing_ids"] == [3]
+        assert value.knowledge_points()["total"] == 0
+        assert value.association_group(3) is None
+        assert value.search(related_to=3)["related_status"] == "not_found"
+    with pytest.raises(ValueError):
+        reader(library, course_id="unknown")
+
+
+def test_teaching_query_uses_saved_labels_not_stem_and_separates_evidence(library):
+    with reader(library) as value:
+        result = value.search(teaching_query="函数递增")
+        assert {item["id"] for item in result["items"]} == {3, 9}
+        item = next(item for item in result["items"] if item["id"] == 3)
+        assert item["match_reasons"] == []
+        assert item["teaching_match_reasons"] == [
+            {"field": "knowledge_points.aliases", "query": "函数递增", "code": "p1"}]
+        evidence = item["teaching_evidence"]
+        assert evidence["knowledge_points"][0]["evidence"] == "逐字证据"
+        assert "origin" not in evidence["knowledge_points"][0]
+        assert evidence["annotation_state"] == {
+            "state": "unannotated", "review_status": "pending", "generation": None,
+            "stale": False, "stale_reasons": ["unannotated"],
+        }
+        assert value.search(teaching_query="100%概率")["items"] == []
+        assert value.search(query="100%概率")["total"] == 1
+        assert value.search(teaching_query="标注依据")["total"] == 3
+        assert value.search(teaching_query="  ")["total"] == value.search()["total"]
+        assert result["teaching_index"]["status"] == "ready"
+        assert not result["teaching_index"]["annotation_states_available"]
+        for bad in ("x"*501, "\x00", []):
+            with pytest.raises(ValueError):
+                value.search(teaching_query=bad)
+
+
+def freeze_annotation(path, qid, *, manifest=(), state="reviewed", review_status="approved"):
+    """Create a synthetic independently reviewed snapshot using A's pure hashes."""
+    from qsmith.questions.question_annotations import (
+        POLICY_VERSION, annotation_digest, catalog_digest, source_fingerprint,
+    )
+    with sqlite3.connect(path) as db:
+        db.row_factory = sqlite3.Row
+        question = dict(db.execute("SELECT * FROM questions WHERE id=?", (qid,)).fetchone())
+        points = [dict(row) for row in db.execute("SELECT * FROM knowledge_points")]
+        relations = [dict(row) for row in db.execute(
+            "SELECT point_code AS code,role,status,position,scope,evidence_source,evidence,reason,origin "
+            "FROM question_knowledge_points WHERE question_id=?", (qid,))]
+        for point in relations:
+            for key in ("scope", "evidence_source", "evidence", "reason", "origin"):
+                try:
+                    point[key] = json.loads(point[key])
+                except (ValueError, TypeError):
+                    pass
+        facets = [dict(row) for row in db.execute(
+            "SELECT * FROM question_teaching_facets WHERE question_id=?", (qid,))]
+        db.execute("INSERT OR REPLACE INTO question_annotation_states(question_id,generation,course_id,"
+                   "source_fingerprint,catalog_digest,policy_version,state,review_status,annotation_digest)"
+                   " VALUES(?,1,'cn_hs_math',?,?,?,?,?,?)",
+                   (qid, source_fingerprint(question, manifest), catalog_digest(points), POLICY_VERSION,
+                    state, review_status, annotation_digest(relations, facets)))
+
+
+@pytest.fixture
+def annotated_library(library):
+    with sqlite3.connect(library[0]) as db:
+        db.executescript(ANNOTATION_SCHEMA)
+        db.execute("INSERT INTO question_teaching_facets(question_id,course_id,facet_type,content,"
+                   "evidence_source,evidence_quote,status,confidence,origin) "
+                   "VALUES(3,'cn_hs_math','method','利用单调性判断','content','证明','confirmed',NULL,'reviewed_annotation')")
+    freeze_annotation(library[0], 3)
+    freeze_annotation(library[0], 9, state="pending", review_status="pending")
+    return library
+
+
+def test_annotation_facets_review_state_and_bounded_hashing(annotated_library, monkeypatch):
+    with reader(annotated_library) as value:
+        visited = []
+        original = value._image_manifest
+        def tracked(row):
+            visited.append(row["id"])
+            return original(row)
+        monkeypatch.setattr(value, "_image_manifest", tracked)
+        page = value.search(teaching_query="判断", profile="teaching", page_size=1)
+        assert page["total"] == 2 and page["next_page"] == 2
+        assert [item["id"] for item in page["items"]] == [3]
+        assert visited == [3]
+        evidence = page["items"][0]["teaching_evidence"]
+        assert evidence["annotation_state"]["stale"] is False
+        assert evidence["annotation_state"]["review_status"] == "approved"
+        assert evidence["facets"][0]["facet_type"] == "method"
+        assert evidence["facets"][0]["confidence"] is None
+        assert "origin" not in evidence["facets"][0]
+        assert value.search(teaching_query="利用单调性判断")["total"] == 1
+        second = value.search(teaching_query="判断", page=2, page_size=1)["items"][0]
+        assert second["teaching_evidence"]["annotation_state"]["state"] == "pending"
+        assert value.get_questions([3], profile="evidence")["items"][0]["teaching_evidence"]["facets"][0]["origin"] == "reviewed_annotation"
+
+
+@pytest.mark.parametrize("field,value", [
+    ("content", "题干手改"), ("answer_markdown", "答案手改"), ("review", "评析手改"),
+    ("tikz_code", "draw(1,1)--(2,2);"),
+    ("content_tikz_assets", '[{"tikz_code":"new drawing"}]'),
+])
+def test_source_changes_are_stale_without_writing(annotated_library, field, value):
+    with sqlite3.connect(annotated_library[0]) as db:
+        db.execute(f"UPDATE questions SET {field}=? WHERE id=3", (value,))
+    before = annotated_library[0].read_bytes()
+    with reader(annotated_library) as value:
+        state = value.get_questions([3])["items"][0]["teaching_evidence"]["annotation_state"]
+        assert state["stale"] and "source_changed" in state["stale_reasons"]
+        assert state["review_status"] == "approved"  # Review and freshness are independent.
+    assert annotated_library[0].read_bytes() == before
+
+
+@pytest.mark.parametrize("sql,reason", [
+    ("UPDATE question_teaching_facets SET content='人工编辑' WHERE question_id=3", "annotation_changed"),
+    ("UPDATE question_knowledge_points SET role='auxiliary' WHERE question_id=3", "annotation_changed"),
+    ("UPDATE knowledge_points SET name='目录编辑' WHERE code='p1'", "catalog_changed"),
+    ("UPDATE question_annotation_states SET policy_version='old' WHERE question_id=3", "policy_changed"),
+    ("UPDATE question_annotation_states SET state='stale' WHERE question_id=3", "state_stale"),
+    ("UPDATE question_annotation_states SET state='needs_evidence',review_status='pending' WHERE question_id=3", "needs_evidence"),
+])
+def test_annotation_catalog_and_policy_changes_are_explicit(annotated_library, sql, reason):
+    with sqlite3.connect(annotated_library[0]) as db:
+        db.execute(sql)
+    with reader(annotated_library) as value:
+        state = value.get_questions([3])["items"][0]["teaching_evidence"]["annotation_state"]
+        assert state["stale"] and reason in state["stale_reasons"]
+
+
+def test_actual_image_bytes_change_or_missing_invalidates_annotation(annotated_library):
+    path = annotated_library[1] / "evidence.png"
+    Image.new("RGB", (3, 3), "red").save(path)
+    with sqlite3.connect(annotated_library[0]) as db:
+        db.execute("UPDATE questions SET image_paths=? WHERE id=3",
+                   (json.dumps(["/static/uploads/evidence.png"]),))
+    manifest = [{"path": "static/uploads/evidence.png", "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}]
+    freeze_annotation(annotated_library[0], 3, manifest=manifest)
+    with reader(annotated_library) as value:
+        assert not value.get_questions([3])["items"][0]["teaching_evidence"]["annotation_state"]["stale"]
+    Image.new("RGB", (3, 3), "blue").save(path)
+    with reader(annotated_library) as value:
+        assert "source_changed" in value.get_questions([3])["items"][0]["teaching_evidence"]["annotation_state"]["stale_reasons"]
+
+
+def test_manifest_canonicalization_missing_assets_and_no_restoration(annotated_library, monkeypatch):
+    from qsmith.storage import asset_lifecycle
+    monkeypatch.setattr(asset_lifecycle, "restore_asset", lambda *a, **k: pytest.fail("must not restore"))
+    path = annotated_library[1] / "canonical.png"
+    Image.new("RGB", (2, 2), "red").save(path)
+    with sqlite3.connect(annotated_library[0]) as db:
+        db.execute("UPDATE questions SET image_paths=? WHERE id=3",
+                   (json.dumps(["canonical.png", "/static/uploads/canonical.png"]),))
+    freeze_annotation(annotated_library[0], 3, manifest=[
+        {"path": "static/uploads/canonical.png", "sha256": hashlib.sha256(path.read_bytes()).hexdigest()},
+    ])
+    with reader(annotated_library) as value:
+        assert not value.get_questions([3])["items"][0]["teaching_evidence"]["annotation_state"]["stale"]
+    with sqlite3.connect(annotated_library[0]) as db:
+        db.execute("UPDATE questions SET image_paths=? WHERE id=3",
+                   (json.dumps(["/static/uploads/unavailable.png"]),))
+    freeze_annotation(annotated_library[0], 3, state="needs_evidence", review_status="pending",
+                      manifest=[{"path": "static/uploads/unavailable.png", "sha256": "missing"}])
+    with reader(annotated_library) as value:
+        state = value.get_questions([3])["items"][0]["teaching_evidence"]["annotation_state"]
+        assert state["state"] == "needs_evidence" and state["review_status"] == "pending"
+        assert set(state["stale_reasons"]) == {"needs_evidence", "source_unavailable"}
+    assert not (annotated_library[1] / "unavailable.png").exists()
+
+
+def test_foreign_reference_target_and_facets_do_not_escape_course(library):
+    add_courses(library[0])
+    text = "前文例1.1后文"
+    with sqlite3.connect(library[0]) as db:
+        db.executescript(ANNOTATION_SCHEMA)
+        db.execute("UPDATE questions SET review=? WHERE id=3", (text,))
+        db.execute("INSERT INTO question_references VALUES(1,3,101,'review',2,6,'例1.1','1.1','书',?,'前文','后文','resolved','')",
+                   (hashlib.sha256(text.encode()).hexdigest(),))
+        db.execute("INSERT INTO question_teaching_facets(question_id,course_id,facet_type,content,evidence_source,"
+                   "evidence_quote,status,confidence,origin) VALUES(3,'cn_hs_physics','method','foreign secret',"
+                   "'inferred','','suggested',NULL,'')")
+    with reader(library) as value:
+        item = value.get_questions([3])["items"][0]
+        assert item["question_references"][0]["target_question_id"] is None
+        assert item["question_references"][0]["seq_num"] is None
+        assert item["teaching_evidence"]["facets"] == []
+        assert value.search(teaching_query="foreign secret")["total"] == 0
+    with reader(library, course_id="cn_hs_physics") as value:
+        assert value.search(teaching_query="foreign secret")["total"] == 0
+
+
+def test_fresh_approved_first_within_page_does_not_drop_stale(annotated_library):
+    freeze_annotation(annotated_library[0], 9)
+    with sqlite3.connect(annotated_library[0]) as db:
+        db.execute("UPDATE questions SET answer_markdown='edited' WHERE id=9")
+    with reader(annotated_library) as value:
+        page = value.search(teaching_query="判断", page_size=20, sort="desc")
+        assert page["total"] == 2
+        assert [item["id"] for item in page["items"]] == [3, 9]
+        assert page["items"][1]["teaching_evidence"]["annotation_state"]["stale"]
+        assert page["teaching_order"] == "relevance_then_saved_review_then_page_freshness"
+
+
+def test_empty_catalog_and_unavailable_are_explicit(library):
+    with sqlite3.connect(library[0]) as db:
+        db.execute("DELETE FROM knowledge_points")
+    with reader(library) as value:
+        assert value.search(teaching_query="目标")["teaching_index"]["status"] == "empty_catalog"
+    with sqlite3.connect(library[0]) as db:
+        db.execute("DROP TABLE knowledge_points")
+    with reader(library) as value:
+        result = value.search(teaching_query="目标")
+        assert result["total"] == 0
+        assert result["teaching_index"]["status"] == "unavailable"
+
+
+@pytest.fixture
+def physics_teaching_library(library):
+    add_courses(library[0])
+    with sqlite3.connect(library[0]) as db:
+        db.executescript(ANNOTATION_SCHEMA)
+        points = [
+            ("spring", "理想弹簧与绳的瞬时变化", ["剪绳瞬间", "弹簧瞬时弹力", "约束突变"]),
+            ("newton", "同一对象的合力与加速度分量", ["牛顿第二定律", "动力学分量方程"]),
+            ("friction", "根据相对滑动或趋势判断摩擦方向", ["相对运动趋势", "摩擦方向"]),
+        ]
+        for code, name, aliases in points:
+            db.execute("INSERT INTO knowledge_points(code,name,original_name,source,aliases,course_id) VALUES(?,?,?,?,?,?)",
+                       (code, name, name, "synthetic", json.dumps(aliases), "cn_hs_physics"))
+        db.execute("UPDATE questions SET content='剪断细绳后弹簧弹力不变，求物体瞬时加速度' WHERE id=101")
+        for qid, content in ((102, "静止弹簧伸长求弹力"), (103, "地面物体静摩擦方向"),
+                             (104, "传送带物体静摩擦方向"),
+                             (105, "剪断细绳后弹簧弹力不变求瞬时加速度但尚无标注")):
+            db.execute("INSERT INTO questions(id,content,course_id) VALUES(?,?,'cn_hs_physics')", (qid, content))
+        for qid, code in ((101, "spring"), (101, "newton"), (103, "friction"), (104, "friction")):
+            db.execute("INSERT INTO question_knowledge_points(question_id,point_code,role,status,scope,evidence_source,evidence,reason,origin)"
+                       " VALUES(?,?,'main','suggested','null','\"content\"','\"原题依据\"','\"直接目标\"','null')", (qid, code))
+        facets = [
+            (101, "core", "理想弹簧弹力不变"),
+            (101, "condition", "剪断细绳，约束改变"),
+            (101, "method", "用牛顿第二定律求瞬时加速度"),
+            (102, "core", "胡克定律计算弹簧弹力"),
+            (103, "core", "静摩擦方向判定"),
+            (104, "pitfall", "静摩擦方向判定"),
+        ]
+        for qid, kind, content in facets:
+            db.execute("INSERT INTO question_teaching_facets(question_id,course_id,facet_type,content,evidence_source,"
+                       "evidence_quote,status,confidence,origin) VALUES(?,'cn_hs_physics',?,?,'inferred','','suggested',NULL,'')",
+                       (qid, kind, content))
+        # A foreign-course exact match cannot satisfy either query planning or recall.
+        db.execute("INSERT INTO question_teaching_facets(question_id,course_id,facet_type,content,evidence_source,"
+                   "evidence_quote,status,confidence,origin) VALUES(201,'ap_physics_c_mechanics','core',"
+                   "'剪断细绳后弹簧弹力不变求瞬时加速度','inferred','','suggested',NULL,'')")
+    return library
+
+
+@pytest.mark.parametrize("query", [
+    "剪断细绳后弹簧弹力不变求瞬时加速度",
+    "找剪断细绳后弹簧弹力不变求瞬时加速度的题",
+    "请找剪绳瞬间，用牛顿第二定律求加速度的题",
+    "我想练约束突变以及瞬时加速度相关题目",
+])
+def test_natural_physics_goal_uses_saved_phrases_and_aliases(physics_teaching_library, query):
+    with reader(physics_teaching_library, course_id="cn_hs_physics") as value:
+        result = value.search(teaching_query=query, profile="teaching")
+        assert [item["id"] for item in result["items"]] == [101]
+        plan = result["teaching_query_plan"]
+        assert plan["status"] == "recognized" and plan["semantic_inference"] is False
+        assert plan["terms"] and plan["combination"] in {"all_terms", "matched_topics_any"}
+        assert result["items"][0]["teaching_evidence"]["facets"]
+        # Ranking must not contaminate persisted revision identity.
+        assert result["items"][0]["revision_sha256"] == value.get_questions([101])["items"][0]["revision_sha256"]
+
+
+@pytest.mark.parametrize("query", [
+    "练静摩擦方向，不要传送带",
+    "想练静摩擦方向，不要传送带",
+    "请找摩擦方向判断的题，不涉及传送带",
+])
+def test_natural_goal_excludes_context_without_losing_saved_evidence(physics_teaching_library, query):
+    with reader(physics_teaching_library, course_id="cn_hs_physics") as value:
+        result = value.search(teaching_query=query)
+        assert [item["id"] for item in result["items"]] == [103]
+        assert result["teaching_query_plan"]["excluded_terms"] == ["传送带"]
+
+
+def test_natural_goal_ranks_core_above_pitfall_and_reports_noise(physics_teaching_library):
+    with reader(physics_teaching_library, course_id="cn_hs_physics") as value:
+        result = value.search(teaching_query="静摩擦方向", sort="id_desc")
+        assert [item["id"] for item in result["items"]] == [103, 104]
+        assert result["items"][0]["teaching_relevance"] > result["items"][1]["teaching_relevance"]
+        for query in ("请帮我找一些相关的题", "火星烹饪芝士蛋糕"):
+            result = value.search(teaching_query=query)
+            assert result["items"] == [] and result["teaching_query_plan"]["status"] == "no_recognized_terms"
+        unknown = value.search(teaching_query="摩擦方向，火星烹饪芝士蛋糕")
+        assert unknown["teaching_query_plan"]["unrecognized_terms"] == ["火星烹饪芝士蛋糕"]
+        assert unknown["total"] == 2
+
+
+def test_teacher_sentence_resolves_shared_topic_alias(physics_teaching_library):
+    with sqlite3.connect(physics_teaching_library[0]) as db:
+        db.execute(
+            "INSERT INTO questions(id,content,course_id,tags) VALUES(106,?,'cn_hs_physics',?)",
+            ("斜面对小球的支持力和绳的拉力缓慢变化", "动态平衡 相似三角形法"),
+        )
+    with reader(physics_teaching_library, course_id="cn_hs_physics") as value:
+        result = value.search(
+            teaching_query="我讲完动态平衡的相似三角形法要练习题",
+            profile="teaching",
+        )
+        assert [item["id"] for item in result["items"]] == [106]
+        plan = result["teaching_query_plan"]
+        assert plan["strategy"] == "topic_catalog_alias"
+        assert plan["terms"] == ["动态平衡"]
+        assert plan["combination"] == "matched_topics_any"
+        assert plan["semantic_inference"] is False
+        direct = value.search(teaching_query="动态平衡", profile="teaching")
+        assert [item["id"] for item in direct["items"]] == [106]
+        assert direct["teaching_query_plan"]["combination"] == "matched_topics_any"
+
+
+def test_image_hash_budget_and_value_error_are_isolated(annotated_library, monkeypatch):
+    from qsmith.questions import agent_reads
+    path = annotated_library[1] / "large.png"
+    path.write_bytes(b"12345")
+    with sqlite3.connect(annotated_library[0]) as db:
+        db.execute("UPDATE questions SET image_paths=? WHERE id=3", (json.dumps(["large.png"]),))
+    monkeypatch.setattr(agent_reads, "MAX_IMAGE_HASH_BYTES", 4)
+    with reader(annotated_library) as value:
+        assert "source_unavailable" in value.get_questions([3])["items"][0]["teaching_evidence"]["annotation_state"]["stale_reasons"]
+    from qsmith.storage import tiered_storage
+    monkeypatch.setattr(tiered_storage, "readable_path", lambda *args: (_ for _ in ()).throw(ValueError("invalid")))
+    with reader(annotated_library) as value:
+        assert "source_unavailable" in value.get_questions([3])["items"][0]["teaching_evidence"]["annotation_state"]["stale_reasons"]
+
+
+def test_image_hash_total_budget_is_per_question_and_isolated(annotated_library, monkeypatch):
+    from qsmith.questions import agent_reads
+    paths = []
+    for index in range(3):
+        path = annotated_library[1] / f"small-{index}.png"
+        path.write_bytes(b"123")
+        paths.append(path.name)
+    with sqlite3.connect(annotated_library[0]) as db:
+        db.execute("UPDATE questions SET image_paths=? WHERE id=3", (json.dumps(paths),))
+    monkeypatch.setattr(agent_reads, "MAX_IMAGE_HASH_BYTES", 5)
+    monkeypatch.setattr(agent_reads, "MAX_IMAGE_HASH_BYTES_TOTAL", 7)
+    with reader(annotated_library) as value:
+        state = value.get_questions([3])["items"][0]["teaching_evidence"]["annotation_state"]
+        assert "source_unavailable" in state["stale_reasons"]
+
+
+def test_reviewed_empty_annotations_are_distinct_from_unannotated(annotated_library):
+    with sqlite3.connect(annotated_library[0]) as db:
+        db.execute("DELETE FROM question_knowledge_points WHERE question_id=12")
+    freeze_annotation(annotated_library[0], 12)
+    with reader(annotated_library) as value:
+        evidence = value.get_questions([12])["items"][0]["teaching_evidence"]
+        assert evidence["knowledge_points"] == evidence["facets"] == []
+        assert evidence["annotation_state"]["state"] == "reviewed"
+        assert evidence["annotation_state"]["review_status"] == "approved"
+        assert evidence["annotation_state"]["stale"] is False
 
 
 def test_module_import_does_not_load_database_or_create_persistent_files(tmp_path):

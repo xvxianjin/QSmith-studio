@@ -1,0 +1,528 @@
+{
+  "schema_version": "qsmith-physics-knowledge-points-v1",
+  "course_id": "ap_physics_c_mechanics",
+  "source": "qsmith",
+  "provenance": {
+    "description": "QSmith 自编 AP C 力学考查能力目录，不是 College Board 官方知识点编码；不从国内题码自动转换。",
+    "curriculum_mapping": "课程身份与本仓库 courses.json、physics/ap_c_mechanics.json 对齐；逐项教材路径未核验，留空。候选能力仍需按真实题目目标审核。",
+    "references": [
+      {
+        "id": "mit-constraints",
+        "title": "MIT 8.01 Classical Mechanics, Chapter 8",
+        "url": "https://ocw.mit.edu/courses/8-01sc-classical-mechanics-fall-2016/mit8_01scs22_chapter8.pdf",
+        "checked_on": "2026-12-12",
+        "use": "约束、张力、摩擦和阻力模型；例8.9逐段长度关系"
+      },
+      {
+        "id": "openstax-rolling",
+        "title": "OpenStax University Physics Volume 1, 11.1 Rolling Motion",
+        "url": "https://openstax.org/books/university-physics-volume-1/pages/11-1-rolling-motion",
+        "checked_on": "2026-12-12",
+        "use": "纯滚动几何约束、摩擦可行性及平动与转动能"
+      },
+      {
+        "id": "openstax-pendulum",
+        "title": "OpenStax University Physics Volume 1, 15.4 Pendulums",
+        "url": "https://openstax.org/books/university-physics-volume-1/pages/15-4-pendulums",
+        "checked_on": "2026-12-12",
+        "use": "单摆和物理摆的小角近似与转轴惯量"
+      },
+      {
+        "id": "openstax-energy",
+        "title": "OpenStax University Physics Volume 1, 8.3 Conservation of Energy",
+        "url": "https://openstax.org/books/university-physics-volume-1/pages/8-3-conservation-of-energy",
+        "checked_on": "2026-12-12",
+        "use": "系统能量收支与非保守作用"
+      }
+    ]
+  },
+  "scope": {
+    "course_ids": ["ap_physics_c_mechanics"],
+    "coverage": "AP C 力学的运动、平动动力学、功与能、动量、转动、引力轨道、振动及实验能力候选目录。",
+    "excluded": ["国内课程自动映射", "AP C 电磁学", "机械波传播目录"],
+    "prerequisites_policy": "required_all 是教学建议中的并列前置能力，required_any 是可替代路线，均非题目硬门槛。空数组表示未声明；不自动生成辅助标注。",
+    "boundary_notes_policy": "boundary_notes 中的错误推理可正是本题辨析目标，不据此拒标；exclude_when 只描述真正不适用范围。"
+  },
+  "points": [
+    {
+      "code": "phys:ap_c:mech:kinematics-derivative-integral",
+      "name": "由微分积分关联位置、速度与加速度",
+      "original_name": "由微分积分关联位置、速度与加速度",
+      "source": "qsmith",
+      "aliases": ["kinematics calculus", "运动学微积分", "初值与积分常数"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "按分量和有效区间用位置、速度与加速度的导数或积分关系，结合初值确定运动。",
+        "include_when": ["微分积分关系本身为目标，或原解实际用它处理变加速度、位置或速度函数。"],
+        "exclude_when": ["仅使用恒加速度代数公式，未考查微分积分含义或步骤。"],
+        "boundary_notes": ["积分常数由初值确定；分段边界、冲量或不连续点需另行处理。", "AP 课程身份本身不意味着每题都应标微积分。"],
+        "prerequisites": {"required_all": [], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:ap_c:mech:kinematics-constant-acceleration",
+      "name": "恒加速度与自由落体的代数运动方程",
+      "original_name": "恒加速度与自由落体的代数运动方程",
+      "source": "qsmith",
+      "aliases": ["constant acceleration", "free fall", "恒加速度", "自由落体"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "在加速度恒定或自由落体条件下，用不含微积分的运动方程处理位置、速度和时间的比例及初始条件，并核验所用方程只对相应恒加速度区间有效。",
+        "include_when": ["恒定加速度或自由落体问题中直接求位置、速度、时间及其比例或初值。", "需用代数关系处理 d∝t²、速度与时间关系等恒定加速度结论。"],
+        "exclude_when": ["加速度随时间或位置变化，任务需用导数或积分处理。", "仅考运动图像的斜率面积，或属于阻力微分方程等其他模型。"],
+        "boundary_notes": ["仅当加速度恒定且该区间初条件一致时，位移才与时间平方成正比；自由落体还需按初速度区分静止释放与竖直抛体。", "初速度不为零、阻力不可忽略或加速度改变时，不套用该比例；代数运动方程不替代微积分定义，也不覆盖变加速度。"],
+        "prerequisites": {"required_all": [], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:ap_c:mech:vector-relative-motion",
+      "name": "矢量分量与平动参考系中的相对运动",
+      "original_name": "矢量分量与平动参考系中的相对运动",
+      "source": "qsmith",
+      "aliases": ["relative motion", "vector components", "相对速度"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "选定参考系和坐标，用矢量分量描述多维运动并转换平动参考系中的运动量。",
+        "include_when": ["相对速度、二维运动或分量组合为考查目标。"],
+        "exclude_when": ["仅在已定坐标中做无矢量辨析的标量运算。"],
+        "boundary_notes": ["分量符号随坐标约定变化，速率是矢量速度的大小。", "旋转参考系或加速参考系的动力学需额外条件。"],
+        "prerequisites": {"required_all": [], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:ap_c:mech:graphical-motion-inference",
+      "name": "由运动图像的斜率面积转换表征",
+      "original_name": "由运动图像的斜率面积转换表征",
+      "source": "qsmith",
+      "aliases": ["motion graphs", "slope and area", "运动图像"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "结合轴标和单位，以斜率或有向面积在位置、速度、加速度图像及运动描述之间转换。",
+        "include_when": ["从图像求运动量、解释转向或比较图像与表达式。"],
+        "exclude_when": ["图像只是无关插图，实际任务不依赖图像表征。"],
+        "boundary_notes": ["割线对应区间平均变化率，切线对应瞬时变化率。", "有向面积与总路程区分；缺图、刻度或轴信息时不猜数值。"],
+        "prerequisites": {"required_all": [], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:ap_c:mech:free-body-system-equations",
+      "name": "按研究对象建立受力图与系统方程",
+      "original_name": "按研究对象建立受力图与系统方程",
+      "source": "qsmith",
+      "aliases": ["free-body diagram", "Newton's laws", "受力图", "整体法隔离法"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "选定对象及惯性系，识别实际外力，对定质量物体或系统建立合力与加速度或质心加速度关系。",
+        "include_when": ["受力图、内外力辨析、合力方程或研究对象选择为目标或实际关键步骤。"],
+        "exclude_when": ["仅用已给能量或动量数值计算而不涉及受力或系统方程。"],
+        "boundary_notes": ["系统关系为 ΣF_ext=M a_CM，不能把任意部件加速度当成全系统共同加速度。", "作用反作用力分属不同物体，合力与分力不重复计入。"],
+        "prerequisites": {"required_all": [], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:ap_c:mech:constraint-coupled-dynamics",
+      "name": "由几何约束联立连接体动力学",
+      "original_name": "由几何约束联立连接体动力学",
+      "source": "qsmith",
+      "aliases": ["pulley constraints", "coupled dynamics", "绳长约束", "滑轮连接体"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "按真实连接拓扑建立几何约束并对时间求导，与各部件的平动或转动方程联立。",
+        "include_when": ["滑轮、绳或其他连接的运动关系影响所求加速度和作用力。"],
+        "exclude_when": ["各物体独立运动，不存在需要建模的连接约束。"],
+        "boundary_notes": ["绷紧且不可伸长的绳才可用固定总长；方向变化需计入几何系数变化。", "两端加速度不一律相等；有惯量滑轮的转动和两侧张力差须另列方程。", "连接拓扑未给或图不可辨时不得猜测。"],
+        "prerequisites": {"required_all": ["phys:ap_c:mech:free-body-system-equations"], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:ap_c:mech:friction-regime-feasibility",
+      "name": "判断静滑摩擦状态与约束可行性",
+      "original_name": "判断静滑摩擦状态与约束可行性",
+      "source": "qsmith",
+      "aliases": ["static friction limit", "kinetic friction", "摩擦临界条件"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "按相对滑动状态区分摩擦模型，先求保持不滑动所需的静摩擦并检查上限，或按滑动模型求力。",
+        "include_when": ["摩擦大小、方向、临界状态或不滑动可实现性为目标。"],
+        "exclude_when": ["完全光滑模型且未比较摩擦状态。"],
+        "boundary_notes": ["未临界不取 f_s=μ_s N，法向力不默认 mg。", "摩擦方向取接触面的相对滑动或趋势，不能一律反对对地速度。"],
+        "prerequisites": {"required_all": ["phys:ap_c:mech:free-body-system-equations"], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:ap_c:mech:resistive-force-evolution",
+      "name": "按阻力规律分析速度演化与终端状态",
+      "original_name": "按阻力规律分析速度演化与终端状态",
+      "source": "qsmith",
+      "aliases": ["drag force", "terminal velocity", "阻力微分方程"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "由题设阻力律和初值建立运动微分关系，分析速度随时间变化、极限及终端条件。",
+        "include_when": ["线性或其他明确阻力模型下求速度演化、终端速度或达到极限的方式。"],
+        "exclude_when": ["没有阻力律且题目只讨论一般恒力运动。"],
+        "boundary_notes": ["不能擅将阻力定为正比于速度或速度平方。", "终端速度需合力为零且符合运动方向；渐近趋近不等于有限时刻必已达到。"],
+        "prerequisites": {"required_all": ["phys:ap_c:mech:free-body-system-equations"], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:ap_c:mech:radial-tangential-dynamics",
+      "name": "按径向和切向分量分析曲线运动",
+      "original_name": "按径向和切向分量分析曲线运动",
+      "source": "qsmith",
+      "aliases": ["centripetal acceleration", "radial force", "向心加速度"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "按轨迹局部的径向和切向分解加速度与合力，分别处理方向变化和速率变化。",
+        "include_when": ["圆周或已知曲率运动中求径向合力、切向加速度或接触可行性。"],
+        "exclude_when": ["纯直线运动且没有曲率或径向约束。"],
+        "boundary_notes": ["向心力是径向合力的作用描述，不额外增加一种相互作用。", "径向加速度用相应曲率半径；非匀速运动还需切向分量。"],
+        "prerequisites": {"required_all": ["phys:ap_c:mech:free-body-system-equations"], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:ap_c:mech:gravitation-field-orbit-model",
+      "name": "按引力场和轨道模型建立运动关系",
+      "original_name": "按引力场和轨道模型建立运动关系",
+      "source": "qsmith",
+      "aliases": ["gravitation", "orbital speed", "引力场", "圆轨道"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "依据质量分布、距离和轨道形状选择引力模型，将引力场与轨道动力学联系。",
+        "include_when": ["求引力、场强、轨道速度或周期，或判断点质量近似及轨道假设。"],
+        "exclude_when": ["只使用已给近地面恒定 g 且没有引力模型辨析。"],
+        "boundary_notes": ["平方反比的点质量形式用于相应点源或球对称外部模型，距离从相应中心计。", "非圆轨道不能在所有位置套圆轨道速度式；多体系统先说明中心天体近似。"],
+        "prerequisites": {"required_all": [], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:ap_c:mech:work-integral-energy-change",
+      "name": "用力的路径积分关联功与动能变化",
+      "original_name": "用力的路径积分关联功与动能变化",
+      "source": "qsmith",
+      "aliases": ["work-energy theorem", "work integral", "变力功"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "在指定参考系和路径上计算力与位移的点积积分，以合功关联所选物体的动能变化。",
+        "include_when": ["变力功、功的图像或功与动能关系为目标或关键步骤。"],
+        "exclude_when": ["仅由守恒势能求状态而未涉及功或动能定理的考查。"],
+        "boundary_notes": ["单个力的功与合功区分，力不恒定时不能无条件使用 FΔx。", "研究对象含多个运动部件时核对总动能及系统能量收支。"],
+        "prerequisites": {"required_all": [], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:ap_c:mech:potential-force-equilibrium",
+      "name": "由势能求力并判断平衡稳定性",
+      "original_name": "由势能求力并判断平衡稳定性",
+      "source": "qsmith",
+      "aliases": ["potential energy curve", "stable equilibrium", "势能曲线"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "对有势能描述的保守作用，以势能的负导数或梯度求力，分析平衡点附近的恢复或偏离趋势。",
+        "include_when": ["从势能函数或曲线求力、平衡点和稳定性。"],
+        "exclude_when": ["仅比较两个已给势能数值，不涉及力或稳定性。"],
+        "boundary_notes": ["势能零点不影响力；一阶导数为零只是平衡候选，稳定性需考察邻域。", "二阶导数为零时不能仅用二阶判据下结论；耗散力不能由普通位置势能一概表示。"],
+        "prerequisites": {"required_all": [], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:ap_c:mech:energy-transfer-system",
+      "name": "按系统边界建立能量收支",
+      "original_name": "按系统边界建立能量收支",
+      "source": "qsmith",
+      "aliases": ["energy conservation", "nonconservative work", "机械能与内能"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "明确系统、过程、势能与其他能量形式，分析外界传递及内部转化后建立能量关系。",
+        "include_when": ["判断机械能是否守恒或包含耗散、外功的能量平衡。"],
+        "exclude_when": ["只有单一能量定义代入，未涉及能量转移或守恒条件。"],
+        "boundary_notes": ["摩擦使机械能耗散不等于总能量丢失。", "系统边界改变会改变外功与内部势能的归类，不能重复计入同一相互作用。"],
+        "prerequisites": {"required_all": [], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:ap_c:mech:instantaneous-power",
+      "name": "由做功速率与力速度点积求功率",
+      "original_name": "由做功速率与力速度点积求功率",
+      "source": "qsmith",
+      "aliases": ["instantaneous power", "power force velocity", "瞬时功率"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "区分平均功率与瞬时功率，用做功速率或力与其作用点速度的点积求功率。",
+        "include_when": ["求瞬时功率、平均功率或由功率约束求运动状态。"],
+        "exclude_when": ["只求功或能量而没有单位时间变化率任务。"],
+        "boundary_notes": ["Fv 的标量乘积需方向条件，通常应取点积。", "作用点速度与质心速度未必相同。"],
+        "prerequisites": {"required_all": [], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:ap_c:mech:impulse-integral-momentum",
+      "name": "由外力的时间积分求动量变化",
+      "original_name": "由外力的时间积分求动量变化",
+      "source": "qsmith",
+      "aliases": ["impulse momentum", "force time integral", "冲量积分"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "对指定物体或系统和时间段，用外力的矢量时间积分关联动量变化。",
+        "include_when": ["由力时间函数或图像求冲量、动量变化或平均力。"],
+        "exclude_when": ["只有动量定义计算，不涉及时间过程和冲量。"],
+        "boundary_notes": ["积分按分量保留符号，FΔt 使用恒力或对应平均力。", "内力不作为系统外冲量重复计入。"],
+        "prerequisites": {"required_all": [], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:ap_c:mech:center-of-mass-system-motion",
+      "name": "由质量分布分析质心与系统运动",
+      "original_name": "由质量分布分析质心与系统运动",
+      "source": "qsmith",
+      "aliases": ["center of mass", "mass distribution", "质心运动"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "由离散或连续质量分布求质心，对定质量系统联系总动量、质心速度与合外力。",
+        "include_when": ["求质心位置、速度或加速度，或用质心约束各部件运动。"],
+        "exclude_when": ["只研究单个已作质点近似的物体，未涉及质心或质量分布。"],
+        "boundary_notes": ["一般系统各部分加速度不同，合外力对应质心加速度。", "变质量开放系统需处理质量与动量流，不能直接套封闭定质量关系。"],
+        "prerequisites": {"required_all": [], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:ap_c:mech:collision-conservation-selection",
+      "name": "按外冲量和碰撞类型选择守恒关系",
+      "original_name": "按外冲量和碰撞类型选择守恒关系",
+      "source": "qsmith",
+      "aliases": ["elastic collision", "inelastic collision", "碰撞守恒条件"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "指定碰撞或相互作用的系统、方向和时段，核验外冲量并按碰撞性质选择动量、动能及其他约束。",
+        "include_when": ["判断相互作用前后动量关系、碰撞类型或碰撞后运动。"],
+        "exclude_when": ["不涉及碰撞或短时相互作用中的守恒选择。"],
+        "boundary_notes": ["短时碰撞不自动意味外冲量为零，须有可忽略依据。", "动量守恒不推出动能守恒；粘连是完全非弹性碰撞模型。"],
+        "prerequisites": {"required_all": ["phys:ap_c:mech:impulse-integral-momentum"], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:ap_c:mech:angular-linear-kinematics",
+      "name": "关联角运动量与定半径线运动量",
+      "original_name": "关联角运动量与定半径线运动量",
+      "source": "qsmith",
+      "aliases": ["angular kinematics", "angular acceleration", "角速度线速度"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "在明确转轴和固定半径条件下联系角位移、角速度、角加速度与相应线速度及切向加速度。",
+        "include_when": ["由角运动求某点线运动，或求角量随时间变化。"],
+        "exclude_when": ["只研究质心直线运动，不涉及角量或定轴关系。"],
+        "boundary_notes": ["a_t=rα 是切向分量，转动点还可有径向分量。", "不同半径处线加速度不相同；半径变化时不能直接沿用固定半径微分式。"],
+        "prerequisites": {"required_all": [], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:ap_c:mech:inertia-axis-distribution",
+      "name": "按转轴与质量分布求转动惯量",
+      "original_name": "按转轴与质量分布求转动惯量",
+      "source": "qsmith",
+      "aliases": ["moment of inertia", "parallel axis theorem", "转动惯量"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "指定转轴，以质量元到轴的垂距平方加权求转动惯量，或在适用条件下使用平行轴定理。",
+        "include_when": ["比较质量分布对惯量的影响，求积分或移轴惯量。"],
+        "exclude_when": ["惯量作为已给常数使用且不涉及轴或质量分布判断。"],
+        "boundary_notes": ["垂距从指定轴计算；同一物体换轴时惯量可变。", "平行轴定理中的基准轴须过质心，不能任意两轴直接相减套用。"],
+        "prerequisites": {"required_all": [], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:ap_c:mech:torque-axis-dynamics",
+      "name": "按指定点或轴建立力矩动力学",
+      "original_name": "按指定点或轴建立力矩动力学",
+      "source": "qsmith",
+      "aliases": ["torque dynamics", "rotational Newton law", "力矩方程"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "明确参考点或轴，计算外力矩并在适用条件下关联角动量变化；定轴定惯量模型可用相应轴分量 τ=Iα。",
+        "include_when": ["由力矩求角加速度，或判断支点、转轴和力臂对动力学的影响。"],
+        "exclude_when": ["只有平动合力方程，未涉及力矩或角动量变化。"],
+        "boundary_notes": ["惯性系固定点或满足相应条件的质心参考点才可直接用标准力矩定理。", "移动参考点、变惯量或一般三维转动需检查附加项，不能一律使用标量 Iα。"],
+        "prerequisites": {"required_all": [], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:ap_c:mech:static-force-torque-balance",
+      "name": "同时核验合力与合力矩的静力平衡",
+      "original_name": "同时核验合力与合力矩的静力平衡",
+      "source": "qsmith",
+      "aliases": ["static equilibrium", "torque balance", "刚体平衡"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "对刚体静力模型，选取对象与参考点，联立合力和合力矩为零的条件求力或几何量。",
+        "include_when": ["杆、梯、支架等需要同时考虑平动与转动平衡。"],
+        "exclude_when": ["仅共点力质点平衡且没有力矩判断。"],
+        "boundary_notes": ["合力为零不独自保证刚体静力平衡。", "力臂为参考点到作用线的垂距，不能任取几何长度。"],
+        "prerequisites": {"required_all": [], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:ap_c:mech:rotational-work-energy",
+      "name": "用转动力矩做功分析全部动能",
+      "original_name": "用转动力矩做功分析全部动能",
+      "source": "qsmith",
+      "aliases": ["rotational kinetic energy", "torque work", "转动动能"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "在指定轴和运动模型下求力矩对角位移的功，核对各运动部件的平动及转动动能变化。",
+        "include_when": ["轮、滑轮或刚体的转动能影响做功或速度计算。"],
+        "exclude_when": ["所有对象均为无转动质点，或转动仅为无关背景。"],
+        "boundary_notes": ["复合运动需选一致分解，不能漏掉部件转动能或重复计入同一动能。", "τΔθ 需相应力矩恒定；变力矩用积分。"],
+        "prerequisites": {"required_all": [], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:ap_c:mech:angular-impulse-conservation",
+      "name": "按指定点或轴核验角冲量与角动量守恒",
+      "original_name": "按指定点或轴核验角冲量与角动量守恒",
+      "source": "qsmith",
+      "aliases": ["angular momentum conservation", "angular impulse", "角动量守恒"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "固定系统及参考点或轴，在力矩定理适用条件下由外力矩的时间积分求角动量变化并核验守恒。",
+        "include_when": ["转动碰撞、质量分布变化或其他过程的角动量变化和守恒。"],
+        "exclude_when": ["只用线动量守恒且没有角动量或参考点任务。"],
+        "boundary_notes": ["全程外力矩为零与某段净角冲量为零区分。", "标量 L=Iω 须符合轴和模型；一般粒子角动量用 r×p，不能忽略轨道角动量。"],
+        "prerequisites": {"required_all": [], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:ap_c:mech:rolling-contact-constraint",
+      "name": "建立纯滚动约束并核验接触摩擦",
+      "original_name": "建立纯滚动约束并核验接触摩擦",
+      "source": "qsmith",
+      "aliases": ["rolling without slipping", "pure rolling", "纯滚动"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "按圆轮与接触面的相对运动建立不滑动约束，并检验实现该状态所需静摩擦和接触力。",
+        "include_when": ["纯滚动的平动转动联系、滑动转为滚动或摩擦可实现性为目标。"],
+        "exclude_when": ["纯定轴转动且没有滚动接触约束。"],
+        "boundary_notes": ["v_CM=Rω 的通常形式对应静止平面上的定半径圆轮，并须统一符号。", "静摩擦未必非零，也不是在所有参考系与接触模型中都不做功。", "接触点瞬时速度为零不推出其加速度为零。"],
+        "prerequisites": {"required_all": [], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:ap_c:mech:orbital-energy-angular-momentum",
+      "name": "结合轨道能量与角动量分析引力运动",
+      "original_name": "结合轨道能量与角动量分析引力运动",
+      "source": "qsmith",
+      "aliases": ["orbital energy", "central force angular momentum", "轨道能量角动量"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "在明确中心引力和近似条件的模型中，选定势能零点及参考中心，结合机械能和角动量分析轨道状态。",
+        "include_when": ["比较轨道不同位置的速度、半径、逃逸或束缚状态。"],
+        "exclude_when": ["仅求某处引力大小，未涉及轨道能量或角动量。"],
+        "boundary_notes": ["中心力关于力心力矩为零，但需正确选系统和参考点。", "圆轨道和非圆轨道的速度、半径关系不同；中心质量近似及有无外界作用要明确。"],
+        "prerequisites": {"required_all": ["phys:ap_c:mech:gravitation-field-orbit-model"], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:ap_c:mech:restoring-law-shm",
+      "name": "由线性回复规律判定简谐运动",
+      "original_name": "由线性回复规律判定简谐运动",
+      "source": "qsmith",
+      "aliases": ["simple harmonic motion", "restoring force", "简谐运动"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "相对平衡位置检验加速度是否与位移成反向正比，并由系数确定简谐运动的角频率。",
+        "include_when": ["判断运动是否简谐，或从回复力模型求周期与角频率。"],
+        "exclude_when": ["只有一般周期性，未涉及线性回复规律或简谐模型辨析。"],
+        "boundary_notes": ["位移从平衡位置计，不必等于弹簧相对原长的形变量。", "存在阻尼、驱动或明显非线性时需另列模型，不能仅因往返就称理想简谐。"],
+        "prerequisites": {"required_all": [], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:ap_c:mech:phase-initial-conditions",
+      "name": "用初始位移和速度确定振幅与相位",
+      "original_name": "用初始位移和速度确定振幅与相位",
+      "source": "qsmith",
+      "aliases": ["oscillation phase", "initial phase", "振幅相位"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "在已建立的简谐模型中，以初始位移和速度以及选定时间零点确定振幅、相位和后续状态。",
+        "include_when": ["由初态或图像确定相位、振幅，或比较不同时间的振动状态。"],
+        "exclude_when": ["只求周期，未涉及初态、相位或振幅。"],
+        "boundary_notes": ["仅初始位移通常不能唯一确定相位，还需速度方向或等价信息。", "正弦余弦表达要按相同时间零点比较，反三角函数多解需筛选。"],
+        "prerequisites": {"required_all": ["phys:ap_c:mech:restoring-law-shm"], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:ap_c:mech:oscillation-energy-amplitude",
+      "name": "用无阻尼振动能量联系振幅和状态",
+      "original_name": "用无阻尼振动能量联系振幅和状态",
+      "source": "qsmith",
+      "aliases": ["oscillation energy", "energy amplitude", "振动能量"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "对无阻尼且无外界能量输入的简谐模型，联系相对平衡位置的有效势能、动能、总能量和振幅。",
+        "include_when": ["由能量求振幅、速度或位移，或比较振动中的动势能转化。"],
+        "exclude_when": ["没有简谐振动或只求相位而不涉及能量关系。"],
+        "boundary_notes": ["总机械能守恒需检查阻尼及外界作用。", "竖直弹簧若以平衡位置重写有效势能，不能遗漏或重复计算重力势能。"],
+        "prerequisites": {"required_all": ["phys:ap_c:mech:restoring-law-shm"], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:ap_c:mech:pendulum-model-validity",
+      "name": "核验单摆与物理摆的模型条件",
+      "original_name": "核验单摆与物理摆的模型条件",
+      "source": "qsmith",
+      "aliases": ["simple pendulum", "physical pendulum", "small angle", "小角近似"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "按质量分布、悬点、转轴惯量和摆角选择单摆或物理摆模型，核验小角简谐近似后求周期。",
+        "include_when": ["比较摆的周期、选择模型或检验小角近似。"],
+        "exclude_when": ["不涉及摆的转轴或重力回复机制的一般弹簧振动。"],
+        "boundary_notes": ["单摆长度从悬点至质点；物理摆使用悬轴惯量和质心距。", "大摆角不能无条件采用振幅无关的近似周期。"],
+        "prerequisites": {"required_all": [], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:ap_c:mech:experimental-design-controls",
+      "name": "设计控制变量与可检验的实验关系",
+      "original_name": "设计控制变量与可检验的实验关系",
+      "source": "qsmith",
+      "aliases": ["experimental design", "controlled variables", "实验设计"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "按待检验模型选择变化量、控制量、测量量和可比较的实验关系。",
+        "include_when": ["提出或评估实验方案、控制变量、测量流程和可检验预测。"],
+        "exclude_when": ["只代入已给数据计算，未涉及实验设计选择。"],
+        "boundary_notes": ["相关图线不自动建立因果，控制条件和替代解释需核验。", "待检验规律不能被当作无条件成立的实验前提。"],
+        "prerequisites": {"required_all": [], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:ap_c:mech:linearization-parameter-estimation",
+      "name": "通过线性化与拟合估计物理参数",
+      "original_name": "通过线性化与拟合估计物理参数",
+      "source": "qsmith",
+      "aliases": ["linearization", "fit slope intercept", "线性化拟合"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "由模型选择坐标变换，解释拟合斜率与截距的物理含义并估计参数。",
+        "include_when": ["设计直线图、求拟合参数，或评估截距和残差反映的模型问题。"],
+        "exclude_when": ["理论函数画图且没有数据拟合或参数估计任务。"],
+        "boundary_notes": ["变量变换后须保留单位及模型适用条件。", "高拟合度不意味着模型唯一正确，也不消除系统误差。"],
+        "prerequisites": {"required_all": [], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:ap_c:mech:uncertainty-model-evidence",
+      "name": "用不确定度和误差证据评价模型",
+      "original_name": "用不确定度和误差证据评价模型",
+      "source": "qsmith",
+      "aliases": ["measurement uncertainty", "systematic error", "实验模型证据"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "结合读数分辨率、重复测量、系统偏差和模型假设，评价实验结果的精度及其对结论的支持程度。",
+        "include_when": ["分析误差来源、单位有效数字、不确定度或模型与数据是否一致。"],
+        "exclude_when": ["只有无测量语境的数学舍入或纯理论推导。"],
+        "boundary_notes": ["多次平均不能消除所有系统误差。", "缺少装置信息不能猜误差方向；与模型相符也不等于证明绝无其他模型。"],
+        "prerequisites": {"required_all": [], "required_any": []}
+      }
+    }
+  ]
+}

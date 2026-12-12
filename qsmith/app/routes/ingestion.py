@@ -263,10 +263,26 @@ def ai_parse_paper(latex_content: str=_core.Form(...), paper_title: str=_core.Fo
         course = _core.require_question_course(course_id)
         resolved_curriculum = _core.require_course_curriculum_version(expected_version_code, course, curriculum_id)
         curriculum = _core.import_curriculum_tree(course, curriculum_id, resolved_curriculum)
+        physics_annotation = False
+        catalog_semantics = {}
+        image_evidence_status = "not_required"
         if course['subject'] == 'physics':
             knowledge_catalog = []
             exam = _core.course_curriculum_catalog(course, resolved_curriculum)['exam']
-            system_instructions = _core.build_import_parse_system_prompt(curriculum, source_format, [], subject='physics', exam=exam)
+            system_instructions = _core.build_import_parse_system_prompt(
+                curriculum, source_format, [], subject='physics', exam=exam,
+                annotation_enabled=_core.is_physics_annotation_course(course['id']),
+            )
+            if _core.is_physics_annotation_course(course['id']):
+                physics_annotation = True
+                knowledge_catalog = _core.copy.deepcopy(_core.load_ai_knowledge_catalog(course_id=course['id']))
+                catalog_semantics = _core.get_catalog_semantics(course_id=course['id'])
+                image_evidence_status = _core.parse_image_evidence_status(model_source)
+                system_instructions += _core.build_physics_annotation_prompt(
+                    course_id=course['id'],
+                    catalog_semantics=catalog_semantics,
+                    image_evidence_status=image_evidence_status,
+                )
         else:
             knowledge_catalog = _core.load_ai_knowledge_catalog()
             system_instructions = _core.build_import_parse_system_prompt(curriculum, source_format, knowledge_catalog)
@@ -276,9 +292,6 @@ def ai_parse_paper(latex_content: str=_core.Form(...), paper_title: str=_core.Fo
         response = _core.post_chat_completion(provider, data, timeout=_core.PAPER_SPLIT_TIMEOUT_SECONDS, provider_name=provider_name)
         parsed_questions = _core.parse_paper_completion(response.json(), diagnostics=tex_diagnostics)
         _core.validate_import_knowledge(parsed_questions, curriculum, diagnostics=tex_diagnostics)
-        if course['subject'] == 'physics':
-            for question in parsed_questions:
-                question['knowledge_points'] = []
         lock_report = _core.reconcile_visible_math(parsed_questions, math_locks, tex_result['model_source'], tex_comments=source_format != 'markdown')
         previous_warnings = list(tex_diagnostics.get('warnings', []))
         tex_diagnostics.update(lock_report)
@@ -352,8 +365,22 @@ def ai_parse_paper(latex_content: str=_core.Form(...), paper_title: str=_core.Fo
             tex_diagnostics.setdefault('warnings', []).append(f"以下 {('Markdown' if source_format == 'markdown' else 'TeX')} 配图未找到同名上传文件：" + '、'.join(unmapped_images[:8]))
         if unassigned_images:
             tex_diagnostics.setdefault('warnings', []).append('以下配图未能确定所属题目：' + '、'.join(unassigned_images[:8]))
-        for question in parsed_questions:
-            _core.annotate_ai_knowledge_points(question, knowledge_catalog)
+        if physics_annotation:
+            for question in parsed_questions:
+                _core.normalize_physics_question_annotation(
+                    question,
+                    course_id=course['id'],
+                    catalog_semantics=catalog_semantics,
+                    image_evidence_status=_core.question_image_evidence_status(question),
+                )
+        else:
+            if course['subject'] == 'physics':
+                for question in parsed_questions:
+                    question.pop('facets', None)
+                    question.pop('annotation_diagnostics', None)
+                    question.pop('annotation_state', None)
+            for question in parsed_questions:
+                _core.annotate_ai_knowledge_points(question, knowledge_catalog)
         _core.separate_formula_notices(parsed_questions)
         _core.make_source_review_advisory(parsed_questions, tex_diagnostics)
         return {'status': 'success', 'questions': parsed_questions, 'tex_diagnostics': tex_diagnostics, 'source_format': source_format}
@@ -385,7 +412,8 @@ def document_source_pages(payload: dict):
         if not task_id:
             raise ValueError('缺少任务 ID。')
         search_text = payload.get('search_text') if isinstance(payload, dict) else ''
-        return _core._ensure_document_page_images(task_id, str(search_text or ''))
+        page_number = payload.get('page_number') if isinstance(payload, dict) else None
+        return _core._ensure_document_page_images(task_id, str(search_text or ''), page_number)
     except ValueError as exc:
         return _core.JSONResponse(content={'status': 'error', 'message': str(exc)}, status_code=400)
     except Exception as exc:

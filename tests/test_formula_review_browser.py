@@ -67,7 +67,9 @@ with pymupdf.open() as pdf:
     pdf[30].get_pixmap(dpi=150).save(str(Path(core.TMP_UPLOAD_DIR) / page_name))
 page_url = f'/{core.UPLOAD_DIR_REL}/tmp/{page_name}'
 core.DOCUMENT_TASKS.create(task_id, document_type='pdf', status='completed',
-                           page_numbers=[31], page_images=[page_url])
+                           page_numbers=[31], page_images=[page_url],
+                           pdf_source_pages=[{'page_number': 31,
+                               'markdown': 'Two blocks start from rest at the same height. A. d2 < d1 B. d2 > d1'}])
 Path('formula-fixture.json').write_text(json.dumps({'id': task_id, 'page': page_url}))
 uvicorn.run(core.app, host='127.0.0.1', port=int(sys.argv[1]))
 ''', encoding='utf-8')
@@ -109,6 +111,8 @@ uvicorn.run(core.app, host='127.0.0.1', port=int(sys.argv[1]))
                             page.screenshot(path=values[0], animations='disabled')
                         else:
                             raise AssertionError(args)
+                    def settle(self):
+                        page.wait_for_timeout(100)
                 instance = ActualBrowser(None, 'formula-review')
                 instance.root = root
                 instance.page = page
@@ -135,6 +139,7 @@ def load_question(browser):
 \end{choices}''',
         'answer_markdown': r'The distance is $d_2 < d_1$ [公式待核对].',
         'question_type': 'choice',
+        'source_review': {'source_pages': [31]},
     }
     separate_formula_notices([question])
     browser.evaluate('''(() => {
@@ -146,33 +151,33 @@ def load_question(browser):
         document.getElementById('parsedQuestionsWrapper').classList.remove('hidden');
         return true;
     })()''')
-    browser.command('wait', '--fn', "document.querySelectorAll('.formula-review-inline').length === 3")
+    browser.command('wait', '--fn', "document.querySelectorAll('.formula-review-pending').length === 3")
     return question
 
 
 def test_accept_edit_duplicate_and_answer_occurrences(browser, tmp_path):
     question = load_question(browser)
-    browser.command('scrollintoview', '#parsed-card-0 .formula-review-inline')
-    browser.command('click', '#parsed-card-0 .card-content-preview .formula-review-inline')
+    browser.command('scrollintoview', '#parsed-card-0 .formula-review-pending')
+    browser.command('click', '#parsed-card-0 .card-content-preview .formula-review-pending')
     assert browser.evaluate("!!document.querySelector('.formula-review-popover .katex')")
     browser.command('screenshot', str(tmp_path / 'formula-review-popover.png'))
     browser.command('click', '.formula-review-popover .formula-review-accept')
-    browser.command('wait', '--fn', "document.querySelectorAll('.formula-review-inline').length === 2")
+    browser.command('wait', '--fn', "document.querySelectorAll('.formula-review-pending').length === 2")
     assert browser.evaluate('parsedQuestionsData[0].content') == question['content']
     assert browser.evaluate('parsedQuestionsData[0].source_review.formula_notices.map(n=>n.confirmed_by || null)') == ['user', None, None]
-    browser.command('click', '#parsed-card-0 .card-content-preview .formula-review-inline')
+    browser.command('click', '#parsed-card-0 .card-content-preview .formula-review-pending')
     browser.command('click', '.formula-review-edit')
     browser.command('fill', '.formula-review-popover .formula-review-editor textarea', 'd_2 > d_1')
     assert browser.evaluate("document.querySelector('.formula-review-popover .formula-review-preview annotation').textContent") == 'd_2 > d_1'
     browser.command('click', '.formula-review-popover .formula-review-accept')
-    browser.command('wait', '--fn', "document.querySelectorAll('.formula-review-inline').length === 1")
+    browser.command('wait', '--fn', "document.querySelectorAll('.formula-review-pending').length === 1")
     content = browser.evaluate('parsedQuestionsData[0].content')
     assert content.count('$d_2 < d_1$') == 1 and content.count('$d_2 > d_1$') == 1
-    browser.command('click', '#parsed-card-0 .card-answer-preview .formula-review-inline')
+    browser.command('click', '#parsed-card-0 .card-answer-preview .formula-review-pending')
     browser.command('click', '.formula-review-edit')
     browser.command('fill', '.formula-review-popover .formula-review-editor textarea', 'd_2 = d_1')
     browser.command('click', '.formula-review-popover .formula-review-accept')
-    browser.command('wait', '--fn', "document.querySelectorAll('.formula-review-inline').length === 0")
+    browser.command('wait', '--fn', "document.querySelectorAll('.formula-review-pending').length === 0")
     assert browser.evaluate('parsedQuestionsData[0].content') == content
     assert browser.evaluate('parsedQuestionsData[0].answer_markdown') == 'The distance is $d_2 = d_1$ .'
     assert browser.evaluate('parsedQuestionsData[0].source_review.formula_notice_required') is False
@@ -180,6 +185,7 @@ def test_accept_edit_duplicate_and_answer_occurrences(browser, tmp_path):
 
 def test_pdf_crop_candidate_retry_and_stale_response(browser, tmp_path):
     load_question(browser)
+    fixture = json.loads((browser.root / 'formula-fixture.json').read_text())
     from PIL import Image, ImageDraw
     uploads = browser.root / 'static' / 'uploads'
     uploads.mkdir(exist_ok=True)
@@ -193,7 +199,7 @@ def test_pdf_crop_candidate_retry_and_stale_response(browser, tmp_path):
     browser.evaluate(r'''(() => {
         window.pdfPageImages = ['/static/uploads/formula-source.png'];
         window.pdfPageNumbers = [31];
-        window.currentPdfTaskId = 'formula-review-fixture';
+        window.currentPdfTaskId = ''' + json.dumps(fixture['id']) + ''';
         window.__formulaFetch = window.fetch;
         window.__formulaRequests = [];
         window.fetch = async (url, options={}) => {
@@ -211,9 +217,12 @@ def test_pdf_crop_candidate_retry_and_stale_response(browser, tmp_path):
         return true;
     })()''')
     try:
-        browser.command('click', '#parsed-card-0 .card-content-preview .formula-review-inline')
+        browser.command('click', '#parsed-card-0 .card-content-preview .formula-review-pending')
         browser.command('click', '.formula-review-crop')
         browser.command('wait', '--fn', "document.getElementById('pdfCropActiveImage').naturalWidth > 0")
+        browser.command('wait', '--fn', "window.activePdfCropSession?.autoFocus === true")
+        assert browser.evaluate('window.activePdfCropSession.focusRegion.pageIndex') == 0
+        browser.command('wait', '--fn', "parseInt(document.getElementById('pdfZoomFactorText').textContent) > 100")
         assert '31' in browser.evaluate("document.getElementById('pdfCropPageIndicator').textContent")
         assert browser.evaluate("document.getElementById('pdfCropTargetField').disabled")
         # Dispatch normal pointer geometry through the existing drag handlers.
@@ -235,7 +244,7 @@ def test_pdf_crop_candidate_retry_and_stale_response(browser, tmp_path):
         assert browser.evaluate('parsedQuestionsData[0].content.includes("$d_2 = d_1$")')
         assert browser.evaluate('parsedQuestionsData[0].source_review.formula_notices[0].confirmed_by || null') is None
         assert browser.evaluate('parsedQuestionsData[0].image_paths || []') == []
-        browser.command('click', '#parsed-card-0 .card-content-preview .formula-review-inline')
+        browser.command('click', '#parsed-card-0 .card-content-preview .formula-review-pending')
         browser.command('click', '.formula-review-crop')
         browser.evaluate('window.__delayFormula = true; true')
         drag_crop(browser)
@@ -270,7 +279,7 @@ def test_duplicate_deletion_and_existing_visual_verification(browser):
                 {field:'content',formula:'x',formula_range:[5,6],formula_source:'$x$ $x$'}]}};
         replaceParsedQuestions([q]); renderParsedQuestionsList(parsedQuestionsData);
     })()''')
-    browser.command('click', '.card-content-preview .formula-review-inline')
+    browser.command('click', '.card-content-preview .formula-review-pending')
     browser.command('click', '.formula-review-popover .formula-review-accept')
     field = browser.page.locator('.card-content-textarea')
     field.focus()
@@ -279,7 +288,7 @@ def test_duplicate_deletion_and_existing_visual_verification(browser):
     assert field.input_value() == '$x$'
     assert browser.evaluate('parsedQuestionsData[0].source_review.formula_notices[0].confirmed_by || null') is None
     assert browser.evaluate('parsedQuestionsData[0].source_review.formula_notice_required') is True
-    browser.command('click', '.card-content-preview .formula-review-inline')
+    browser.command('click', '.card-content-preview .formula-review-pending')
     browser.command('click', '.formula-review-popover .formula-review-accept')
     # Programmatic whole-value updates lack an edit range and must not transfer approval.
     assert browser.evaluate(r'''(() => {
@@ -294,10 +303,10 @@ def test_duplicate_deletion_and_existing_visual_verification(browser):
             formula_notices:[{field:'content',formula:'x',formula_range:[1,2],formula_source:'$x$'}]}};
         replaceParsedQuestions([q]); renderParsedQuestionsList(parsedQuestionsData);
     })()''')
-    assert browser.page.locator('.formula-review-inline').count() == 0
+    assert browser.page.locator('.formula-review-pending').count() == 0
     assert browser.evaluate('parsedQuestionsData[0].source_review.required') is False
     field.fill('$y$')
-    assert browser.page.locator('.formula-review-inline').count() == 1
+    assert browser.page.locator('.formula-review-pending').count() == 1
     assert browser.evaluate('parsedQuestionsData[0].source_review.formula_notice_required') is True
 
 
@@ -308,7 +317,8 @@ def test_legacy_notice_localization_and_invalid_edit(browser):
             required:true,formula_notices:[{field:'content',formula:'$x$',message:'公式待核对'}]}};
         replaceParsedQuestions([q]); renderParsedQuestionsList(parsedQuestionsData);
     })()''')
-    assert browser.page.locator('.formula-review-inline').count() == 0
+    assert browser.page.locator('.formula-review-pending').count() == 0
+    assert browser.page.locator('.formula-review-unresolved').count() == 1
     browser.command('click', '.formula-review-unresolved')
     browser.page.locator('.card-content-preview .formula-review-inline').nth(1).click()
     browser.command('click', '.formula-review-edit')
@@ -324,31 +334,31 @@ def test_legacy_notice_localization_and_invalid_edit(browser):
 
 def test_edit_tracking_keyboard_and_responsive_appearance(browser, tmp_path):
     load_question(browser)
-    browser.command('click', '#parsed-card-0 .card-content-preview .formula-review-inline')
+    browser.command('click', '#parsed-card-0 .card-content-preview .formula-review-pending')
     browser.command('click', '.formula-review-popover .formula-review-accept')
-    browser.command('wait', '--fn', "document.querySelectorAll('.formula-review-inline').length === 2")
+    browser.command('wait', '--fn', "document.querySelectorAll('.formula-review-pending').length === 2")
     field = browser.page.locator('#parsed-card-0 .card-content-textarea')
     original = field.input_value()
     field.fill('😀 Review this question. ' + original)
-    browser.command('wait', '--fn', "document.querySelectorAll('.formula-review-inline').length === 2")
-    browser.command('click', '#parsed-card-0 .card-content-preview .formula-review-inline')
+    browser.command('wait', '--fn', "document.querySelectorAll('.formula-review-pending').length === 2")
+    browser.command('click', '#parsed-card-0 .card-content-preview .formula-review-pending')
     browser.command('click', '.formula-review-edit')
     browser.command('fill', '.formula-review-popover textarea', r'\frac{d_2}{d_1}=2')
     browser.command('click', '.formula-review-popover .formula-review-accept')
-    browser.command('wait', '--fn', "document.querySelectorAll('.formula-review-inline').length === 1")
+    browser.command('wait', '--fn', "document.querySelectorAll('.formula-review-pending').length === 1")
     assert field.input_value().count('$d_2 < d_1$') == 1
     assert r'$\frac{d_2}{d_1}=2$' in field.input_value()
     # Editing an already accepted expression reopens that occurrence for review.
     field.fill(field.input_value().replace('$d_2 < d_1$', '$d_2 > d_1$'))
-    browser.command('wait', '--fn', "document.querySelectorAll('.formula-review-inline').length === 2")
-    browser.command('click', '#parsed-card-0 .card-content-preview .formula-review-inline')
+    browser.command('wait', '--fn', "document.querySelectorAll('.formula-review-pending').length === 2")
+    browser.command('click', '#parsed-card-0 .card-content-preview .formula-review-pending')
     browser.page.keyboard.press('Escape')
     assert browser.page.locator('.formula-review-popover').count() == 0
     browser.page.keyboard.press('Enter')
     assert browser.page.locator('.formula-review-popover').count() == 1
     browser.page.keyboard.press('Escape')
     browser.page.set_viewport_size({'width': 390, 'height': 844})
-    browser.command('click', '#parsed-card-0 .card-answer-preview .formula-review-inline')
+    browser.command('click', '#parsed-card-0 .card-answer-preview .formula-review-pending')
     browser.command('click', '.formula-review-edit')
     box = browser.page.locator('.formula-review-popover').bounding_box()
     assert box['x'] >= 0 and box['x'] + box['width'] <= 390
@@ -357,10 +367,17 @@ def test_edit_tracking_keyboard_and_responsive_appearance(browser, tmp_path):
     browser.page.keyboard.press('Escape')
     browser.page.set_viewport_size({'width': 1500, 'height': 1000})
     browser.evaluate("document.documentElement.classList.add('dark'); true")
-    browser.command('click', '#parsed-card-0 .card-answer-preview .formula-review-inline')
+    browser.command('click', '#parsed-card-0 .card-answer-preview .formula-review-pending')
     browser.command('click', '.formula-review-edit')
     browser.command('screenshot', str(tmp_path / 'formula-dark-edit.png'))
-    assert browser.evaluate("getComputedStyle(document.querySelector('.formula-review-popover')).backgroundColor") == 'rgb(30, 41, 59)'
+    assert browser.evaluate("""(() => {
+        const probe = document.createElement('div');
+        probe.style.background = 'var(--ui-panel)';
+        document.body.appendChild(probe);
+        const expected = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        return getComputedStyle(document.querySelector('.formula-review-popover')).backgroundColor === expected;
+    })()""")
     browser.page.keyboard.press('Escape')
     browser.evaluate("document.documentElement.classList.remove('dark'); true")
 
@@ -371,7 +388,7 @@ def test_actual_pdf_crop_and_formula_ocr_http_pipeline(browser, tmp_path):
     browser.evaluate('window.pdfPageImages = ' + json.dumps([fixture['page']]) + '; true')
     browser.evaluate('window.currentPdfTaskId = ' + json.dumps(fixture['id']) + '; window.pdfPageNumbers=[31]; true')
     before = browser.page.locator('#parsed-card-0 .card-content-textarea').input_value()
-    browser.command('click', '#parsed-card-0 .card-content-preview .formula-review-inline')
+    browser.command('click', '#parsed-card-0 .card-content-preview .formula-review-pending')
     browser.command('click', '.formula-review-crop')
     browser.command('wait', '--fn', "document.getElementById('pdfCropActiveImage').naturalWidth > 0")
     drag_crop(browser)
@@ -445,7 +462,7 @@ def test_expand_long_question_and_review_without_losing_edits(browser, tmp_path)
     browser.page.get_by_role('button', name='展开题文', exact=True).click()
     assert content.is_hidden()
     assert preview.bounding_box()['width'] > original_width * 1.5
-    browser.page.locator('.card-content-preview .formula-review-inline').first.click()
+    browser.page.locator('.card-content-preview .formula-review-pending').first.click()
     browser.page.get_by_role('button', name='接受', exact=True).click()
     browser.command('screenshot', str(tmp_path / 'expanded-question-review.png'))
     browser.page.get_by_role('button', name='返回编辑', exact=True).click()

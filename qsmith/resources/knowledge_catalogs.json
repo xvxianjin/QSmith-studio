@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "catalogs": {
+    "cn_hs_math": "knowledge_points.json",
+    "cn_hs_physics": "physics/knowledge_points/knowledge_points_cn_mechanics.v1.json",
+    "ap_physics_c_mechanics": "physics/knowledge_points/knowledge_points_ap_mechanics.v1.json"
+  }
+}

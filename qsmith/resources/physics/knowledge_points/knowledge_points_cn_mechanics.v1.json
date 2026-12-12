@@ -1,0 +1,858 @@
+{
+  "schema_version": "qsmith-physics-knowledge-points-v1",
+  "taxonomy_version": "2026-12-12.rev3",
+  "course_id": "cn_hs_physics",
+  "source": "qsmith",
+  "provenance": {
+    "description": "QSmith 自编的国内高中直线运动、相互作用与牛顿运动定律考查能力目录；不是官方知识点编码或完整力学目录。",
+    "revision": "2026-12-12 独立物理复审后补充时刻/时间间隔、绳张力关系、矢量标量、x-t 图基础读取、重力/质量/重量、重心、形变分类、单位制与量纲一致性等基础能力码，并在平均/瞬时速度点补充光电门测速检索边界。",
+    "curriculum_mapping": "未逐项核验国内教材路径，curriculum_paths 留空。下列资料仅用于物理模型条件核验，不作为国内教材路径或 AP 课程映射。",
+    "references": [
+      {
+        "id": "openstax-kinematics",
+        "title": "OpenStax University Physics Volume 1, 3.4 Motion with Constant Acceleration",
+        "url": "https://openstax.org/books/university-physics-volume-1/pages/3-4-motion-with-constant-acceleration",
+        "checked_on": "2026-12-12",
+        "use": "恒加速度阶段、初末速度平均值的条件、刹停后动力条件"
+      },
+      {
+        "id": "openstax-forces",
+        "title": "OpenStax University Physics Volume 1, 5.6 Common Forces",
+        "url": "https://openstax.org/books/university-physics-volume-1/pages/5-6-common-forces",
+        "checked_on": "2026-12-12",
+        "use": "支持力、理想绳张力、弹簧形变量与胡克定律"
+      },
+      {
+        "id": "openstax-newton",
+        "title": "OpenStax University Physics Volume 1, 6.1 Solving Problems with Newton's Laws",
+        "url": "https://openstax.org/books/university-physics-volume-1/pages/6-1-solving-problems-with-newtons-laws",
+        "checked_on": "2026-12-12",
+        "use": "研究对象、内外力、分量方程与视重"
+      },
+      {
+        "id": "openstax-friction",
+        "title": "OpenStax University Physics Volume 1, 6.2 Friction",
+        "url": "https://openstax.org/books/university-physics-volume-1/pages/6-2-friction",
+        "checked_on": "2026-12-12",
+        "use": "静摩擦需求与上限、滑动摩擦的近似模型、相对滑动方向与无滑动检验"
+      },
+      {
+        "id": "mit-rope",
+        "title": "MIT 8.01 Classical Mechanics Course Notes, Example 8.9 Pulleys and Ropes Constraint Conditions",
+        "url": "https://ocw.mit.edu/courses/8-01sc-classical-mechanics-fall-2016/mit8_01scs22_chapter8.pdf",
+        "checked_on": "2026-12-12",
+        "use": "第8章例8.9，正文8-39至8-42页；逐段绳长约束与不同绳张力关系。已查看正文及滑轮图。"
+      },
+      {
+        "id": "openstax-energy",
+        "title": "OpenStax University Physics Volume 1, 8.3 Conservation of Energy",
+        "url": "https://openstax.org/books/university-physics-volume-1/pages/8-3-conservation-of-energy",
+        "checked_on": "2026-12-12",
+        "use": "系统、机械能变化与非保守功的关系"
+      },
+      {
+        "id": "openstax-momentum",
+        "title": "OpenStax University Physics Volume 1, 9.3 Conservation of Linear Momentum",
+        "url": "https://openstax.org/books/university-physics-volume-1/pages/9-3-conservation-of-linear-momentum",
+        "checked_on": "2026-12-12",
+        "use": "系统边界与外力、动量变化和守恒"
+      },
+      {
+        "id": "openstax-waves",
+        "title": "OpenStax University Physics Volume 1, 16.2 Mathematics of Waves",
+        "url": "https://openstax.org/books/university-physics-volume-1/pages/16-2-mathematics-of-waves",
+        "checked_on": "2026-12-12",
+        "use": "波形空间图、质点振动及传播速度的区别；国内点不引入该资料中的微积分要求"
+      }
+    ]
+  },
+  "scope": {
+    "course_ids": ["cn_hs_physics"],
+    "coverage": "国内高中必修一相关直线运动、受力、动力学与实验，另含功与能、冲量与动量、机械波的基础能力；复杂模型仍须检查教学范围。",
+    "excluded": ["AP 物理课程自动映射", "完整曲线运动目录", "完整能量与动量目录", "刚体转动目录", "完整波动目录"],
+    "prerequisites_policy": "required_all 是教学建议中的并列前置能力，required_any 是可替代的前置路线；均不是每道题的硬门槛，空数组表示未声明。学习前置依赖不自动成为题目辅助标注。",
+    "boundary_notes_policy": "boundary_notes 说明模型条件及错误推理；题目专门辨析这些错误时仍可选该点，不能将提醒误当拒标条件。exclude_when 仅描述真正不适用的考查范围。"
+  },
+  "points": [
+    {
+      "code": "phys:cn_hs:mech:particle-approximation",
+      "name": "按研究目的判断质点近似",
+      "original_name": "按研究目的判断质点近似",
+      "source": "qsmith",
+      "aliases": ["质点模型", "质点近似条件"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "根据所求量、空间尺度及是否需要形状或转动信息，判断物体能否用质点模型描述。",
+        "include_when": ["题目要求判断质点模型是否适用，或模型取舍直接决定所求运动描述。"],
+        "exclude_when": ["仅出现物体名称，不需要讨论质点近似。"],
+        "boundary_notes": ["不能按绝对大小判定：大物体未必不能视为质点，小物体也未必可以。"],
+        "prerequisites": {"required_all": [], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:cn_hs:mech:reference-frame",
+      "name": "参考系与相对运动描述",
+      "original_name": "参考系与相对运动描述",
+      "source": "qsmith",
+      "aliases": ["参考系", "相对运动"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "明确观察参考系、坐标原点和正向，描述同一物体相对不同参照物的运动。",
+        "include_when": ["静止或运动的判断取决于所选参照物。", "需要在题设允许的平动参考系间比较相对位置或速度。"],
+        "exclude_when": ["固定参考系只是计算背景，无独立考查目标。"],
+        "boundary_notes": ["加速或转动参考系的动力学不能直接沿用惯性系方程。"],
+        "prerequisites": {"required_all": [], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:cn_hs:mech:time-instant-interval",
+      "name": "区分时刻与时间间隔",
+      "original_name": "区分时刻与时间间隔",
+      "source": "qsmith",
+      "aliases": ["时刻", "时间间隔", "第1秒内", "前2秒", "第2秒末", "计时起点"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "在统一时间轴上区分表示某一瞬间的时刻与表示两时刻之差的时间间隔，把“第 n 秒内”“前 n 秒”“第 n 秒末”等表述正确映射为时刻或对应时长。",
+        "include_when": ["题目要求判断或转换时刻与时间间隔，尤其含“第几秒内/前几秒/几秒末”等易混表述。", "求运动量对应的时间区间时，需要先确定初末时刻和间隔长度。"],
+        "exclude_when": ["时间长度已明确给出且没有时刻/间隔的辨析或映射任务。"],
+        "boundary_notes": ["不能把“第 n 秒末”与“第 n 秒内”等同，也不能把“前 n 秒”与“第 n 秒内”默认换成同一区间。", "计时起点改变会移动时刻，但同一过程的时间间隔不变；两时刻相减得到间隔。"],
+        "prerequisites": {"required_all": [], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:cn_hs:mech:vector-scalar-quantity-classification",
+      "name": "区分矢量与标量及运算方向",
+      "original_name": "区分矢量与标量及运算方向",
+      "source": "qsmith",
+      "aliases": ["矢量", "标量", "矢量运算", "矢量方向", "有向物理量"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "按是否具有方向把物理量分为矢量与标量，明确矢量合成遵循平行四边形或三角形法则、方向参与叠加，标量按代数规则运算；判断物理量的矢量性质和方向意义。",
+        "include_when": ["判断某物理量是矢量还是标量，或需说明其方向的物理意义。", "比较或合成两个物理量时，必须区分矢量合成与标量代数运算。"],
+        "exclude_when": ["仅对已明确的标量数值做代数代入，或矢量分解任务已由具体分解点覆盖。"],
+        "boundary_notes": ["负号在标量中表示相对零点的大小关系，在矢量中通常表示与规定正方向相反，不能混同。", "位移、速度、加速度、力等是矢量；路程、速率、质量等按本目录范围是标量。", "矢量的大小相加不遵循普通代数相加，除非方向相同或已按分量处理。"],
+        "prerequisites": {"required_all": ["phys:cn_hs:mech:reference-frame"], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:cn_hs:mech:displacement-distance",
+      "name": "区分位移与路程",
+      "original_name": "区分位移与路程",
+      "source": "qsmith",
+      "aliases": ["位移", "路程", "往返路程"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "位移由初末位置确定并具有方向；路程按实际路径长度累加。",
+        "include_when": ["比较或计算位移与路程，尤其含往返或转向。"],
+        "exclude_when": ["只在其他计算中使用位移符号，未考查二者区别。"],
+        "boundary_notes": ["不能把往返各段有符号位移之和当作路程。"],
+        "prerequisites": {"required_all": [], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:cn_hs:mech:average-instantaneous",
+      "name": "区分平均/瞬时速度与速率",
+      "original_name": "区分平均/瞬时速度与速率",
+      "source": "qsmith",
+      "aliases": ["平均速度", "瞬时速度", "平均速率", "光电门测速", "光电门", "挡光时间"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "平均速度取位移与时间之比，平均速率取路程与时间之比；瞬时速度描述某时刻，速率为其大小。光电门等极短位移/时间测量也需按挡光区间判断得到的是平均速度还是瞬时速度近似。",
+        "include_when": ["需要识别测量值或计算结果属于平均量还是瞬时量。", "比较平均速度大小与平均速率。", "光电门用已知挡光宽度和极短挡光时间估计速度，需判断该测量近似的是瞬时速度还是某区间平均速度。"],
+        "exclude_when": ["仅把已给瞬时速度代入其他公式。"],
+        "boundary_notes": ["不能无条件用初末速度的算术平均代表全程平均速度。", "光电门测的是挡光区间内的平均速度；仅在挡光宽度/时间足够小或题设明确近似时视为瞬时速度。"],
+        "prerequisites": {"required_all": ["phys:cn_hs:mech:displacement-distance"], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:cn_hs:mech:xt-graph-interpretation",
+      "name": "位置时间图的位置与位移读取",
+      "original_name": "位置时间图的位置与位移读取",
+      "source": "qsmith",
+      "aliases": ["x-t 图像", "位移时间图像", "图像起点", "图像交点"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "先核对坐标轴、单位、原点和正方向，从位置时间图读取某时刻的位置、初位置、位置正负及两时刻间位移，并区分图线位置信息与其斜率意义。",
+        "include_when": ["要求读取 x-t 图的轴、起点、交点、正负位置或位移。", "由图像判断初位置、相对位置、相遇点或某时刻的位置。"],
+        "exclude_when": ["任务只考 x-t 图割线或切线斜率求速度，且不涉及位置、位移或交点的基础读取。"],
+        "boundary_notes": ["图线交点表示同一时刻位置相同，不自动表示速度相同，也不自动表示物体发生碰撞。", "位置为负不等于位移为负；位移由末位置减初位置确定。", "图线形状不是空间轨迹。"],
+        "prerequisites": {"required_all": ["phys:cn_hs:mech:reference-frame", "phys:cn_hs:mech:displacement-distance"], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:cn_hs:mech:acceleration-velocity",
+      "name": "判断速度、加速度与加减速关系",
+      "original_name": "判断速度、加速度与加减速关系",
+      "source": "qsmith",
+      "aliases": ["速度变化率", "加速度方向", "加速减速"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "用速度变化描述加速度；在直线运动中结合速度与加速度的方向判断速率变化。",
+        "include_when": ["比较速度、速度变化量和加速度，或判断加速、减速及转向附近的状态。"],
+        "exclude_when": ["速度和加速度仅为已知数值，任务不涉及二者关系。"],
+        "boundary_notes": ["不能由速度为零推出加速度为零。", "不能仅凭加速度正负判定加速或减速，或把加速度减小等同于减速。"],
+        "prerequisites": {"required_all": [], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:cn_hs:mech:xt-slope",
+      "name": "位置时间图的斜率",
+      "original_name": "位置时间图的斜率",
+      "source": "qsmith",
+      "aliases": ["x-t 图像", "位移时间图像"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "先核对坐标轴与单位，以位置时间图的割线斜率表示区间平均速度，以切线斜率表示瞬时速度。",
+        "include_when": ["从位置时间图比较方向、快慢或求速度，或根据运动描述构造图像。"],
+        "exclude_when": ["实际图像不是位置或位移随时间的图，且未考查图像类型辨析。"],
+        "boundary_notes": ["不能把图线形状当作空间轨迹。", "图轴、刻度或图像缺失时，不猜斜率数值。"],
+        "prerequisites": {"required_all": ["phys:cn_hs:mech:average-instantaneous"], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:cn_hs:mech:vt-slope-area",
+      "name": "速度时间图的斜率与有向面积",
+      "original_name": "速度时间图的斜率与有向面积",
+      "source": "qsmith",
+      "aliases": ["v-t 图像", "速度图像面积"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "速度时间图的割线斜率表示区间平均加速度，切线斜率表示瞬时加速度；有向面积表示位移，路程按速度符号分段计算面积大小之和。",
+        "include_when": ["由速度时间图求加速度、位移或路程，或比较运动阶段。"],
+        "exclude_when": ["实际图像不是速度随时间的图，且未考查图像类型辨析。"],
+        "boundary_notes": ["不能把负面积丢弃后仍称位移。", "缺少可辨认图像、轴标或刻度时，依赖它们的数值判断留待复核。"],
+        "prerequisites": {"required_all": ["phys:cn_hs:mech:acceleration-velocity", "phys:cn_hs:mech:displacement-distance"], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:cn_hs:mech:at-area",
+      "name": "加速度时间图的有向面积与速度增量",
+      "original_name": "加速度时间图的有向面积与速度增量",
+      "source": "qsmith",
+      "aliases": ["a-t 图像", "速度增量"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "由加速度时间图的有向面积求速度增量，并结合初速度求末速度。",
+        "include_when": ["国内高中题中利用分段常量或可用已学几何方法求面积的图形判断速度变化。"],
+        "exclude_when": ["要求超出已学范围的积分或属于 AP 微积分任务。"],
+        "boundary_notes": ["面积不直接等于末速度，除非相应初速度为零。"],
+        "prerequisites": {"required_all": ["phys:cn_hs:mech:acceleration-velocity"], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:cn_hs:mech:constant-acceleration-domain",
+      "name": "匀变速公式的适用区间",
+      "original_name": "匀变速公式的适用区间",
+      "source": "qsmith",
+      "aliases": ["匀变速直线运动", "恒加速度公式"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "在加速度恒定的直线运动阶段使用速度、位移和时间关系，明确初态、正向及时间区间。",
+        "include_when": ["选择或应用匀变速公式，或判断公式是否能跨越某个阶段边界。"],
+        "exclude_when": ["任务只处理一般变加速度规律，未考查恒加速度公式及其边界。"],
+        "boundary_notes": ["加速度随时间变化时，不能把全程平均加速度直接代入所有匀变速公式。", "公式的数学延拓不自动满足题目的物理条件。"],
+        "prerequisites": {"required_all": ["phys:cn_hs:mech:acceleration-velocity"], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:cn_hs:mech:freefall-initial",
+      "name": "自由落体的初态与模型条件",
+      "original_name": "自由落体的初态与模型条件",
+      "source": "qsmith",
+      "aliases": ["自由落体", "静止释放"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "按国内高中自由落体模型核实静止释放、仅受重力及近地面重力加速度近似恒定的条件。",
+        "include_when": ["判断自由落体模型或用其初态和运动关系求量。"],
+        "exclude_when": ["一般竖直运动且未涉及静止释放模型或自由落体条件辨析。"],
+        "boundary_notes": ["带初速度的竖直运动不能直接用初速度为零的公式。", "阻力不可忽略或仍受支持、拉力时，不能称为仅受重力的自由落体。"],
+        "prerequisites": {"required_all": ["phys:cn_hs:mech:constant-acceleration-domain"], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:cn_hs:mech:vertical-return-phases",
+      "name": "竖直运动的转向与往返",
+      "original_name": "竖直运动的转向与往返",
+      "source": "qsmith",
+      "aliases": ["竖直上抛", "最高点", "上升下降"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "在明确受力模型下处理竖直运动的上升、转向、下降，统一坐标并区分位移和路程。",
+        "include_when": ["判断最高点速度与加速度，求往返时间、同高度状态或各段路程。"],
+        "exclude_when": ["仅单向下落，未涉及转向、往返或上升下降阶段比较。"],
+        "boundary_notes": ["转向不自动改变重力加速度方向。", "上升下降对称结论需同一恒定重力且无阻力等条件，不能套入阻力或其他力变化的模型。"],
+        "prerequisites": {"required_all": ["phys:cn_hs:mech:constant-acceleration-domain"], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:cn_hs:mech:braking-stop-boundary",
+      "name": "刹停后的模型边界",
+      "original_name": "刹停后的模型边界",
+      "source": "qsmith",
+      "aliases": ["刹车停车", "停止时间"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "先求停车时刻，再依据停车后的动力条件确定后续运动，限制刹车阶段公式的适用时间。",
+        "include_when": ["给定时间可能超过停车时刻，或需要判断刹停后的位移、速度及新阶段。"],
+        "exclude_when": ["题目不涉及刹停时刻或停止前后的阶段有效性。"],
+        "boundary_notes": ["不能让仅描述刹车减速的公式自动产生倒车。", "也不能无条件断言停车后永远静止；外力可能使物体再次运动。"],
+        "prerequisites": {"required_all": ["phys:cn_hs:mech:constant-acceleration-domain"], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:cn_hs:mech:chase-relative-position",
+      "name": "追及相遇的相对位置与有效解",
+      "original_name": "追及相遇的相对位置与有效解",
+      "source": "qsmith",
+      "aliases": ["追及相遇", "相对位移", "距离极值"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "以统一时空基准比较两物体的位置，结合各自运动阶段筛选相遇条件及有效解。",
+        "include_when": ["求追及、相遇、最近距离，或判断是否能追上。"],
+        "exclude_when": ["多物体只是背景，未比较相对位置、相遇或距离极值。"],
+        "boundary_notes": ["速度相等不等于位置相同。", "不能保留负时间根或落在阶段假设之外的根；速度相等只给距离极值的候选时刻，还须比较端点、相遇时刻和阶段边界。"],
+        "prerequisites": {"required_all": ["phys:cn_hs:mech:reference-frame", "phys:cn_hs:mech:displacement-distance"], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:cn_hs:mech:piecewise-state-continuity",
+      "name": "分阶段运动的状态衔接",
+      "original_name": "分阶段运动的状态衔接",
+      "source": "qsmith",
+      "aliases": ["多过程运动", "分段衔接"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "按受力或约束改变划分过程，把上一阶段末态转换为下一阶段初态，并统一时间与坐标。",
+        "include_when": ["多阶段运动需要衔接位置、速度和阶段时长。"],
+        "exclude_when": ["只有单一阶段且无需讨论状态衔接。"],
+        "boundary_notes": ["有限力且无额外冲量时速度连续，不据此推出加速度连续。", "碰撞、冲量或理想瞬时约束改变时，不能不核验模型就沿用速度连续。"],
+        "prerequisites": {"required_all": ["phys:cn_hs:mech:displacement-distance"], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:cn_hs:mech:gravity-weight-mass",
+      "name": "重力、重量与质量的区别",
+      "original_name": "重力、重量与质量的区别",
+      "source": "qsmith",
+      "aliases": ["重力", "重量", "质量", "重力加速度", "竖直向下"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "明确重力的施力物体是地球、方向竖直向下，区分质量与重力、重力与重量，并说明重力随位置变化而质量不变。",
+        "include_when": ["判断重力的施力物体、方向或质量与重力的区别。", "比较不同位置的重力大小、重力加速度或重量含义。"],
+        "exclude_when": ["重力只作为已知力参与支持力、超失重或动力学计算，且不考查上述概念区别。"],
+        "boundary_notes": ["质量是物体属性，不随位置改变；重力是地球施加的力，随位置变化。", "重量通常表示重力或相应秤读数，需按题设明确含义，不能与质量混用。"],
+        "prerequisites": {"required_all": [], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:cn_hs:mech:center-of-mass",
+      "name": "重心与质量分布",
+      "original_name": "重心与质量分布",
+      "source": "qsmith",
+      "aliases": ["重心", "质心", "等效作用点", "质量分布"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "把物体所受重力等效为作用于重心的集中力，说明重心位置由形状和质量分布决定，可随质量分布改变。",
+        "include_when": ["判断重心位置、质量分布与重心变化的关系，或需要用重心作为重力的等效作用点。"],
+        "exclude_when": ["物体被视为质点，或任务不涉及重心位置、质量分布及重力作用点。"],
+        "boundary_notes": ["重心是重力的等效作用点，不是额外力的施力点，也不表示物体只在该点受力。", "重心未必位于物体材料内部；质量分布改变时重心位置可能改变。"],
+        "prerequisites": {"required_all": ["phys:cn_hs:mech:gravity-weight-mass"], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:cn_hs:mech:deformation-elastic-plastic",
+      "name": "形变、弹性与塑性",
+      "original_name": "形变、弹性与塑性",
+      "source": "qsmith",
+      "aliases": ["形变", "弹性形变", "塑性形变", "恢复原状"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "按形变是否可恢复区分弹性形变与塑性形变，说明形变是产生弹力的原因，并区分形变描述与具体弹簧弹力计算。",
+        "include_when": ["判断形变类型、形变与弹力的因果关系，或解释物体能否恢复原状。"],
+        "exclude_when": ["已明确线性理想弹簧且任务只做胡克定律数值计算。"],
+        "boundary_notes": ["形变是弹力产生的前提，但弹力大小规律需另行按具体模型给出。", "弹性形变要求撤去外力后恢复原状，不能把一切可压缩物体都视为理想弹簧。"],
+        "prerequisites": {"required_all": [], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:cn_hs:mech:force-agent-body",
+      "name": "识别施力对象与完整受力",
+      "original_name": "识别施力对象与完整受力",
+      "source": "qsmith",
+      "aliases": ["受力分析", "施力物体", "研究对象"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "固定研究对象，逐一识别外界对它的相互作用并画出实际受力。",
+        "include_when": ["完整受力图、某个力的施力物体或是否存在某力是本题目标。"],
+        "exclude_when": ["受力已完整给定，任务仅为无独立受力辨析的数值运算。"],
+        "boundary_notes": ["不能将物体施加给外界的力画作自身受力。", "合力与分力不重复计入；速度、加速度不是额外相互作用力，向心力也不是新增加的一种力。"],
+        "prerequisites": {"required_all": [], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:cn_hs:mech:contact-normal",
+      "name": "接触、形变与支持力方向",
+      "original_name": "接触、形变与支持力方向",
+      "source": "qsmith",
+      "aliases": ["支持力", "法向力", "接触弹力"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "根据接触与形变模型判断法向支持力是否存在、作用对象及方向，并由相应方向的动力学求大小。",
+        "include_when": ["判断接触弹力方向、大小，或辨别接触不一定有非零支持力。"],
+        "exclude_when": ["研究的是非接触相互作用，未涉及支持力存在、方向或大小。"],
+        "boundary_notes": ["支持力不默认等于重力。", "非黏着单侧接触不能提供拉力；图中接触面方向不可辨时不得猜法线。"],
+        "prerequisites": {"required_all": ["phys:cn_hs:mech:force-agent-body"], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:cn_hs:mech:hooke-deformation",
+      "name": "弹簧形变量与弹力",
+      "original_name": "弹簧形变量与弹力",
+      "source": "qsmith",
+      "aliases": ["胡克定律", "弹簧原长", "伸长压缩"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "对题设线性理想弹簧，在其胡克定律适用范围内，由相对原长的伸长或压缩量求弹力，并判断恢复方向。",
+        "include_when": ["求弹簧弹力、劲度系数、原长或形变量，或辨别伸长与压缩状态。"],
+        "exclude_when": ["非线性弹性元件的本构计算，未考查胡克定律或线性模型边界。"],
+        "boundary_notes": ["形变量不等于弹簧当前总长度。", "处于弹性范围不自动保证所有元件严格线性；超出题设模型范围不能使用线性关系。"],
+        "prerequisites": {"required_all": [], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:cn_hs:mech:static-friction-required",
+      "name": "确定所需静摩擦力",
+      "original_name": "确定所需静摩擦力",
+      "source": "qsmith",
+      "aliases": ["静摩擦力大小", "静摩擦自适应"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "接触面无相对滑动时，先由平衡或动力学确定维持该状态所需的静摩擦力，再核验其大小不超上限。",
+        "include_when": ["根据其他力和加速度求静摩擦，或验证物体能否保持相对静止。"],
+        "exclude_when": ["全程已确定为相对滑动且未涉及静摩擦状态或状态辨析。"],
+        "boundary_notes": ["粗糙不等于发生滑动。", "未处于极限时不能直接取静摩擦力为最大值；相对静止也不必然有非零摩擦力。"],
+        "prerequisites": {"required_all": ["phys:cn_hs:mech:force-agent-body"], "required_any": ["phys:cn_hs:mech:equilibrium-components", "phys:cn_hs:mech:force-acceleration-components"]}
+      }
+    },
+    {
+      "code": "phys:cn_hs:mech:limiting-static",
+      "name": "最大静摩擦与临界条件",
+      "original_name": "最大静摩擦与临界条件",
+      "source": "qsmith",
+      "aliases": ["临界滑动", "最大静摩擦", "静摩擦上限"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "按题设摩擦模型比较所需静摩擦与上限，确定将要相对滑动的参数边界。",
+        "include_when": ["求最大拉力、临界加速度、临界倾角或静止区间。"],
+        "exclude_when": ["只求已确定静止状态的实际摩擦且不涉及上限或状态可行性。"],
+        "boundary_notes": ["未给定上限关系时，不擅用滑动摩擦系数代替静摩擦系数。", "达到极限是候选临界状态，后续状态要结合外力变化方向与运动趋势。"],
+        "prerequisites": {"required_all": ["phys:cn_hs:mech:static-friction-required"], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:cn_hs:mech:sliding-friction",
+      "name": "滑动摩擦与法向力",
+      "original_name": "滑动摩擦与法向力",
+      "source": "qsmith",
+      "aliases": ["动摩擦因数", "滑动摩擦大小"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "确认接触面发生相对滑动后，按题设简化模型用动摩擦因数与法向力求滑动摩擦大小。",
+        "include_when": ["滑动状态下需要求摩擦或由摩擦反求动摩擦因数。"],
+        "exclude_when": ["全程仅静摩擦，未比较滑动模型或滑动阶段。"],
+        "boundary_notes": ["不能用对地运动直接判定滑动摩擦。", "法向力需由受力与约束确定，不默认等于重力；经验模型不推广到所有接触情形。"],
+        "prerequisites": {"required_all": ["phys:cn_hs:mech:contact-normal"], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:cn_hs:mech:friction-direction",
+      "name": "根据相对滑动或趋势判断摩擦方向",
+      "original_name": "根据相对滑动或趋势判断摩擦方向",
+      "source": "qsmith",
+      "aliases": ["相对运动趋势", "相对滑动趋势", "滑动趋势", "摩擦方向"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "选定相互接触的两物体，以接触面的相对滑动或相对滑动趋势确定摩擦方向。",
+        "include_when": ["摩擦方向未知、可能改变，或需解释摩擦为何能够使物体加速。"],
+        "exclude_when": ["摩擦方向已知且没有判断、解释或变向任务。"],
+        "boundary_notes": ["不能一律取与对地速度相反的方向。", "瞬时相对速度为零时需进一步判断趋势与所需摩擦，不能据此断定摩擦为零。"],
+        "prerequisites": {"required_all": ["phys:cn_hs:mech:reference-frame"], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:cn_hs:mech:thirdlaw-vs-balance",
+      "name": "区分作用反作用与平衡力",
+      "original_name": "区分作用反作用与平衡力",
+      "source": "qsmith",
+      "aliases": ["牛顿第三定律", "相互作用力", "二力平衡"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "按受力物体和相互作用识别作用反作用力；按同一对象的合力判断平衡关系。",
+        "include_when": ["辨认力对、比较相互作用大小或解释相互作用力不能在单物体受力图中抵消。"],
+        "exclude_when": ["只对单物体求合力，未涉及力对身份或作用对象比较。"],
+        "boundary_notes": ["等大反向不足以单独判定作用反作用力。", "不同物体上的力不能作为同一物体的平衡力。"],
+        "prerequisites": {"required_all": ["phys:cn_hs:mech:force-agent-body"], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:cn_hs:mech:vector-resolution",
+      "name": "力的合成、分解与分量",
+      "original_name": "力的合成、分解与分量",
+      "source": "qsmith",
+      "aliases": ["正交分解", "平行四边形定则", "合力"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "按矢量规则求合力或分量，明确各力方向、夹角与选定坐标轴。",
+        "include_when": ["合成或分解本身是考查目标，或实际解析中该步骤承担关键作用。"],
+        "exclude_when": ["没有合成或分解目标，且原解未将其作为关键步骤。"],
+        "boundary_notes": ["不能把力的大小直接代数相加而忽略方向。", "分量是同一个力的表示，不能与原力同时计入合力。"],
+        "prerequisites": {"required_all": [], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:cn_hs:mech:equilibrium-components",
+      "name": "共点力平衡的分量关系",
+      "original_name": "共点力平衡的分量关系",
+      "source": "qsmith",
+      "aliases": ["共点力平衡", "平衡方程"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "在惯性参考系中，针对质点或共点力模型的平衡状态，在各坐标方向列合力为零。",
+        "include_when": ["由静止或匀速直线运动的平衡条件求力、夹角或参数范围。"],
+        "exclude_when": ["仅研究非平衡动力学，未涉及平衡条件辨析；一般刚体力矩平衡不由本点完整覆盖。"],
+        "boundary_notes": ["瞬时速度为零不意味着平衡。", "一般刚体的静力平衡还涉及力矩，不能仅凭合力为零完成转动问题。"],
+        "prerequisites": {"required_all": ["phys:cn_hs:mech:force-agent-body", "phys:cn_hs:mech:vector-resolution"], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:cn_hs:mech:inertia-vs-force",
+      "name": "惯性与运动状态改变",
+      "original_name": "惯性与运动状态改变",
+      "source": "qsmith",
+      "aliases": ["牛顿第一定律", "惯性", "力与运动"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "在牛顿力学范围内以质量衡量惯性，区分维持匀速运动与改变速度所需的条件。",
+        "include_when": ["解释惯性现象，或辨别力与运动状态改变的关系。"],
+        "exclude_when": ["仅做定量动力学计算，没有惯性或力与运动关系的概念任务。"],
+        "boundary_notes": ["不能把惯性当作推动物体的额外力。", "不能用速度大小或受力大小判断同一物体惯性变化。"],
+        "prerequisites": {"required_all": [], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:cn_hs:mech:force-acceleration-components",
+      "name": "同一对象的合力与加速度分量",
+      "original_name": "同一对象的合力与加速度分量",
+      "source": "qsmith",
+      "aliases": ["牛顿第二定律", "动力学分量方程"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "在惯性系中，对质量不变的同一研究对象，将各方向合力与对应加速度分量联系。",
+        "include_when": ["由合力求加速度，或由运动状态反求力和质量。"],
+        "exclude_when": ["研究变质量系统或未作等效处理的非惯性系动力学，超出本点基本模型。"],
+        "boundary_notes": ["不能将不同对象的力、质量和加速度拼入一个方程。", "不能将加速度方向默认为速度方向；非惯性系需另外明确建模条件。"],
+        "prerequisites": {"required_all": ["phys:cn_hs:mech:force-agent-body", "phys:cn_hs:mech:acceleration-velocity"], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:cn_hs:mech:system-internal-force",
+      "name": "整体、隔离与内外力边界",
+      "original_name": "整体、隔离与内外力边界",
+      "source": "qsmith",
+      "aliases": ["整体法", "隔离法", "整体法隔离法", "内力外力"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "按所求量选取系统边界，区分内外力，并在整体与单个物体方程间保持对象一致。",
+        "include_when": ["多个物体的相互作用需通过整体或隔离分析求解。"],
+        "exclude_when": ["只有单个物体且不存在系统边界选择或内外力辨析。"],
+        "boundary_notes": ["只有明确共同加速度时才能给整个系统套同一个平动加速度；一般系统需说明质心意义。", "整体内部力相消不等于各物体不受该力。"],
+        "prerequisites": {"required_all": ["phys:cn_hs:mech:thirdlaw-vs-balance"], "required_any": ["phys:cn_hs:mech:equilibrium-components", "phys:cn_hs:mech:force-acceleration-components"]}
+      }
+    },
+    {
+      "code": "phys:cn_hs:mech:rope-length-constraint",
+      "name": "按几何关系建立绳长约束",
+      "original_name": "按几何关系建立绳长约束",
+      "source": "qsmith",
+      "aliases": ["绳长不变", "连接体约束", "滑轮约束"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "确认绳绷紧且不可伸长，按连接拓扑、各段长度和坐标正向建立纯运动学几何约束；由绳长不变导出各端位移、速度沿绳方向投影的关系，必要时再对时间求导得加速度关系。",
+        "include_when": ["绳长关系是所求运动关系或联立动力学的关键约束。", "固定方向、动滑轮或方向变化的拓扑需逐段计数并沿绳方向投影求运动关系。"],
+        "exclude_when": ["绳只是受力背景，任务不涉及连接约束及其适用性。"],
+        "boundary_notes": ["不能把一般绳两端的速度、加速度大小或矢量无条件设为相等。", "固定方向时速度关系来自各端点沿绳方向的投影；动滑轮按各段绳长变化计入，不能只数物体个数。", "绳段方向随时间变化时，投影方向及其几何系数也随时间变化，加速度关系还含几何项的时间导数，一般不能由速度关系直接对系数消去。", "绳长约束只决定运动几何；张力是否相等另见 phys:cn_hs:mech:rope-tension-relation。", "图片拓扑缺失、绳松弛或可伸长时，不猜动滑轮数量或强套长度不变关系。"],
+        "prerequisites": {"required_all": ["phys:cn_hs:mech:reference-frame", "phys:cn_hs:mech:displacement-distance"], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:cn_hs:mech:rope-tension-relation",
+      "name": "理想绳与连接结点的张力关系",
+      "original_name": "理想绳与连接结点的张力关系",
+      "source": "qsmith",
+      "aliases": ["绳张力相等", "同一条轻绳张力", "活结", "死结", "定滑轮张力", "动滑轮张力"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "在轻绳且绳元质量可忽略、连接处无质量且无沿绳外力的理想条件下，同一段绳中张力大小相同；经过光滑无摩擦且无惯量的滑轮或光滑活结时张力大小可跨段传递。出现死结、结点有质量或有加速度、绳自身质量不可忽略、滑轮有摩擦或转动惯量时，两侧张力不再无条件相等，须分别建立对象方程。",
+        "include_when": ["题目要求比较不同绳段张力，或由等张力条件建立同一段绳两侧的力关系。", "涉及活结、死结、滑轮、结点质量或绳质量，需要判断张力是否相等及其适用边界。"],
+        "exclude_when": ["绳只用于确定受力方向，且任务不涉及张力大小关系、结点或滑轮受力。"],
+        "boundary_notes": ["同一轻绳跨过光滑无摩擦且无质量的定滑轮，或经光滑活结连接时，两侧张力大小相等是模型结论，不能推广到一切绳连接。", "死结两侧是不同研究对象，不自动等张力；有质量或加速度的结点需列结点动力学方程。", "绳有质量、滑轮有摩擦或有转动惯量时，两侧张力一般不相等，须用绳元或滑轮动力学建模。", "张力关系与绳长约束相互独立，运动几何约束见 phys:cn_hs:mech:rope-length-constraint。"],
+        "prerequisites": {"required_all": ["phys:cn_hs:mech:force-agent-body", "phys:cn_hs:mech:system-internal-force"], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:cn_hs:mech:no-slip-contact",
+      "name": "无相对滑动条件及可实现性",
+      "original_name": "无相对滑动条件及可实现性",
+      "source": "qsmith",
+      "aliases": ["共同运动", "相对静止", "不打滑"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "对指定接触面和阶段建立无相对滑动的运动约束，并检验实现该约束所需摩擦或其他作用是否可提供。",
+        "include_when": ["判断叠放体、传送带等能否共同平动或何时开始相对滑动。"],
+        "exclude_when": ["只有已确定的相对滑动阶段，且未讨论共同运动或不滑动可行性。"],
+        "boundary_notes": ["共同加速度须符合具体几何和持续接触条件，不能只凭瞬时速度相等断言。", "刚体不同点的加速度一般不相同；转动和滚动不能硬套本批平动目录。"],
+        "prerequisites": {"required_all": ["phys:cn_hs:mech:static-friction-required"], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:cn_hs:mech:loss-contact-boundary",
+      "name": "接触与脱离的临界条件",
+      "original_name": "接触与脱离的临界条件",
+      "source": "qsmith",
+      "aliases": ["恰好脱离", "支持力为零", "单侧接触"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "在非黏着单侧接触模型中，结合支持力非负、相对运动趋势及几何约束判断保持接触或脱离的边界。",
+        "include_when": ["求接触失效的参数或时刻，或验证假设的接触阶段是否成立。"],
+        "exclude_when": ["不涉及接触约束是否失效，或任务完全由黏着和双侧连接机制主导。"],
+        "boundary_notes": ["支持力为零只是候选边界，不能单凭某瞬间 N=0 断言已经分离。", "含黏着、双侧约束或连接件的模型须重新识别允许的力，不能照搬单侧接触。"],
+        "prerequisites": {"required_all": ["phys:cn_hs:mech:contact-normal", "phys:cn_hs:mech:force-acceleration-components"], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:cn_hs:mech:spring-rope-instant",
+      "name": "理想弹簧与绳的瞬时变化",
+      "original_name": "理想弹簧与绳的瞬时变化",
+      "source": "qsmith",
+      "aliases": ["剪绳瞬间", "剪断细绳", "撤去外力瞬间", "撤去支撑瞬间", "弹簧瞬时弹力", "弹力突变", "剪绳后瞬时加速度", "约束突变"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "在约束改变的前后分别分析受力；理想弹簧在形变量和参数未突变时弹力连续，理想绳张力可随约束改变。",
+        "include_when": ["剪绳、撤去支撑或改变连接后，比较瞬时弹力、张力及加速度。"],
+        "exclude_when": ["无约束突变或瞬时比较；仅求一般弹簧伸长量。"],
+        "boundary_notes": ["弹力连续须明确弹簧模型，不能推广为所有弹力都不能突变。", "仅在无额外冲量等条件下使用速度连续；加速度不默认连续。", "绳突然绷紧等可能涉及冲量的过程不能直接套用剪绳模型。"],
+        "prerequisites": {"required_all": ["phys:cn_hs:mech:hooke-deformation", "phys:cn_hs:mech:force-acceleration-components"], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:cn_hs:mech:apparent-weight",
+      "name": "支持或悬挂读数与超失重",
+      "original_name": "支持或悬挂读数与超失重",
+      "source": "qsmith",
+      "aliases": ["超重失重", "视重", "秤的读数"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "识别仪器测量的支持力或张力，按受力与加速度求读数并判断超重、失重或完全失重。",
+        "include_when": ["电梯、升降系统或自由运动中的读数与重力关系是目标。"],
+        "exclude_when": ["仅求重力，未涉及支持、悬挂读数或超失重辨析。"],
+        "boundary_notes": ["不能按向上或向下的速度方向判断超重失重。", "完全失重不等于重力消失；仪器所测相互作用与重力需区分。"],
+        "prerequisites": {"required_all": ["phys:cn_hs:mech:force-acceleration-components"], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:cn_hs:mech:parameter-regime-boundary",
+      "name": "含参数问题的运动状态分区",
+      "original_name": "含参数问题的运动状态分区",
+      "source": "qsmith",
+      "aliases": ["分类讨论", "参数临界值", "状态分区"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "随参数变化分别建立候选运动状态，利用约束及临界条件筛选各状态的有效区间。",
+        "include_when": ["参数变化导致静止、滑动、接触、松绳等状态切换，需分区给结论。"],
+        "exclude_when": ["普通代数分情况且不涉及物理状态切换。"],
+        "boundary_notes": ["代数临界根必须回代验证状态、方向和阶段，不能仅靠方程根分区。"],
+        "prerequisites": {"required_all": [], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:cn_hs:mech:timing-velocity",
+      "name": "纸带与时标测速",
+      "original_name": "纸带与时标测速",
+      "source": "qsmith",
+      "aliases": ["打点计时器", "计数点", "中间时刻速度"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "区分打点周期与计数点时间间隔，用位移和对应时长求平均速度，并说明用它估计瞬时速度的条件。",
+        "include_when": ["根据纸带、频率或计数规则求速度，或解释中间时刻速度的测量方法。"],
+        "exclude_when": ["没有时标测量或由位移数据估计速度的任务。", "光电门/挡光测速与纸带计时无关，应转 phys:cn_hs:mech:average-instantaneous 判断平均/瞬时速度。"],
+        "boundary_notes": ["相邻计数点间隔未必等于一个打点周期。", "匀变速时区间平均速度严格等于中间时刻速度；一般运动在速度足够平滑且间隔足够小时可近似。匀变速是严格等式的充分条件，不是唯一必要条件。"],
+        "prerequisites": {"required_all": ["phys:cn_hs:mech:average-instantaneous"], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:cn_hs:mech:acceleration-fit",
+      "name": "加速度的数据处理与拟合",
+      "original_name": "加速度的数据处理与拟合",
+      "source": "qsmith",
+      "aliases": ["逐差法", "速度时间拟合", "实验加速度"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "根据采样间隔和运动模型，由位置数据差分或速度时间图拟合求加速度，并解释所用方法的适用条件。",
+        "include_when": ["选择数据处理方法、求拟合斜率或判断数据能否支持匀变速模型。"],
+        "exclude_when": ["没有实验或采样数据的处理，只有已给加速度的理论计算。"],
+        "boundary_notes": ["等时间间隔与恒加速度等前提未成立时，不直接套逐差公式。", "拟合直线不自动证明因果关系，也不意味着没有测量误差。"],
+        "prerequisites": {"required_all": ["phys:cn_hs:mech:constant-acceleration-domain"], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:cn_hs:mech:force-mass-control",
+      "name": "探究加速度关系的控制变量",
+      "original_name": "探究加速度关系的控制变量",
+      "source": "qsmith",
+      "aliases": ["控制变量法", "探究加速度与力和质量"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "探究加速度与合外力或质量的关系时，明确研究对象、控制量、变化量和测量量。",
+        "include_when": ["设计或评价加速度关系实验中的控制变量、作图选择和比较方式。"],
+        "exclude_when": ["任务只计算已知实验数据，不涉及变量控制、设计或因果解释。"],
+        "boundary_notes": ["改变物体质量却同时改变有效合力时，不能直接归因于质量。", "仅有相关图线而缺少受控实验条件，不能据此断言因果已验证。"],
+        "prerequisites": {"required_all": ["phys:cn_hs:mech:force-agent-body", "phys:cn_hs:mech:acceleration-velocity"], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:cn_hs:mech:force-calibration",
+      "name": "实验拉力、合外力与测量条件",
+      "original_name": "实验拉力、合外力与测量条件",
+      "source": "qsmith",
+      "aliases": ["阻力补偿", "小车拉力", "悬挂物质量近似"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "根据装置明确测得或近似替代的力，区分小车拉力、系统合外力与悬挂物重力，并核验近似条件。",
+        "include_when": ["判断是否可用悬挂物重力近似小车拉力，或分析阻力补偿、传感器测力及装置误差。"],
+        "exclude_when": ["装置测力与力的替代近似不构成目标或实际关键步骤。"],
+        "boundary_notes": ["悬挂物加速时张力一般不等于其重力；近似是否可用须检查质量比、加速度及所需精度。", "传感器直接测拉力与重力替代法条件不同，不机械套同一质量近似。"],
+        "prerequisites": {"required_all": ["phys:cn_hs:mech:force-acceleration-components"], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:cn_hs:mech:measurement-error",
+      "name": "测量读数、单位与误差原因",
+      "original_name": "测量读数、单位与误差原因",
+      "source": "qsmith",
+      "aliases": ["有效数字", "实验误差", "单位检查"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "按仪器分度、单位及测量过程报告数据，针对具体装置或操作分析误差来源及其可能影响。",
+        "include_when": ["读取长度、时间、力等测量值，检查单位，或分析有具体依据的系统误差和随机误差。"],
+        "exclude_when": ["只是理论运算，没有测量读数、单位审查或误差分析任务。"],
+        "boundary_notes": ["没有仪器刻度或装置信息时，不猜读数精度和误差方向。", "不能把计算错误笼统当成测量误差，也不能宣称多次平均消除所有系统误差。"],
+        "prerequisites": {"required_all": [], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:cn_hs:mech:physical-quantity-units-dimensions",
+      "name": "物理量的单位制与量纲一致性",
+      "original_name": "物理量的单位制与量纲一致性",
+      "source": "qsmith",
+      "aliases": ["国际单位制", "SI单位", "量纲", "单位换算", "结果单位"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "按国际单位制核对物理量的基本单位与导出单位，检查方程两侧量纲一致性，进行单位换算并给出结果单位。",
+        "include_when": ["判断单位制、量纲一致性或单位换算，或核对计算结果单位。", "由量纲排除明显错误或确定物理量的单位形式。"],
+        "exclude_when": ["单纯测量读数、单位书写或误差原因分析，转 phys:cn_hs:mech:measurement-error。", "只需按已给公式代入数值，且不涉及单位、量纲或换算。"],
+        "boundary_notes": ["量纲一致是必要检验，不能替代具体数值和公式适用条件。", "量纲相同不保证单位换算正确；无单位量纲与有单位物理量需区分。", "导出单位由定义关系给出，单位换算应写清乘除因子和原单位。"],
+        "prerequisites": {"required_all": [], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:cn_hs:mech:work-kinetic-change",
+      "name": "由合外力做功判断动能变化",
+      "original_name": "由合外力做功判断动能变化",
+      "source": "qsmith",
+      "aliases": ["动能定理", "合力功"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "对指定物体和过程求各力的功及合功，用合力做功与动能变化的关系求量。",
+        "include_when": ["直接求功、动能变化，或原解以动能定理完成关键计算。"],
+        "exclude_when": ["仅比较势能或功率且未使用合功与动能关系。"],
+        "boundary_notes": ["单个力的功不一定等于动能变化。", "方向变化需分段，变力功按题设及国内已学方法处理，不自动引入 AP 积分。"],
+        "prerequisites": {"required_all": [], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:cn_hs:mech:mechanical-energy-balance",
+      "name": "按系统与非保守功判断机械能变化",
+      "original_name": "按系统与非保守功判断机械能变化",
+      "source": "qsmith",
+      "aliases": ["机械能守恒", "机械能变化"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "明确系统、过程及纳入的势能，分析外界做功与耗散，判断机械能变化或守恒。",
+        "include_when": ["判断机械能是否守恒，或由相应能量关系求状态量。"],
+        "exclude_when": ["仅单独计算动能或讨论不含机械过程的总能量转化。"],
+        "boundary_notes": ["摩擦可能使机械能转为内能，不表示总能量不守恒。", "不能仅凭有无摩擦下结论；必须检查所有有关相互作用、所选系统和过程。"],
+        "prerequisites": {"required_all": [], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:cn_hs:mech:impulse-momentum-change",
+      "name": "由合外力冲量求动量变化",
+      "original_name": "由合外力冲量求动量变化",
+      "source": "qsmith",
+      "aliases": ["动量定理", "冲量"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "选定对象、时间段和坐标方向，由合外力的冲量求动量变化或反求力。",
+        "include_when": ["计算冲量、平均作用力或动量变化。"],
+        "exclude_when": ["只比较封闭系统初末总动量而不涉及冲量及变化机制。"],
+        "boundary_notes": ["动量和冲量按矢量或相应分量处理。", "FΔt 需恒力或该时间段对应的平均力，变力不能任取某时刻值代替。"],
+        "prerequisites": {"required_all": [], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:cn_hs:mech:momentum-system-boundary",
+      "name": "选择系统并核验动量守恒",
+      "original_name": "选择系统并核验动量守恒",
+      "source": "qsmith",
+      "aliases": ["动量守恒", "外冲量条件"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "选择质量不变的系统，按指定方向和时间段核验外力或外冲量条件，再建立动量关系。",
+        "include_when": ["选择动量守恒的系统、方向和过程，或据此求相互作用后的运动。"],
+        "exclude_when": ["仅计算单物体已知速度下的动量值。"],
+        "boundary_notes": ["全程合外力相应分量为零才可声称该分量全程守恒。某段净外冲量为零只保证该段初末动量相等。", "碰撞很短仅能在有量级依据时忽略外冲量，不自动保证动能守恒。"],
+        "prerequisites": {"required_all": ["phys:cn_hs:mech:impulse-momentum-change"], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:cn_hs:mech:wave-profile-particle-motion",
+      "name": "区分波形空间分布和质点时间振动",
+      "original_name": "区分波形空间分布和质点时间振动",
+      "source": "qsmith",
+      "aliases": ["波动图像", "振动图像", "质点振动方向"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "区分同一时刻各质点的位移分布与同一质点随时间的振动，结合传播方向判断局部运动。",
+        "include_when": ["比较波形图与振动图，或由波形和传播方向判断质点状态。"],
+        "exclude_when": ["只有单个振子的运动且不涉及传播或波形。"],
+        "boundary_notes": ["波形快照不能直接当质点的时间轨迹。", "传播方向未给且不能由其他证据判定时保留歧义；必要图像缺失时需补证。"],
+        "prerequisites": {"required_all": [], "required_any": []}
+      }
+    },
+    {
+      "code": "phys:cn_hs:mech:wave-speed-period-phase",
+      "name": "由波长周期与相位判断传播",
+      "original_name": "由波长周期与相位判断传播",
+      "source": "qsmith",
+      "aliases": ["波长周期波速", "传播时间", "相位关系"],
+      "curriculum_paths": [],
+      "semantics": {
+        "definition": "对题设周期行波，结合波长、周期、传播方向及相位关系求波速或传播时间。",
+        "include_when": ["由波形变化、周期或空间间隔推断传播参数和多周期解。"],
+        "exclude_when": ["非周期脉冲且未涉及周期或相位关系；波的干涉条件不由本点完整覆盖。"],
+        "boundary_notes": ["传播速度与介质质点振动速度不同。", "时刻间可能相差多个周期；图像与方向证据不足时不猜唯一解。"],
+        "prerequisites": {"required_all": ["phys:cn_hs:mech:wave-profile-particle-motion"], "required_any": []}
+      }
+    }
+  ]
+}

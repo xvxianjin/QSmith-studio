@@ -579,6 +579,7 @@ def build_classification_system_prompt(curriculum: dict, knowledge_catalog=None,
 
 def build_physics_classification_system_prompt(
     curriculum: dict, *, course_name: str = "高中物理", exam=None,
+    annotation_enabled: bool = False,
 ) -> str:
     """Build the course-catalog-only physics classification protocol.
 
@@ -596,6 +597,24 @@ def build_physics_classification_system_prompt(
             f"自由作答题 {exam.get('free_response', '')} 道 / "
             f"{exam.get('free_response_minutes', '')} 分钟。"
         )
+    if annotation_enabled:
+        knowledge_rule = (
+            "6. 按附加的物理细粒度标注协议输出 `knowledge_points`、`facets` 与 `diagnostics`；"
+            "无可靠依据时分别返回空数组，不得伪造点码、角色、证据或教学标签。\n"
+            "7. 只输出一个合法 JSON 对象，包含且仅包含以下八个 key，不要 Markdown 代码块或解释：\n"
+        )
+        knowledge_schema = (
+            '  "knowledge_points": [],\n'
+            '  "facets": [],\n'
+            '  "diagnostics": [],\n'
+        )
+    else:
+        knowledge_rule = (
+            "6. 未启用物理细粒度标注的课程不使用数学知识点标签，"
+            "`knowledge_points` 必须为空数组。\n"
+            "7. 只输出一个合法 JSON 对象，包含且仅包含以下六个 key，不要 Markdown 代码块或解释：\n"
+        )
+        knowledge_schema = '  "knowledge_points": [],\n'
     return (
         f"你负责识别{course_name}题目的课程位置与粗题型。"
         "只依据题干和提供的目录定位，不写解答，不改写输入。\n"
@@ -611,10 +630,9 @@ def build_physics_classification_system_prompt(
         "任何选择题一律为 `choice`，无法可靠判断时为 `unknown`。严禁输出 `single_choice`、"
         "`multi_choice` 或具体选项字母。\n"
         "5. `additional_paths` 必须一次性列出本题实际参与解题的其他课程路径。综合题、跨章节题，或题干/解析实际用到其他单元、主题、规律、方法时，必须填写，不要只给主分类；每项只含 compulsory、chapter、knowledge 三个字段，必须逐字来自当前目录，不能重复主分类，两级目录的 knowledge 留空；只有确实没有其他归属时才返回空数组。\n"
-        "6. 物理课程不使用数学知识点标签，`knowledge_points` 必须为空数组。\n"
-        "7. 只输出一个合法 JSON 对象，包含且仅包含以下六个 key，不要 Markdown 代码块或解释：\n"
+        f"{knowledge_rule}"
         "{\n"
-        '  "knowledge_points": [],\n'
+        f"{knowledge_schema}"
         '  "compulsory": "目录第一层原文或空字符串",\n'
         '  "chapter": "目录第二层原文或空字符串",\n'
         '  "knowledge": "目录第三层原文或空字符串",\n'
@@ -885,7 +903,7 @@ def build_paper_selection_prompts(
 
 def build_pdf_parse_system_prompt(
     curriculum: dict, generate_answers_bool: bool, knowledge_catalog=None,
-    *, subject: str = "math", exam=None,
+    *, subject: str = "math", exam=None, annotation_enabled: bool = False,
 ) -> str:
     from qsmith.ai.ai_knowledge_points import build_ai_knowledge_prompt
     curriculum_text = build_curriculum_text(curriculum)
@@ -915,7 +933,12 @@ def build_pdf_parse_system_prompt(
             "题号写入可空整数 `source_number`（无法确定时为 null），区块、例题号、角度、变式、即学即练、"
             "知识点、专题强化写入 `section_path`（如 `知识点一 > 例1`），出处信息写入 `source`；"
             "`content` 正文不重复题号。\n"
-            "1.1 物理课程不使用数学知识点目录，`knowledge_points` 必须始终为空数组。\n"
+            + (
+                "1.1 按附加的物理细粒度标注协议输出 `knowledge_points`、`facets` 与 `diagnostics`；"
+                "无可靠依据时分别返回空数组，不伪造点码、角色、证据或教学标签。\n"
+                if annotation_enabled else
+                "1.1 物理课程不使用数学知识点目录，`knowledge_points` 必须始终为空数组。\n"
+            ) +
             "1.2 同一道题实际参与解题的其他模块必须一次写入 `additional_paths`，综合题不要只给主分类：每项只含 "
             "`compulsory`、`chapter`、`knowledge` 三个字段，必须逐字来自当前课程目录，"
             "不重复主分类，两级目录的 knowledge 留空；确实没有其他归属时返回空数组。\n"
@@ -931,6 +954,10 @@ def build_pdf_parse_system_prompt(
             )
         knowledge_prompt = ""
         difficulty_values = "normal / easy_error / challenge / qiangji"
+        extra_question_fields = (
+            '      "facets": [],\n'
+            '      "diagnostics": [],\n'
+        ) if annotation_enabled else ""
     else:
         identity = "你是一位资深高中数学教研专家与 LaTeX 排版大师。"
         classification_rule = (
@@ -951,6 +978,7 @@ def build_pdf_parse_system_prompt(
         exam_note = ""
         knowledge_prompt = build_ai_knowledge_prompt(knowledge_catalog)
         difficulty_values = "easy_error / challenge / qiangji"
+        extra_question_fields = ""
 
     system_instructions = (
         identity + "请阅读输入的试卷源码，智能切分为题目列表 JSON。\n\n"
@@ -992,7 +1020,8 @@ def build_pdf_parse_system_prompt(
         '      "category_knowledge": "该章节下真实小节；不确定时为空字符串",\n'
         '      "additional_paths": [],\n'
         '      "knowledge_points": [],\n'
-        f'      "difficulty": "{difficulty_values}",\n'
+        + extra_question_fields
+        + f'      "difficulty": "{difficulty_values}",\n'
         '      "source_number": 1,\n'
         '      "section_path": "知识点一 > 例1",\n'
         '      "source": "出处信息或 null",\n'
@@ -1006,12 +1035,13 @@ def build_pdf_parse_system_prompt(
 
 def build_import_parse_system_prompt(
     curriculum: dict, source_format: str = "tex", knowledge_catalog=None,
-    *, subject: str = "math", exam=None,
+    *, subject: str = "math", exam=None, annotation_enabled: bool = False,
 ) -> str:
     """Prompt for pasted/uploaded single-file TeX or Markdown exam parsing."""
     base = build_pdf_parse_system_prompt(
         curriculum, generate_answers_bool=False,
         knowledge_catalog=knowledge_catalog, subject=subject, exam=exam,
+        annotation_enabled=annotation_enabled,
     ) + FILLIN_STYLE_RULE
     if source_format == "markdown":
         return base + (

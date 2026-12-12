@@ -11,10 +11,10 @@ _core = sys.modules["qsmith.app"]
 
 
 router = APIRouter()
-__all__ = ['list_questions', 'check_question_duplicates', 'batch_delete_questions', 'list_association_candidates', 'get_question', 'create_question', 'update_question', 'update_question_figure_align', 'update_question_figure_layout', 'update_question_image_layouts', 'get_associated_questions', 'associate_questions_endpoint', 'remove_association', 'delete_question', 'get_db_stats', 'list_categories']
+__all__ = ['list_questions', 'check_question_duplicates', 'batch_delete_questions', 'list_association_candidates', 'get_question', 'create_question', 'update_question', 'update_question_figure_align', 'update_question_figure_layout', 'update_question_image_layouts', 'get_associated_questions', 'associate_questions_endpoint', 'remove_association', 'delete_question', 'get_db_stats', 'list_categories', 'list_question_topics']
 
 @router.get('/api/questions')
-def list_questions(course_id: str='cn_hs_math', curriculum_id: _core.Optional[str]=None, q: str=None, search: str=None, search_rule: _core.Optional[_core.List[str]]=_core.Query(None), compulsory: str=None, category_compulsory: str=None, chapter: str=None, category_chapter: str=None, knowledge: str=None, category_knowledge: str=None, include_sub_knowledge: bool=False, sub_knowledge: _core.Optional[_core.List[str]]=_core.Query(None), sub_knowledge_mode: str='any', knowledge_point_codes: _core.Optional[_core.List[str]]=_core.Query(None), knowledge_point_mode: str='any', knowledge_point_role: str='main', knowledge_point_status: str='all', knowledge_point_unlabeled: bool=False, qtype: str=None, question_type: str=None, difficulty: str=None, exam_type: str=None, source: str=None, page: _core.Optional[int]=None, page_size: int=20, sort: str='desc', db: _core.Session=_core.Depends(_core.get_db)):
+def list_questions(course_id: str='cn_hs_math', curriculum_id: _core.Optional[str]=None, q: str=None, search: str=None, search_rule: _core.Optional[_core.List[str]]=_core.Query(None), compulsory: str=None, category_compulsory: str=None, chapter: str=None, category_chapter: str=None, knowledge: str=None, category_knowledge: str=None, include_sub_knowledge: bool=False, sub_knowledge: _core.Optional[_core.List[str]]=_core.Query(None), sub_knowledge_mode: str='any', knowledge_point_codes: _core.Optional[_core.List[str]]=_core.Query(None), knowledge_point_mode: str='any', knowledge_point_role: str='main', knowledge_point_status: str='all', knowledge_point_unlabeled: bool=False, qtype: str=None, question_type: str=None, difficulty: str=None, exam_type: str=None, source: str=None, topic: str=None, page: _core.Optional[int]=None, page_size: int=20, sort: str='desc', db: _core.Session=_core.Depends(_core.get_db)):
     search_q = q or search
     comp_val = compulsory or category_compulsory
     chap_val = chapter or category_chapter
@@ -39,6 +39,7 @@ def list_questions(course_id: str='cn_hs_math', curriculum_id: _core.Optional[st
             query = query.options(_core.selectinload(_core.Question.curriculum_mappings).selectinload(_core.QuestionCurriculum.sub_knowledge_rows), _core.selectinload(_core.Question.knowledge_points))
         from qsmith.questions.question_ordering import library_list_order
         from qsmith.questions.question_search import apply_question_search, apply_question_search_rules, decode_question_search_rule, MAX_SEARCH_RULES
+        from qsmith.questions.question_topics import apply_question_topic_filter, resolve_topic_query
         query = apply_question_search(query, search_q, order_plan=read_snapshot.order_plan)
         try:
             if search_rule and len(search_rule) > MAX_SEARCH_RULES:
@@ -47,6 +48,10 @@ def list_questions(course_id: str='cn_hs_math', curriculum_id: _core.Optional[st
             paths = [_core.json.loads(path) for path in sub_knowledge or []]
             query = _core.apply_curriculum_filters(query, comp_val, chap_val, know_val, sub_knowledge=paths, sub_knowledge_mode=sub_knowledge_mode, version_code=curriculum_id)
             query = _core.apply_knowledge_point_filters(query, knowledge_point_codes or [], match_mode=knowledge_point_mode, role_scope=knowledge_point_role, status_scope=knowledge_point_status, unlabeled=knowledge_point_unlabeled)
+            topic_plan = resolve_topic_query(topic, course['id']) if topic else None
+            query = apply_question_topic_filter(
+                query, topic, course_id=course['id'], plan=topic_plan,
+            )
         except (ValueError, TypeError) as exc:
             raise _core.HTTPException(status_code=400, detail=str(exc)) from exc
         if type_val:
@@ -68,7 +73,11 @@ def list_questions(course_id: str='cn_hs_math', curriculum_id: _core.Optional[st
             questions = query.order_by(*library_list_order(db, descending=descending, order_plan=read_snapshot.order_plan)).all()
         refs_by_id = _core.reference_payloads(db, questions, read_snapshot=read_snapshot)
         seq_map = read_snapshot.sequences([item.id for item in questions])
-        items = [{**item.to_summary_dict(active_version, compact_knowledge_points=page is not None), 'question_references': refs_by_id.get(item.id, []), 'seq_num': seq_map.get(item.id), 'version_code': active_version, 'active_version_code': active_version} for item in questions]
+        from qsmith.questions.question_topics import topic_matches_for_questions
+        topic_matches = topic_matches_for_questions(
+            db, course['id'], [item.id for item in questions],
+        )
+        items = [{**item.to_summary_dict(active_version, compact_knowledge_points=page is not None), 'question_references': refs_by_id.get(item.id, []), 'seq_num': seq_map.get(item.id), 'version_code': active_version, 'active_version_code': active_version, 'topic_matches': topic_matches.get(item.id, [])} for item in questions]
         if page is None:
             return items
         return {'items': items, 'total': result.total, 'page': result.page, 'page_size': result.page_size, 'total_pages': result.total_pages}
@@ -315,6 +324,8 @@ def create_question(background_tasks: _core.BackgroundTasks, course_id: str=_cor
     duplicate_warning = ''
     project_digest = None
     try:
+        from qsmith.questions.question_search import normalize_question_topics
+        tags = normalize_question_topics(tags)
         project_digest, existing_question_id = _core.prepare_project_import(db, _core.DOCUMENT_PROJECTS, import_project_id, import_card_id, import_draft_revision, {'content': content, 'answer_markdown': answer_markdown, 'question_type': question_type, 'difficulty': difficulty, 'source': source, 'review': review, 'image_paths': image_paths, 'category_compulsory': category_compulsory, 'category_chapter': category_chapter, 'category_knowledge': category_knowledge, 'tikz_code': tikz_code, 'tikz_reference_image_path': tikz_reference_image_path, 'content_tikz_assets': content_tikz_assets, 'answer_tikz_assets': answer_tikz_assets, 'figure_align': figure_align, 'figure_size': figure_size, 'figure_align_custom': figure_align_custom, 'image_layouts': image_layouts, 'tags': tags, 'related_question_id': related_question_id, 'sub_knowledge': sub_knowledge, 'knowledge_points': knowledge_points, 'course_id': course['id'], 'curriculum_id': curriculum_id})
         if existing_question_id is not None:
             return _core.committed_question_response(db, db.get(_core.Question, existing_question_id), existing_question_id, operation='project_import_replay')
@@ -330,10 +341,10 @@ def create_question(background_tasks: _core.BackgroundTasks, course_id: str=_cor
             parsed_sub_knowledge = [
                 path for path in parsed_sub_knowledge if path != primary_path
             ]
-        parsed_knowledge_points = _core.normalize_question_points(_core.json.loads(knowledge_points) if knowledge_points is not None else [], db)
-        if course['subject'] == 'physics':
-            if parsed_knowledge_points:
-                raise ValueError('物理课程题目不能携带数学知识点标签')
+        parsed_knowledge_points = _core.normalize_question_points(
+            _core.json.loads(knowledge_points) if knowledge_points is not None else [],
+            db, course_id=course['id'],
+        )
         duplicate_snapshot_hash = str(duplicate_snapshot_hash or '').strip()
         duplicate_override = str(duplicate_override or '').strip()
         if duplicate_override not in {'', 'independent'}:
@@ -440,6 +451,8 @@ def update_question(question_id: int, background_tasks: _core.BackgroundTasks, c
     duplicate_warning = ''
     old_images = list(db_question.image_paths)
     try:
+        from qsmith.questions.question_search import normalize_question_topics
+        tags = normalize_question_topics(tags)
         parsed_sub_knowledge = (
             _core.normalize_course_sub_knowledge(
                 course_tree, sub_knowledge, strict=requested_course['subject'] == 'physics',
@@ -456,10 +469,9 @@ def update_question(question_id: int, background_tasks: _core.BackgroundTasks, c
                 parsed_sub_knowledge = [
                     path for path in parsed_sub_knowledge if path != primary_path
                 ]
-        parsed_knowledge_points = _core.normalize_question_points(_core.json.loads(knowledge_points), db) if knowledge_points is not None else None
-        if requested_course['subject'] == 'physics':
-            if parsed_knowledge_points:
-                raise ValueError('物理课程题目不能携带数学知识点标签')
+        parsed_knowledge_points = _core.normalize_question_points(
+            _core.json.loads(knowledge_points), db, course_id=requested_course['id'],
+        ) if knowledge_points is not None else None
         duplicate_snapshot_hash = str(duplicate_snapshot_hash or '').strip()
         duplicate_override = str(duplicate_override or '').strip()
         if duplicate_override not in {'', 'independent'}:
@@ -804,3 +816,19 @@ def list_categories(course_id: str='cn_hs_math', curriculum_id: _core.Optional[s
         if know and know not in hierarchy[comp][chap]:
             hierarchy[comp][chap].append(know)
     return hierarchy
+
+
+@router.get('/api/question-topics')
+def list_question_topics(course_id: str='cn_hs_math', db: _core.Session=_core.Depends(_core.get_db)):
+    """List teacher-facing catalog topics plus labels stored in the tag field."""
+    from collections import Counter
+    from qsmith.questions.question_search import split_question_topics
+    from qsmith.questions.question_topics import topic_catalog_payload
+
+    course = _core.require_question_course(course_id)
+    rows = db.query(_core.Question.tags).filter(_core.Question.course_id == course['id']).all()
+    counts = Counter()
+    for (tags,) in rows:
+        counts.update(split_question_topics(tags))
+    topics = [name for name, _ in sorted(counts.items(), key=lambda item: (-item[1], item[0]))]
+    return topic_catalog_payload(course['id'], topics)

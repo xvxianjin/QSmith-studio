@@ -61,8 +61,14 @@ PDF_WORKFLOW_AST = "73961a16616689bde20795c382c25981af928125b6909341be5ecc73d3d5
 # real-exam tagging after knowledge annotation. Keep the upstream AST above as
 # provenance and compare only that reviewed increment here.
 PDF_REVIEWED_FUNCTION_AST = {
+    # Reviewed 2026-12-12: physics production wiring is removed before
+    # comparing the remaining upstream PDF statements. The helper above pins
+    # every added block by exact AST shape before this digest is checked.
+    "parse_paper_text_internal": (
+        "5bfa6661cfaa1e4da76c134959815dbbca359c44e311fce753d8a4b475aee8b8"
+    ),
     "post_process_pdf_parsed_questions": (
-        "2689018b4dc6fac6b2013b845fb6d29415b127b19e063c037859ad1b98520f71"
+        "a1efd3ee803e1571e3afb7a25ef972f5e246893657d1f4ee3cf870362644b61d"
     ),
 }
 
@@ -178,7 +184,26 @@ def _upstream_function_copy(node):
         assert len(limits) == 1 and isinstance(limits[0].value, ast.Name) and limits[0].value.id == "pdf_max_attempts"
         calls[0].keywords.remove(limits[0])
         _replace_statement_block(node, '''
+physics_annotation = False
+catalog_semantics = {}
+image_evidence_status = "not_required"
+''', "")
+        _replace_statement_block(node, '''
+if is_physics_annotation_course(course["id"]):
+    physics_annotation = True
+    knowledge_catalog = copy.deepcopy(load_ai_knowledge_catalog(course_id=course["id"]))
+    catalog_semantics = get_catalog_semantics(course_id=course["id"])
+    image_evidence_status = parse_image_evidence_status(latex_content)
+    system_instructions += build_physics_annotation_prompt(
+        course_id=course["id"],
+        catalog_semantics=catalog_semantics,
+        image_evidence_status=image_evidence_status,
+    )
+''', "")
+        _replace_statement_block(node, '''
 for question in parsed_questions:
+    if physics_annotation:
+        continue
     bind_ai_knowledge_catalog(question, knowledge_catalog)
 ''', "")
         _replace_statement_block(node,
@@ -194,6 +219,7 @@ if course and course["subject"] == "physics":
     system_instructions = build_pdf_parse_system_prompt(
         curriculum, generate_answers_bool, [],
         subject="physics", exam=exam,
+        annotation_enabled=is_physics_annotation_course(course["id"]),
     )
 else:
     if course:
@@ -211,9 +237,22 @@ else:
 system_instructions = build_pdf_parse_system_prompt(get_current_curriculum(), generate_answers_bool)
 ''')
         _replace_statement_block(node, '''
-if course and course["subject"] == "physics":
+if physics_annotation:
+    for question in parsed_questions:
+        normalize_physics_question_annotation(
+            question,
+            course_id=course["id"],
+            catalog_semantics=catalog_semantics,
+            image_evidence_status=question_image_evidence_status(question),
+        )
+''', "", count=2)
+        _replace_statement_block(node, '''
+if course and course["subject"] == "physics" and not physics_annotation:
     for question in parsed_questions:
         question["knowledge_points"] = []
+        question.pop("facets", None)
+        question.pop("annotation_diagnostics", None)
+        question.pop("annotation_state", None)
 ''', "", count=2)
     elif node.name == "run_pdf_parsing_task":
         _drop_positional_argument(node, "course_id", ast.Constant(value=None))
@@ -300,7 +339,7 @@ if pdf_strategy != "force_ocr" and native_local_indices:
 knowledge_catalog = (load_ai_knowledge_catalog() if any(
     not hasattr(question.get("knowledge_points"), "catalog") for question in parsed_questions) else [])
 for question in parsed_questions:
-    if "knowledge_points" in question:
+    if "knowledge_points" in question and not question.get("annotation_state") and not question.get("annotation_diagnostics"):
         annotate_ai_knowledge_points(question, knowledge_catalog)
 ''', "")
     return node
@@ -576,8 +615,8 @@ def test_cloud_pdf_paid_prompt_outputs_match_original_golden(name):
         "common_ocr": "85da1ab6d5ad7b56bed205d10e361dd3a65f5cbc3b1b7542ec91e2219fbedc84",
         "page_vision": "8bd955294eb372cb434149bd1b3dccebc3778147cb312f9174c589b34f70cebd",
         "layout": "4c139c60dd16db3f09f4f8599437ba9908c59e43b13930cee73db4faec8c9d46",
-        "parse_extract": "b6602378f3d569048f890789bed7e7569bfd0de6321253a72422f00cebb521b7",
-        "parse_generate": "86eb7ba94fe3f8e1c16688c2fcd753767ebda325eda30c7a147ca814fc7433f3",
+            "parse_extract": "35e154a7ad65bb79e31ce98d08563086816bae1bac754d829280967ef79729fb",
+            "parse_generate": "b384d2cef0eb97fde97ade04f5e6f1219c50a9252050ece648140c5764ec55d2",
         "region_figures": "b84e19f4204a692c68961e89c01535f524f1fdadbcdba014b4eb6d631c31f384",
         "region_text": "eacc7ff53b0ee0353c312d33489f9de6253b6522cf254fad380091936c8084b8",
     }

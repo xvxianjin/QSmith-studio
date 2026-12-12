@@ -18,7 +18,9 @@ _SEQUENCE = re.compile(r"(?P<exact>#)?(?P<number>[0-9]+)\Z")
 _SQLITE_MAX_INTEGER = (1 << 63) - 1
 MAX_SEARCH_RULES = 8
 MAX_SEARCH_RULE_KEYWORD = 64
+MAX_QUESTION_TOPIC_LENGTH = 80
 _TEXT_FIELDS = ("content", "answer_markdown", "review", "source", "tags")
+_TOPIC_SEPARATORS = re.compile(r"[,，;；、\r\n]+")
 
 
 def searchable_question_text(value: str | None) -> str:
@@ -50,6 +52,45 @@ def literal_text_match(column, keyword: str, *, mask_image_targets=False):
         (raw_match, getattr(func, SQLITE_SEARCH_FUNCTION)(column).contains(keyword, autoescape=True)),
         else_=False,
     )
+
+
+def split_question_topics(value: str | None) -> list[str]:
+    """Return normalized, de-duplicated topic labels from the tag field."""
+    topics = []
+    for topic in _TOPIC_SEPARATORS.split(str(value or "")):
+        topic = topic.strip()
+        if not topic or topic in topics:
+            continue
+        if len(topic) > MAX_QUESTION_TOPIC_LENGTH:
+            raise ValueError(f"单个专题不能超过 {MAX_QUESTION_TOPIC_LENGTH} 个字符")
+        if "\0" in topic or any("\ud800" <= char <= "\udfff" for char in topic):
+            raise ValueError("专题包含无效字符")
+        topics.append(topic)
+    return topics
+
+
+def normalize_question_topics(value: str | None) -> str:
+    """Store topic labels in a stable comma-separated representation."""
+    return ",".join(split_question_topics(value))
+
+
+def apply_question_topic_filter(query, topic: str | None):
+    """Match one exact topic label without treating it as a LIKE expression."""
+    from qsmith.storage.database import Question
+
+    labels = split_question_topics(topic)
+    if not labels:
+        return query
+    if len(labels) != 1:
+        raise ValueError("专题筛选一次只能选择一个专题")
+    tags = func.coalesce(Question.tags, "")
+    normalized = func.replace(
+        func.replace(func.replace(func.replace(tags, "，", ","), "；", ","), ";", ","),
+        "\r\n", ",",
+    )
+    normalized = func.replace(normalized, ", ", ",")
+    normalized = "," + func.replace(normalized, "\n", ",") + ","
+    return query.filter(normalized.contains(f",{labels[0]},", autoescape=True))
 
 
 def _text_conditions(keyword, fields=_TEXT_FIELDS):

@@ -8,6 +8,35 @@ from qsmith.storage.database import KnowledgePoint, KnowledgePointCurriculum, Qu
 from qsmith.curriculum.knowledge_points import CATALOG_FILE, seed_catalog, normalize_question_points, replace_question_points
 
 
+def test_course_catalog_http_isolation_and_curriculum_aliases(client, catalog):
+    seed_catalog(catalog, course_id="cn_hs_physics")
+    catalog.commit()
+    scope = {"course_id": "cn_hs_physics", "curriculum_id": "cn_physics_renjiao_2019"}
+    response = client.get("/api/knowledge-points", params=scope)
+    assert response.status_code == 200, response.text
+    data = response.json()
+    assert data["items"] and data["course_id"] == scope["course_id"]
+    assert data["version_code"] == data["curriculum_id"] == scope["curriculum_id"]
+    assert all(point["course_id"] == scope["course_id"] for point in data["items"])
+    assert client.get("/api/knowledge-points", params={**scope, "q": "#1015"}).json()["items"] == []
+    assert client.get("/api/knowledge-points", params={**scope, "version_code": "A"}).status_code == 400
+    assert client.get("/api/knowledge-points", params={"course_id": "unknown_course"}).status_code == 400
+    assert client.get("/api/knowledge-points", params={"course_id": "cn_hs_math", "curriculum_id": scope["curriculum_id"]}).status_code == 400
+
+
+def test_local_point_http_uses_course_lock_and_preserves_math_validation(client, catalog):
+    scope = {"course_id": "cn_hs_physics", "curriculum_id": "cn_physics_renjiao_2019",
+             "expected_version_code": "cn_physics_renjiao_2019"}
+    response = client.post("/api/knowledge-points", json={**scope, "name": "合成课程自定义"})
+    assert response.status_code == 200, response.text
+    point = response.json()
+    assert point["course_id"] == scope["course_id"]
+    assert client.get("/api/knowledge-points", params={"q": "#" + point["code"]}).json()["items"] == []
+    assert client.get("/api/knowledge-points", params={"course_id": scope["course_id"], "q": "#" + point["code"]}).json()["total"] == 1
+    assert client.post("/api/knowledge-points", json={**scope, "name": "过期课程", "expected_version_code": "A"}).status_code == 409
+    assert client.post("/api/knowledge-points", json={"name": "错误数学目录", "curriculum_id": scope["curriculum_id"]}).status_code == 400
+
+
 def form(content="知识点测试题", **extra):
     return {"content": content, "question_type": "detailed_answer", "difficulty": "easy_error",
             "category_compulsory": "选修二", "category_chapter": "4. 数列",

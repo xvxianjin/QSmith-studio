@@ -14,17 +14,21 @@ router = APIRouter()
 __all__ = ['knowledge_point_catalog', 'create_knowledge_point', 'get_metadata_config', 'get_sub_knowledge_config', 'get_curriculum_preset_config', 'save_metadata_config']
 
 @router.get('/api/knowledge-points')
-def knowledge_point_catalog(q: str='', version_code: _core.Optional[str]=None, compulsory: str='', chapter: str='', knowledge: str='', limit: int=700, offset: int=0, db: _core.Session=_core.Depends(_core.get_db)):
+def knowledge_point_catalog(q: str='', version_code: _core.Optional[str]=None, compulsory: str='', chapter: str='', knowledge: str='', limit: int=700, offset: int=0, course_id: str='cn_hs_math', curriculum_id: _core.Optional[str]=None, db: _core.Session=_core.Depends(_core.get_db)):
+    course = _core.require_question_course(course_id)
+    if version_code is None and curriculum_id is None:
+        curriculum_id = _core.resolve_course_curriculum(course)
     try:
-        return _core.list_catalog(db, version_code=version_code or _core.get_active_version_code(), q=q, compulsory=compulsory, chapter=chapter, knowledge=knowledge, limit=limit, offset=offset)
+        return _core.list_catalog(db, version_code=version_code, curriculum_id=curriculum_id, course_id=course['id'], q=q, compulsory=compulsory, chapter=chapter, knowledge=knowledge, limit=limit, offset=offset)
     except (ValueError, TypeError) as exc:
         raise _core.HTTPException(status_code=400, detail=str(exc)) from exc
 
 @router.post('/api/knowledge-points')
 def create_knowledge_point(payload: dict, background_tasks: _core.BackgroundTasks, db: _core.Session=_core.Depends(_core.get_db)):
-    _core.require_expected_curriculum_version(payload.get('expected_version_code'))
+    course = _core.require_question_course(payload.get('course_id', 'cn_hs_math'))
+    _core.require_course_curriculum_version(payload.get('expected_version_code'), course, payload.get('curriculum_id'))
     try:
-        result = _core.create_local_point(db, payload)
+        result = _core.create_local_point(db, payload, course_id=course['id'])
         db.commit()
     except Exception as exc:
         db.rollback()

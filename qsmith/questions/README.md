@@ -5,11 +5,15 @@
 ## 职责
 
 - `question_duplicates.py`：题干预处理、指纹、SimHash、批内匹配和候选排序的纯逻辑，不访问数据库。
+- `question_annotations.py`：教学标注的源摘要、目录摘要、提案摘要与独立审核校验；仅依赖标准库。
+- `question_annotation_service.py`：准备修订状态、保存导入建议和应用已审核提案；使用调用方事务，不自行提交。协议见 [contract.md](contract.md#教学标注)。
+- `question_annotation_batch.py`：离线批处理编排、raw 输出组装和 review 摘要绑定；使用调用方事务，不自行提交。
 - `question_duplicate_service.py`：题库指纹的加载、写入、召回和索引维护；所有数据库操作使用调用方传入的 Session。
 - `question_queries.py`：题库分页读取快照和稳定切页；读取边界由调用方事务和教材版本锁约束。
 - `question_reads.py`：题目摘要加载选项，以及关联编辑器使用的候选查询。
 - `question_references.py`：题目引用、来源标签、引用目标和交换数据的提取与同步。
 - `question_search.py`：SQLite 搜索副本、图片目标遮蔽和题目列表搜索规则。
+- `question_topics.py`：高中物理专题目录、教师口语解析、自动专题匹配和题库/组卷共享筛选。
 - `content_locks.py`：可见公式锁、公式恢复、来源比较和数值/文本投影；不写数据库。
 - `agent_reads.py`：Agent 只读题库服务，使用 `mode=ro`、`PRAGMA query_only=ON` 和显式只读事务；HTTP 适配仍在题目域之外。
 - `source_review_focus.py`、`source_review_images.py`、`source_review_results.py`、`source_review_repair.py`：来源核验的聚焦片段、候选图、响应解析和有界修复。
@@ -23,7 +27,8 @@
 | `qsmith.questions.question_queries` | `QuestionReadSnapshot`, `page_questions` | 题库分页读取 |
 | `qsmith.questions.question_reads` | `question_summary_load_options`, `find_association_candidates` | 摘要加载与关联候选 |
 | `qsmith.questions.question_references` | `sync_question_references`, `extract_references`, `reference_payloads` | 引用与来源标签同步 |
-| `qsmith.questions.question_search` | `apply_question_search`, `decode_question_search_rule`, `register_search_functions` | 题目搜索 |
+| `qsmith.questions.question_search` | `apply_question_search`, `apply_question_topic_filter`, `normalize_question_topics`, `decode_question_search_rule`, `register_search_functions` | 题目搜索与专题筛选 |
+| `qsmith.questions.question_topics` | `resolve_topic_query`, `apply_question_topic_filter`, `topic_matches_for_questions`, `topic_catalog_payload` | 高中物理专题解析、自动匹配与共享筛选 |
 | `qsmith.questions.content_locks` | `lock_visible_math`, `restore_visible_math`, `reconcile_visible_math` | 公式锁与来源比较 |
 | `qsmith.questions.agent_reads` | `AgentReader`, `AgentReadError` | Agent 只读取题 |
 | `qsmith.questions.source_review_focus` | `build_review_focus` | 来源复核聚焦 |
@@ -54,10 +59,19 @@ python -m pytest tests/test_agent_reads.py tests/test_agent_read_api.py \
   tests/test_question_queries.py tests/test_question_query_compatibility.py \
   tests/test_question_references.py tests/test_question_references_api.py \
   tests/test_question_reference_batches.py tests/test_question_search.py \
+  tests/test_question_topics.py \
   tests/test_source_review_focus.py tests/test_source_review_images.py \
   tests/test_source_review_repair.py tests/test_source_review_repair_flow.py \
   tests/test_source_review_results.py -q
 python -m scripts.governance.check boundaries
+```
+
+修改教学标注后，在隔离源码副本运行：
+
+```text
+python -m pytest --noconftest tests/test_question_annotations.py tests/test_annotation_schema.py \
+  tests/test_annotation_batches_cli.py tests/test_database_migrations.py -q
+python -m pytest --noconftest tests/test_annotation_schema.py::test_v19_full_backup_restore_keeps_both_annotation_tables -q
 ```
 
 重点核对题目 CRUD、查重、关联、统计、引用同步、课程过滤和旧 shim 的模块身份。完整基线对照、隔离冒烟、flaky 分类和证据哈希记录在 `.工作区/项目治理/B4/`。

@@ -87,6 +87,9 @@ def _backup_count_tables(schema_version: int) -> set[str]:
         tables.add("document_import_receipts")
     if schema_version >= 16:
         tables.add("library_import_receipts")
+    if schema_version >= 19:
+        from qsmith.storage.db_migrations import ANNOTATION_TABLES
+        tables.update(ANNOTATION_TABLES)
     return tables
 
 
@@ -988,7 +991,11 @@ def verify_full_backup(archive_path: Path) -> dict[str, Any]:
                                 _validate_knowledge_point_schema(
                                     validation_connection,
                                     require_course=schema_version >= 17,
+                                    require_point_course=schema_version >= 19,
                                 )
+                            if schema_version >= 19:
+                                from qsmith.storage.db_migrations import _validate_annotation_schema
+                                _validate_annotation_schema(validation_connection)
                             if schema_version >= 13:
                                 from qsmith.storage.db_migrations import _validate_question_reference_schema
                                 _validate_question_reference_schema(validation_connection)

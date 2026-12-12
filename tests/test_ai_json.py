@@ -249,6 +249,24 @@ def test_physics_import_prompts_use_course_tree_and_2027_exam_contract():
         assert "42" in prompt and "85" in prompt
         assert "4" in prompt and "95" in prompt
         assert "knowledge_points` 必须始终为空数组" in prompt
+        assert '"facets": []' not in prompt
+        assert '"diagnostics": []' not in prompt
+
+    for prompt in (
+        build_pdf_parse_system_prompt(
+            tree, False, [], subject="physics", exam=exam, annotation_enabled=True,
+        ),
+        build_import_parse_system_prompt(
+            tree, "markdown", subject="physics", exam=exam, annotation_enabled=True,
+        ),
+        build_import_parse_system_prompt(
+            tree, "tex", subject="physics", exam=exam, annotation_enabled=True,
+        ),
+    ):
+        assert "knowledge_points` 必须始终为空数组" not in prompt
+        assert '"knowledge_points": []' in prompt
+        assert '"facets": []' in prompt
+        assert '"diagnostics": []' in prompt
 
 
 def test_updated_prompts_cover_symbol_safety_and_default_difficulty_rules():

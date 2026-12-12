@@ -4,7 +4,9 @@ import pytest
 
 from qsmith.questions.question_search import (
     apply_question_search,
+    normalize_question_topics,
     searchable_question_text,
+    split_question_topics,
     SQLITE_SEARCH_FUNCTION,
 )
 
@@ -135,6 +137,15 @@ def test_search_does_not_modify_raw_question_fields_or_assets(search_db):
     assert after == before
 
 
+def test_topic_normalization_accepts_common_separators_and_removes_duplicates():
+    assert split_question_topics(
+        " 动态平衡，滑块与木板问题;传送带问题、动态平衡\n相似三角形法 "
+    ) == ["动态平衡", "滑块与木板问题", "传送带问题", "相似三角形法"]
+    assert normalize_question_topics(
+        "动态平衡， 滑块与木板问题；动态平衡"
+    ) == "动态平衡,滑块与木板问题"
+
+
 # This fixture copies runtime source/resources only and forbids external AI/
 # network calls. It never imports main against the user's real database.
 from test_large_library_api import isolated_app  # noqa: E402,F401
@@ -223,4 +234,25 @@ def test_search_rules_filter_before_pagination_and_compose_with_quick_search(iso
                         filters * 3):
             response = client.get('/api/questions', params={'search_rule': invalid})
             assert response.status_code == 400, response.text
+    ''')
+
+
+def test_topic_filter_uses_exact_reusable_labels_and_lists_course_topics(isolated_app):
+    isolated_app(r'''
+        first = seed_question(10)
+        second = seed_question(20)
+        third = seed_question(30)
+        first.tags = '动态平衡,相似三角形法'
+        second.tags = '动态平衡，传送带问题'
+        third.tags = '传送带问题'
+        db.commit()
+
+        assert {item['id'] for item in get('/api/questions', topic='动态平衡', page=1)['items']} == {10, 20}
+        assert {item['id'] for item in get('/api/questions', topic='传送带问题', page=1)['items']} == {20, 30}
+        assert get('/api/questions', topic='动态', page=1)['total'] == 0
+        assert client.get('/api/questions', params={'topic': '动态平衡,传送带问题', 'page': 1}).status_code == 400
+
+        topics = client.get('/api/question-topics').json()
+        assert topics['total'] == 3
+        assert set(topics['topics']) == {'动态平衡', '相似三角形法', '传送带问题'}
     ''')

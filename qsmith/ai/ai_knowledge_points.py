@@ -28,13 +28,15 @@ def ai_knowledge_catalog_digest(catalog):
                                     separators=(",", ":")).encode()).hexdigest()
 
 
-def load_ai_knowledge_catalog(db=None):
+def load_ai_knowledge_catalog(db=None, *, course_id="cn_hs_math"):
     """Read the actual installed catalogue, including teacher-created points."""
     from qsmith.storage.database import KnowledgePoint, SessionLocal
     owned = db is None or not hasattr(db, "query")
     session = SessionLocal() if owned else db
     try:
-        rows = session.query(KnowledgePoint).order_by(KnowledgePoint.code).all()
+        rows = session.query(KnowledgePoint).filter(
+            KnowledgePoint.course_id == course_id,
+        ).order_by(KnowledgePoint.code).all()
         return [{"code": row.code, "name": row.name, "original_name": row.original_name,
                  "aliases": list(row.aliases)} for row in rows]
     except SQLAlchemyError:
