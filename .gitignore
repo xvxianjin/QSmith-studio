@@ -77,11 +77,17 @@ env/
 # 8. 忽略打包构建缓存与 Release 导出包
 .build_cache/
 Release_Output/
+media/promo/.hyperframes/
+media/promo/.thumbnails/
+media/promo/.transcode-cache/
+media/promo/.waveform-cache/
 
 # 9. 忽略组卷导出的本地 PDF 与 ZIP 归档文件（防误保存至项目目录）
 *.pdf
 # 固定的非用户PDF字形证据fixture；tests仍由发布包统一排除。
 !/tests/fixtures/pdf_source_scopes/supported_cm_script.pdf
+# 宣传片 README 明确交付的实际导出样例。
+!/media/promo/assets/exported-paper.pdf
 *.zip
 *.tar.gz
 
