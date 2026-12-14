@@ -65,6 +65,7 @@
 
         updateNavigation(workspaceId, workspaceName);
         document.body.dataset.workspace = workspaceId;
+        window.QSmithState?.update('workspace', {id: workspaceId, name: workspaceName});
         try {
             localStorage.setItem('qsmith_active_workspace', workspaceId);
             if (window.__serverInstanceId) {

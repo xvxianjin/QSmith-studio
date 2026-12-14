@@ -1608,6 +1608,7 @@ def test_dashboard_workspace_reuses_read_only_metrics_and_existing_workflows():
         "dashboardPaperCount",
         "dashboardMonthAdditions",
         "dashboardTaskList",
+        "dashboardActionList",
         "dashboardActivityList",
     ):
         assert element_id in elements
@@ -1619,6 +1620,8 @@ def test_dashboard_workspace_reuses_read_only_metrics_and_existing_workflows():
         "selectWorkspace('import', '导入中心')",
         "window.startManualQuestion = startManualQuestion",
         "window.resumeSavedPaper = resumeSavedPaper",
+        "window.openDashboardAction = openDashboardAction",
+        "applyDashboardQuestionFilter",
         "window.openNewQuestionEditor",
         "window.loadSavedPaper",
     ):
@@ -1633,6 +1636,8 @@ def test_dashboard_workspace_reuses_read_only_metrics_and_existing_workflows():
     assert ".dashboard-main-grid" in css_source
     assert "align-items: stretch" in css_source
     assert ".dashboard-task-panel" in css_source
+    assert ".dashboard-action-panel" in css_source
+    assert "renderActions(stats)" in dashboard_source
     assert "__preserveNewQuestionEditor" in editor_source
     assert "classList.remove('init-ws-dashboard', 'init-ws-paper')" in workspace_source
 

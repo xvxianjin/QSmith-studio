@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from collections import Counter, defaultdict
-from difflib import SequenceMatcher
 import re
 import unicodedata
 from typing import Any
@@ -1014,34 +1013,6 @@ def _identity_skeleton(value: str, formulas: list[_Formula] | tuple[_Formula, ..
     return re.sub(r'(?:⟦FORMULA⟧)+', '⟦FORMULA⟧', _skeleton(value, formulas))
 
 
-_IDENTITY_WRAPPER = re.compile(
-    r'\\(?:mathrm|text[A-Za-z]*|mbox|hbox|operatorname|textbf|textit|textrm|emph|underline|noindent)\s*'
-)
-
-
-def _identity_text(value: str, formulas: list[_Formula] | tuple[_Formula, ...]) -> str:
-    """Compare prose plus formula content while ignoring TeX presentation wrappers."""
-    chunks = []
-    cursor = 0
-    for formula in formulas:
-        chunks.append(value[cursor:formula.start])
-        chunks.append(formula.formula)
-        cursor = formula.end
-    chunks.append(value[cursor:])
-    return _plain_key(re.sub(r'[{}]', '', _IDENTITY_WRAPPER.sub('', ''.join(chunks))))
-
-
-def _identity_matches(value: str, formulas: list[_Formula] | tuple[_Formula, ...],
-                      expected: str, expected_formulas: tuple[_Formula, ...]) -> bool:
-    if _identity_skeleton(value, formulas) == _identity_skeleton(expected, expected_formulas):
-        return True
-    left = _identity_text(value, formulas)
-    right = _identity_text(expected, expected_formulas)
-    if not left or not right:
-        return False
-    return SequenceMatcher(None, left, right, autojunk=False).ratio() >= 0.65
-
-
 _NUMERIC_LITERAL = re.compile(r'[+-]?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)(?:\\%|%)?')
 
 
@@ -1826,7 +1797,7 @@ def reconcile_visible_math(
                                                  context=format_contexts[part_index],
                                                  allow_layout_only=format_sources[part_index] != part.text)
                            if not exact_skeleton and not numeric_match else None)
-        identity_match = _identity_matches(value, formulas, expected_text, part.formulas)
+        identity_match = _identity_skeleton(value, formulas) == _identity_skeleton(expected_text, part.formulas)
         if delimited_pairs is None and _image_positions(value, formulas, numeric=numeric_match) != _image_positions(expected_text, part.formulas, numeric=numeric_match):
             review(q_index, f'{label}插图的引用或所在位置与原文不同，请核对缺图、错图及选项位置。', part_index)
         if not exact_skeleton and not numeric_match and delimited_pairs is None and not identity_match:

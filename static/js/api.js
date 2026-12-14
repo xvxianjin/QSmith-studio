@@ -7,6 +7,43 @@
         });
         window.QSmithTimeouts = QSmithTimeouts;
 
+        // Shared domain state keeps new features from adding more unrelated
+        // window globals while preserving the existing script loading model.
+        const QSmithState = window.QSmithState || (() => {
+            const domains = {
+                course: {},
+                dashboard: {},
+                workspace: {id: 'dashboard'},
+                editor: {},
+                import: {},
+                paper: {},
+                tasks: {},
+                settings: {}
+            };
+            const listeners = new Map();
+            return {
+                get(domain) { return domains[domain] || {}; },
+                update(domain, patch) {
+                    if (!domains[domain] || !patch || typeof patch !== 'object') return {};
+                    domains[domain] = {...domains[domain], ...patch};
+                    const callbacks = listeners.get(domain) || [];
+                    callbacks.forEach(callback => callback(domains[domain]));
+                    return domains[domain];
+                },
+                subscribe(domain, callback) {
+                    if (typeof callback !== 'function') return () => {};
+                    const callbacks = listeners.get(domain) || [];
+                    callbacks.push(callback);
+                    listeners.set(domain, callbacks);
+                    return () => {
+                        const current = listeners.get(domain) || [];
+                        listeners.set(domain, current.filter(item => item !== callback));
+                    };
+                }
+            };
+        })();
+        window.QSmithState = QSmithState;
+
         // Migrate browser state from the former product namespace while
         // retaining the legacy value for rollback and older tabs.
         try {

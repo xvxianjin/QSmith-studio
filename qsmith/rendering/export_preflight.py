@@ -19,6 +19,7 @@ from qsmith.storage.asset_security import AssetSecurityError, SAFE_IMAGE_EXTENSI
 from qsmith.questions.content_locks import _reference_literal_ranges
 from qsmith.paths import EXPORT_PREFLIGHTS_DIR
 from qsmith.storage.question_assets import image_reference_spans
+from qsmith.questions.quality import summarize_question_quality
 
 MAX_REPORTS = 100
 MAX_REPORT_BYTES = 2 * 1024 * 1024
@@ -194,6 +195,27 @@ def preflight_paper_export(questions_data: list, sources: dict[str, str], *, tar
         "source_sha256": {name: hashlib.sha256(source.encode("utf-8")).hexdigest()
                           for name, source in sources.items() if source},
         "resources": [], "errors": [],
+    }
+    quality_items = [summarize_question_quality(question) for question in questions.values()]
+    quality_counts = {
+        "ready": sum(item["overall"] == "ready" for item in quality_items),
+        "needs_review": sum(item["overall"] == "needs_review" for item in quality_items),
+        "blocked": sum(item["overall"] == "blocked" for item in quality_items),
+    }
+    report["quality_gate"] = {
+        "status": "blocked" if quality_counts["blocked"] else (
+            "review" if quality_counts["needs_review"] else "passed"
+        ),
+        "counts": quality_counts,
+        "ready_for_paper": quality_counts["ready"],
+        "review_question_ids": [
+            question_id for question_id, item in zip(questions, quality_items)
+            if item["overall"] == "needs_review"
+        ],
+        "blocked_question_ids": [
+            question_id for question_id, item in zip(questions, quality_items)
+            if item["overall"] == "blocked"
+        ],
     }
     paths, seen, consumed = [], set(), []
     checked = {}

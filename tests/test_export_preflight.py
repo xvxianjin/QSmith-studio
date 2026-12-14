@@ -254,6 +254,8 @@ def test_pdf_success_exposes_the_durable_snapshot_id(sandbox, monkeypatch):
     assert result.status_code == 200 and result.body == b"isolated-pdf"
     report = preflight.read_export_preflight(result.headers["X-Export-Preflight-ID"])
     assert report["status"] == "passed" and report["counts"]["questions"] == 1
+    assert report["quality_gate"]["status"] == "review"
+    assert report["quality_gate"]["counts"]["needs_review"] == 1
 
 
 def test_bundle_compile_failure_does_not_succeed_with_a_partial_archive(sandbox, monkeypatch):

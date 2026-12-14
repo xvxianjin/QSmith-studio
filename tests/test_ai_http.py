@@ -9,6 +9,7 @@ from qsmith.ai.ai_http import (
     robust_request_get,
     robust_request_post,
 )
+from qsmith.ai.request_records import AIRequestLedger
 from qsmith.ai.ai_providers import resolve_text_provider
 
 
@@ -41,6 +42,31 @@ def test_post_chat_completion_builds_common_request():
         json={"model": "gpt-5.6-sol", "messages": []},
         timeout=45,
     )
+
+
+def test_post_chat_completion_records_safe_request_lifecycle():
+    provider = resolve_text_provider(
+        "ZHONGZHAN_GPT/gpt-5.6-sol",
+        {"ZHONGZHAN_GPT_API_KEY": "secret-key"},
+    )
+    response = MagicMock(status_code=200)
+    response.json.return_value = {
+        "usage": {"prompt_tokens": 2, "completion_tokens": 3, "total_tokens": 5},
+    }
+    ledger = AIRequestLedger()
+    with patch("qsmith.ai.ai_http.robust_request_post", return_value=response):
+        post_chat_completion(
+            provider,
+            {"model": "gpt-5.6-sol", "messages": [{"content": "private"}]},
+            timeout=45,
+            request_ledger=ledger,
+        )
+    record = ledger.snapshot()[0]
+    assert record["status"] == "completed"
+    assert record["provider"] == provider.provider_label
+    assert record["usage"]["total_tokens"] == 5
+    assert "private" not in str(record)
+    assert "secret-key" not in str(record)
 
 
 def test_keyless_magpie_omits_authorization_header():

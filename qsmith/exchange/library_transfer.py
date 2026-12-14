@@ -81,7 +81,7 @@ _RECORD_FIELDS = set(_TEXT_FIELDS) | {"id", "sub_knowledge", "knowledge_points",
     "figure_align_custom", "figure_size", "image_layouts", "usage_count", "created_at",
     "active_version_code", "curriculum_mappings", "source_labels", "question_references",
     "subject", "course_id"}
-_POINT_FIELDS = {"code", "name", "original_name", "source", "aliases", "curriculum_paths",
+_POINT_FIELDS = {"code", "name", "course_id", "original_name", "source", "aliases", "curriculum_paths",
                  "role", "status", "position", *METADATA_FIELDS}
 _REFERENCE_FIELDS = ("field", "start", "end", "text", "label_key", "book_key",
                      "field_sha256", "prefix", "suffix", "resolution_state", "reason")

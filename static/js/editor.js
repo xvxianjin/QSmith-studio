@@ -2073,6 +2073,12 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             }
         }
         window.clearBankFilters = clearBankFilters;
+        window.applyDashboardQuestionFilter = function (workflow) {
+            const allowed = new Set(['missing-answer', 'uncategorized', 'easy-error']);
+            window.qsmithWorkflowFilter = allowed.has(workflow) ? workflow : '';
+            currentBankPage = 1;
+            if (activeSidebarTab === 'bank') loadQuestions();
+        };
         function fitBankFilterPopover() {
             fitQuestionFilterPopover('bankFilterFields', 'bankWorkspaceSection', '#sidebarSection');
         }
@@ -3233,6 +3239,9 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             if (knowledge) params.append('knowledge', knowledge);
             KnowledgePointState.appendParams(params, KnowledgePointState.filter('bank'));
             if (source) params.append('source', source);
+            if (window.qsmithWorkflowFilter) {
+                params.append('workflow', window.qsmithWorkflowFilter);
+            }
             const selectedSubKnowledge = getFilterSubKnowledge();
             selectedSubKnowledge.forEach(path => params.append('sub_knowledge', JSON.stringify(path)));
             if (selectedSubKnowledge.length) {
@@ -3318,6 +3327,11 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                             : item.exam_type === 'unknown' ? 'ui-tag-warn' : 'ui-tag-muted';
                         const categoryPath = [item.category_compulsory, item.category_chapter, item.category_knowledge].filter(Boolean).join(' / ') || '未分类';
                         const chapterLabel = item.category_chapter || item.category_compulsory || '未分类';
+                        const quality = item.quality || {};
+                        const qualityClass = quality.overall === 'ready'
+                            ? 'ui-tag-ok'
+                            : quality.overall === 'blocked' ? 'ui-tag-bad' : 'ui-tag-warn';
+                        const qualityLabel = quality.label || '建议复核';
                         
                         let tagsHtml = '';
                         const semanticTopics = Array.isArray(item.topic_matches)
@@ -3362,6 +3376,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                                     <span class="ui-tag ui-tag-ac bank-question-chapter" title="${window.QSmithSafe.escapeAttribute(categoryPath)}">${window.QSmithSafe.escapeText(chapterLabel)}</span>
                                     <span class="bank-question-type ui-tag ui-tag-muted shrink-0">${window.QSmithSafe.escapeText(typeText)}</span>
                                     <span class="ui-tag ${examTagClass} bank-question-exam shrink-0">${window.QSmithSafe.escapeText(examTypeLabel(item.exam_type))}</span>
+                                    <span class="ui-tag ${qualityClass} bank-question-quality shrink-0">${window.QSmithSafe.escapeText(qualityLabel)}</span>
                                 </div>
                                 <div class="bank-question-badges flex items-center gap-1.5 justify-end flex-wrap ml-2">
                                     <div class="bank-question-tags">${tagsHtml}</div>

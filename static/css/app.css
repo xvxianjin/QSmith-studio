@@ -6413,7 +6413,8 @@ button[aria-disabled="true"]:hover,
 
 .dashboard-task-panel,
 .dashboard-activity-panel,
-.dashboard-quick-panel {
+.dashboard-quick-panel,
+.dashboard-action-panel {
     min-width: 0;
     padding: 1.2rem;
     border: 1px solid var(--workspace-border);
@@ -6551,6 +6552,86 @@ button[aria-disabled="true"]:hover,
     border-color: var(--apple-glass-border);
 }
 
+.dashboard-action-panel {
+    padding: 1.2rem;
+}
+
+.dashboard-action-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+}
+
+.dashboard-action-item {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    padding: 0.7rem;
+    border: 1px solid rgba(148, 163, 184, 0.16);
+    border-radius: 0.75rem;
+    color: var(--text-primary);
+    background: var(--workspace-surface-muted);
+    text-align: left;
+}
+
+.dashboard-action-item:hover {
+    border-color: rgba(var(--brand-500-rgb), 0.4);
+    background: rgba(var(--brand-500-rgb), 0.08);
+}
+
+.dashboard-action-icon {
+    width: 1.9rem;
+    height: 1.9rem;
+    flex: 0 0 1.9rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 0.65rem;
+    font-size: 0.75rem;
+}
+
+.dashboard-action-warning .dashboard-action-icon { color: var(--ui-warn); background: var(--ui-warn-soft); }
+.dashboard-action-accent .dashboard-action-icon { color: var(--ui-ac-tx); background: var(--ui-ac-soft); }
+.dashboard-action-danger .dashboard-action-icon { color: var(--ui-bad-tx); background: var(--ui-bad-soft); }
+
+.dashboard-action-copy {
+    min-width: 0;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 0.18rem;
+}
+
+.dashboard-action-copy strong {
+    color: var(--text-primary);
+    font-size: 12px;
+    font-weight: 800;
+}
+
+.dashboard-action-copy small {
+    color: var(--text-tertiary);
+    font-size: 11px;
+    line-height: 1.4;
+}
+
+.dashboard-action-arrow {
+    color: var(--text-tertiary);
+    font-size: 0.7rem;
+}
+
+.dashboard-action-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.35rem;
+    color: var(--text-secondary);
+    font-size: 12px;
+}
+
+.dashboard-action-empty strong { color: var(--text-primary); font-weight: 800; }
+.dashboard-action-empty-icon { color: var(--ui-ok); font-size: 1.2rem; }
+
 .dashboard-quick-actions {
     display: flex;
     flex-direction: column;
@@ -6636,7 +6717,8 @@ button[aria-disabled="true"]:hover,
 .dark .dashboard-workspace { background: var(--ui-bg); }
 .dark .dashboard-stat-card,
 .dark .dashboard-task-panel,
-.dark .dashboard-activity-panel { background: rgba(15, 23, 42, 0.94); border-color: rgba(255, 255, 255, 0.09); }
+.dark .dashboard-activity-panel,
+.dark .dashboard-action-panel { background: rgba(15, 23, 42, 0.94); border-color: rgba(255, 255, 255, 0.09); }
 .dark .dashboard-task-card { background: rgba(30, 41, 59, 0.74); border-color: rgba(71, 85, 105, 0.6); }
 .dark .dashboard-task-card-heading span,
 .dark .dashboard-task-progress-row,
@@ -6648,12 +6730,14 @@ button[aria-disabled="true"]:hover,
 .dark .dashboard-task-card-heading strong,
 .dark .dashboard-activity-item strong { color: var(--ui-tx); }
 .dark .dashboard-stat-card small,
-.dark .dashboard-activity-item small { color: var(--ui-tx3); }
+.dark .dashboard-activity-item small,
+.dark .dashboard-action-copy small { color: var(--ui-tx3); }
 .dark .dashboard-stat-card-warning .dashboard-stat-label { color: var(--ui-warn); background: rgba(120, 53, 15, 0.28); }
 .dark .dashboard-stat-card-blue .dashboard-stat-label { color: var(--ui-ac-tx); background: rgba(30, 64, 175, 0.28); }
 .dark .dashboard-stat-card-success .dashboard-stat-label { color: var(--ui-ok-tx); background: rgba(6, 95, 70, 0.28); }
 .dark .dashboard-activity-item { border-bottom-color: rgba(71, 85, 105, 0.55); }
 .dark .dashboard-activity-icon { color: rgb(var(--brand-200-rgb)); background: rgba(var(--brand-500-rgb), 0.16); }
+.dark .dashboard-action-item { background: rgba(30, 41, 59, 0.74); border-color: rgba(71, 85, 105, 0.6); }
 
 @media (max-width: 1100px) {
     .dashboard-shell { padding: 1.1rem 1rem 2rem; }
@@ -6676,7 +6760,8 @@ button[aria-disabled="true"]:hover,
     .dashboard-task-resume { width: 100%; }
     .dashboard-quick-panel,
     .dashboard-task-panel,
-    .dashboard-activity-panel { padding: 0.9rem; }
+    .dashboard-activity-panel,
+    .dashboard-action-panel { padding: 0.9rem; }
 }
 
 /* Focused teaching workflows: readable controls, compact metadata, safe narrow layouts. */

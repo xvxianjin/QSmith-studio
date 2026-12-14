@@ -146,7 +146,8 @@ def test_word_import_preserves_content_when_optional_model_metadata_has_wrong_ty
     assert result.success, result.error
     question = result.questions[0]
     assert question["content"] == content
-    assert question["source"] == "保真核对"
+    assert question["source_number"] == 1
+    assert question["source"] == "第1题 · 保真核对"
     assert question["referenced_images"] == [image]
     assert question["image_paths"] == [image]
     assert not question.get("source_review", {}).get("required")

@@ -4,6 +4,8 @@ from typing import Any, Dict, Optional, Protocol
 
 import requests
 
+from qsmith.ai.request_records import AI_REQUEST_LEDGER
+
 
 class ChatProviderConfig(Protocol):
     provider_label: str
@@ -89,6 +91,7 @@ def post_chat_completion(
     provider_name: Optional[str] = None,
     retry_connection: bool = True,
     allow_redirects: bool = True,
+    request_ledger=AI_REQUEST_LEDGER,
 ):
     """Send one OpenAI-compatible chat completion request.
 
@@ -115,10 +118,35 @@ def post_chat_completion(
     if not allow_redirects:
         request_kwargs["allow_redirects"] = False
 
-    response = robust_request_post(
-        provider.chat_completions_url,
-        **request_kwargs,
-    )
+    model = payload.get("model", "")
+    request_id = request_ledger.start(
+        provider=getattr(provider, "provider_label", ""),
+        model=model,
+        operation="chat_completion",
+    ) if request_ledger is not None else None
+    try:
+        response = robust_request_post(
+            provider.chat_completions_url,
+            **request_kwargs,
+        )
+    except Exception as exc:
+        if request_id is not None:
+            request_ledger.finish(request_id, status="error", error_type=type(exc).__name__)
+        raise
+    usage = None
+    if request_id is not None and response.status_code == 200:
+        try:
+            response_payload = response.json()
+            usage = response_payload.get("usage") if isinstance(response_payload, dict) else None
+        except (AttributeError, TypeError, ValueError):
+            usage = None
+    if request_id is not None:
+        request_ledger.finish(
+            request_id,
+            status="completed" if response.status_code == 200 else "http_error",
+            http_status=response.status_code,
+            usage=usage,
+        )
     if check_status and response.status_code != 200:
         display_name = provider_name or provider.provider_label
         # Provider bodies can echo prompt fragments or internal diagnostics.

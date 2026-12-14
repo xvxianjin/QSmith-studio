@@ -409,6 +409,69 @@ def test_api_stats(client):
     assert stats["total_count"] == 0
 
 
+def test_api_stats_reports_workflow_counts(client, db_session):
+    db_session.add_all([
+        Question(
+            course_id="cn_hs_math",
+            content="缺答案",
+            category_compulsory="必修一",
+            category_chapter="第一章",
+            answer_markdown="",
+        ),
+        Question(
+            course_id="cn_hs_math",
+            content="缺教材位置",
+            category_compulsory="",
+            category_chapter="",
+            answer_markdown="已知解答",
+        ),
+        Question(
+            course_id="cn_hs_math",
+            content="可以组卷",
+            category_compulsory="必修一",
+            category_chapter="第一章",
+            answer_markdown="完整解答",
+        ),
+        Question(
+            course_id="cn_hs_physics",
+            content="其他课程",
+            category_compulsory="力学",
+            category_chapter="运动学",
+            answer_markdown="完整解答",
+        ),
+    ])
+    db_session.commit()
+
+    stats = client.get("/api/stats", params={"course_id": "cn_hs_math"}).json()
+
+    assert stats["total_count"] == 3
+    assert stats["missing_answer_count"] == 1
+    assert stats["uncategorized_count"] == 1
+    assert stats["ready_for_paper_count"] == 1
+
+
+def test_question_payload_contains_quality_summary(client, db_session):
+    question = Question(
+        course_id="cn_hs_math",
+        content="有正文但待整理",
+        category_compulsory="",
+        category_chapter="",
+        answer_markdown="",
+        source="",
+    )
+    db_session.add(question)
+    db_session.commit()
+
+    response = client.get(f"/api/questions/{question.id}")
+
+    assert response.status_code == 200
+    quality = response.json()["quality"]
+    assert quality["overall"] == "needs_review"
+    assert quality["label"] == "建议复核"
+    assert quality["ready_for_paper"] is False
+    assert quality["checks"]["answer"]["status"] == "needs_review"
+
+
 def test_api_search_by_review(client):
     headers = {"X-Local-Token": LOCAL_TOKEN}
     payload = {

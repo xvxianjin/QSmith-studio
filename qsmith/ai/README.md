@@ -8,6 +8,7 @@ AI 域：供应商配置解析、AI HTTP 传输、结构化输出解析、有界
 
 - `ai_providers.py`：解析文本/OCR/绘图供应商、`provider/model[/effort]`、模型与 reasoning effort，校验图像/流式能力，并只向请求 payload 注入 thinking、reasoning effort 与结构化输出参数；不发起 HTTP。
 - `ai_http.py`：共享 `requests` 传输、连接重试、错误包装、Bearer 头和 chat-completions 提交；不解析业务模型配置。
+- `request_records.py`：保存不含题文和密钥的有界 AI 请求生命周期记录，供任务诊断和状态展示使用。
 - `ai_json.py`：AI 返回文本的 markdown 围栏剥离、JSON 信封提取、字符串修复、填空题命令保护、小问双换行规范化与严格 `json.loads`；不访问网络。
 - `ai_stream.py`：带读取者名额、总截止时间、事件大小和总字符上限的 SSE 接收；不决定供应商。
 - `prompts.py`：仅通用提示词装配助手（空段过滤、换行/首尾空白规范化）；不包含领域提示文本、模型调用或 I/O。分类、解答、选题、PDF/OCR、导入、TikZ 等业务提示文本在 `prompts_business.py`。
@@ -24,6 +25,7 @@ AI 域：供应商配置解析、AI HTTP 传输、结构化输出解析、有界
 | --- | --- | --- |
 | `qsmith.ai.ai_providers` | `parse_model_and_effort`, `resolve_text_provider`, `resolve_ocr_provider`, `resolve_ocr_fallbacks`, `resolve_draw_provider`, `apply_model_thinking_policy`, `apply_structured_output_policy` | 供应商/模型解析与请求策略 |
 | `qsmith.ai.ai_http` | `robust_request_post`, `robust_request_get`, `post_chat_completion`, `build_bearer_headers` | AI HTTP 传输 |
+| `qsmith.ai.request_records` | `AIRequestLedger`, `AI_REQUEST_LEDGER` | 安全的 AI 请求生命周期记录 |
 | `qsmith.ai.ai_json` | `parse_ai_json`, `normalize_subquestions_double_newlines`, `realign_missing_images_to_questions` | 结构化 JSON 防御性解析 |
 | `qsmith.ai.ai_stream` | `reserve_stream_attempts`, `receive_completion`, `SSECompletion` | 有界 SSE 接收 |
 | `qsmith.ai.prompts` | `join_prompt_sections`, `normalize_prompt_text` | 通用提示词文本装配 |

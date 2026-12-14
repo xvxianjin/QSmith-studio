@@ -80,6 +80,29 @@ def test_snapshot_is_isolated_from_internal_state():
     manager.shutdown()
 
 
+def test_task_stage_protocol_exposes_user_facing_progress():
+    manager = TaskManager(max_workers=1, max_queue=0)
+    manager.create("task-1")
+    assert manager.snapshot("task-1")["stage_label"] == "排队中"
+
+    assert manager.set_stage(
+        "task-1",
+        "reviewing",
+        phase_index=3,
+        phase_total=4,
+        attention_count=2,
+        can_resume=True,
+    )
+    snapshot = manager.snapshot("task-1")
+    assert snapshot["stage"] == "reviewing"
+    assert snapshot["stage_label"] == "等待核对"
+    assert snapshot["phase_index"] == 3
+    assert snapshot["phase_total"] == 4
+    assert snapshot["attention_count"] == 2
+    assert snapshot["can_resume"] is True
+    manager.shutdown()
+
+
 def test_terminal_state_rejects_late_updates_and_repeated_cancel():
     manager = TaskManager(max_workers=1, max_queue=0)
     manager.create("task-1", log="running")

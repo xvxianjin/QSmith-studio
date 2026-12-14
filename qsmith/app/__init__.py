@@ -5649,6 +5649,8 @@ def _delete_task_temp_assets(paths: list) -> int:
 
 _WORD_HEADING_OWNERSHIP_RULE = (
     "【无编号小标题的分节】:\n"
+    "新小节不是上一题答案与解析的补充，不得并入上一题的 `content` 或 `answer_markdown`。"
+    "符合下列保留规则的题组或小问作为独立条目。判断题的 `(√)`、`(×)` 等答案标记必须从 `content` 移除并保留在 `answer_markdown`。"
     "「章节导学」「素养目标」表以及「情境导入」中的纯情境引入文字不生成题目，也不得并入上一题的答案。"
     "「易错辨析」中的判断题组（含 ×/√）和讨论小问必须保留；以「提示」给出答案的讨论小问、"
     "求合力/求大小的推导题也必须保留。"
@@ -5880,6 +5882,9 @@ def run_docx_parsing_task(
         diagnostics["warnings"] = previous_warnings + lock_report.get("warnings", [])
         from qsmith.ingestion.word.word_structure import apply_teacher_structure
 
+        for question in parsed_questions:
+            if not question.get("source"):
+                question["source"] = paper_title
         parsed_questions = apply_teacher_structure(parsed_questions, full_markdown_content, diagnostics)
         index_map = diagnostics.get("word_teacher_structure", {}).get("index_map", {})
         remapped_matches = []

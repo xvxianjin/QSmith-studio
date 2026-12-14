@@ -86,7 +86,9 @@ def test_docx_task_restores_formula_before_returning_questions():
     task = DOCUMENT_TASKS.snapshot(task_id)
     DOCUMENT_TASKS.remove(task_id)
     assert task["status"] == "completed"
-    assert task["data"][0]["content"] == r"1. 已知 $f(x)=x^2+1$，求最小值。"
+    assert task["data"][0]["content"] == r"已知 $f(x)=x^2+1$，求最小值。"
+    assert task["data"][0]["source_number"] == 1
+    assert task["data"][0]["source"] == "第1题 · 公式锁定测试"
     assert task["diagnostics"]["math_locks_restored"] == 1
 
 
@@ -234,8 +236,12 @@ def test_reconcile_duplicate_and_unknown_ids_never_leave_raw_protocol_markers():
                   'answer_markdown': '[[MBM_unknown_0001]]'}]
     report = reconcile_visible_math(questions, locks, source)
     assert report['source_review_count'] == report['math_locks_duplicated'] == 1
-    assert 'MBM_' not in repr(questions)
+    items = questions[0]['source_review']['formula_lock_review']['items']
+    assert [item['lock_id'] for item in items] == [lock.lock_id for lock in locks]
     assert '无法识别' in questions[0]['answer_markdown']
+    for item in items:
+        del item['lock_id']
+    assert 'MBM_' not in repr(questions)
 
 
 def test_reconcile_no_locks_still_reports_lost_numbered_questions_and_unknown_ids():

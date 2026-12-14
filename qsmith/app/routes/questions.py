@@ -14,7 +14,7 @@ router = APIRouter()
 __all__ = ['list_questions', 'check_question_duplicates', 'batch_delete_questions', 'list_association_candidates', 'get_question', 'create_question', 'update_question', 'update_question_figure_align', 'update_question_figure_layout', 'update_question_image_layouts', 'get_associated_questions', 'associate_questions_endpoint', 'remove_association', 'delete_question', 'get_db_stats', 'list_categories', 'list_question_topics']
 
 @router.get('/api/questions')
-def list_questions(course_id: str='cn_hs_math', curriculum_id: _core.Optional[str]=None, q: str=None, search: str=None, search_rule: _core.Optional[_core.List[str]]=_core.Query(None), compulsory: str=None, category_compulsory: str=None, chapter: str=None, category_chapter: str=None, knowledge: str=None, category_knowledge: str=None, include_sub_knowledge: bool=False, sub_knowledge: _core.Optional[_core.List[str]]=_core.Query(None), sub_knowledge_mode: str='any', knowledge_point_codes: _core.Optional[_core.List[str]]=_core.Query(None), knowledge_point_mode: str='any', knowledge_point_role: str='main', knowledge_point_status: str='all', knowledge_point_unlabeled: bool=False, qtype: str=None, question_type: str=None, difficulty: str=None, exam_type: str=None, source: str=None, topic: str=None, page: _core.Optional[int]=None, page_size: int=20, sort: str='desc', db: _core.Session=_core.Depends(_core.get_db)):
+def list_questions(course_id: str='cn_hs_math', curriculum_id: _core.Optional[str]=None, q: str=None, search: str=None, search_rule: _core.Optional[_core.List[str]]=_core.Query(None), compulsory: str=None, category_compulsory: str=None, chapter: str=None, category_chapter: str=None, knowledge: str=None, category_knowledge: str=None, include_sub_knowledge: bool=False, sub_knowledge: _core.Optional[_core.List[str]]=_core.Query(None), sub_knowledge_mode: str='any', knowledge_point_codes: _core.Optional[_core.List[str]]=_core.Query(None), knowledge_point_mode: str='any', knowledge_point_role: str='main', knowledge_point_status: str='all', knowledge_point_unlabeled: bool=False, qtype: str=None, question_type: str=None, difficulty: str=None, exam_type: str=None, source: str=None, topic: str=None, workflow: str=None, page: _core.Optional[int]=None, page_size: int=20, sort: str='desc', db: _core.Session=_core.Depends(_core.get_db)):
     search_q = q or search
     comp_val = compulsory or category_compulsory
     chap_val = chapter or category_chapter
@@ -65,6 +65,24 @@ def list_questions(course_id: str='cn_hs_math', curriculum_id: _core.Optional[st
             query = query.filter(_core.Question.exam_type == raw_exam_type)
         if source:
             query = query.filter(_core.Question.source.like(f'%{source}%'))
+        if workflow:
+            workflow_key = str(workflow).strip().lower()
+            if workflow_key == 'missing-answer':
+                query = query.filter(
+                    _core.Question.answer_markdown.is_(None)
+                    | (_core.Question.answer_markdown == '')
+                )
+            elif workflow_key == 'uncategorized':
+                query = query.filter(
+                    (_core.Question.category_compulsory.is_(None))
+                    | (_core.Question.category_compulsory == '')
+                    | (_core.Question.category_chapter.is_(None))
+                    | (_core.Question.category_chapter == '')
+                )
+            elif workflow_key == 'easy-error':
+                query = query.filter(_core.Question.difficulty == 'easy_error')
+            else:
+                raise _core.HTTPException(status_code=400, detail='工作台筛选条件无效')
         descending = str(sort).lower() != 'asc'
         if page is not None:
             result = _core.page_questions(query, read_snapshot, page=page, page_size=page_size, descending=descending, single_scan=bool(search_rule or str(search_q or '').strip()))
@@ -77,7 +95,16 @@ def list_questions(course_id: str='cn_hs_math', curriculum_id: _core.Optional[st
         topic_matches = topic_matches_for_questions(
             db, course['id'], [item.id for item in questions],
         )
-        items = [{**item.to_summary_dict(active_version, compact_knowledge_points=page is not None), 'question_references': refs_by_id.get(item.id, []), 'seq_num': seq_map.get(item.id), 'version_code': active_version, 'active_version_code': active_version, 'topic_matches': topic_matches.get(item.id, [])} for item in questions]
+        from qsmith.questions.quality import summarize_question_quality
+        items = [{
+            **item.to_summary_dict(active_version, compact_knowledge_points=page is not None),
+            'quality': summarize_question_quality(item),
+            'question_references': refs_by_id.get(item.id, []),
+            'seq_num': seq_map.get(item.id),
+            'version_code': active_version,
+            'active_version_code': active_version,
+            'topic_matches': topic_matches.get(item.id, []),
+        } for item in questions]
         if page is None:
             return items
         return {'items': items, 'total': result.total, 'page': result.page, 'page_size': result.page_size, 'total_pages': result.total_pages}
@@ -299,6 +326,8 @@ def get_question(question_id: int, course_id: str='cn_hs_math', curriculum_id: _
         raise _core.HTTPException(status_code=404, detail='题目不属于指定课程')
     seq_map = _core.get_seq_mapping(db, [q.id])
     q_dict = q.to_dict(curriculum_id)
+    from qsmith.questions.quality import summarize_question_quality
+    q_dict["quality"] = summarize_question_quality(q)
     q_dict['question_references'] = _core.reference_payloads(db, [q]).get(q.id, [])
     q_dict['version_code'] = curriculum_id
     q_dict['active_version_code'] = curriculum_id
@@ -761,6 +790,25 @@ def get_db_stats(course_id: str='cn_hs_math', curriculum_id: _core.Optional[str]
         easy_error = scoped.filter(_core.Question.difficulty == 'easy_error').count()
         challenge = scoped.filter(_core.Question.difficulty == 'challenge').count()
         qiangji = scoped.filter(_core.Question.difficulty == 'qiangji').count()
+        workflow_rows = scoped.with_entities(
+            _core.Question.category_compulsory,
+            _core.Question.category_chapter,
+            _core.Question.answer_markdown,
+        ).all()
+        missing_answer = sum(
+            1 for compulsory, chapter, answer in workflow_rows
+            if not str(answer or '').strip()
+        )
+        uncategorized = sum(
+            1 for compulsory, chapter, answer in workflow_rows
+            if not str(compulsory or '').strip() or not str(chapter or '').strip()
+        )
+        ready_for_paper = sum(
+            1 for compulsory, chapter, answer in workflow_rows
+            if str(answer or '').strip()
+            and str(compulsory or '').strip()
+            and str(chapter or '').strip()
+        )
         rows = scoped.with_entities(_core.Question.category_compulsory, _core.Question.category_chapter).all()
         comp_chap_stats = {}
         for comp, chap in rows:
@@ -790,7 +838,19 @@ def get_db_stats(course_id: str='cn_hs_math', curriculum_id: _core.Optional[str]
                 local_time = created_at + _core.datetime.timedelta(hours=8)
                 date_str = local_time.strftime('%Y-%m-%d')
                 daily_adds[date_str] = daily_adds.get(date_str, 0) + 1
-        return {'status': 'success', 'total_count': total, 'normal_count': normal, 'easy_error_count': easy_error, 'challenge_count': challenge, 'qiangji_count': qiangji, 'compulsory_chapter_counts': sorted_comp_chap_stats, 'daily_adds': daily_adds}
+        return {
+            'status': 'success',
+            'total_count': total,
+            'normal_count': normal,
+            'easy_error_count': easy_error,
+            'challenge_count': challenge,
+            'qiangji_count': qiangji,
+            'missing_answer_count': missing_answer,
+            'uncategorized_count': uncategorized,
+            'ready_for_paper_count': ready_for_paper,
+            'compulsory_chapter_counts': sorted_comp_chap_stats,
+            'daily_adds': daily_adds,
+        }
     except Exception as e:
         return _core.JSONResponse(content={'status': 'error', 'message': f'获取统计数据失败: {str(e)}'}, status_code=500)
 

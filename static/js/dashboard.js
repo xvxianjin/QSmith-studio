@@ -125,9 +125,80 @@
             </div>`).join('');
     }
 
+    function renderActions(stats) {
+        const container = document.getElementById('dashboardActionList');
+        if (!container) return;
+        const total = Math.max(0, Number(stats && stats.total_count) || 0);
+        const actions = [
+            {
+                count: Math.max(0, Number(stats && stats.missing_answer_count) || 0),
+                icon: 'fa-file-circle-question',
+                title: '补齐答案与解析',
+                description: '没有答案的题目暂不适合直接组卷。',
+                filter: 'missing-answer',
+                tone: 'warning'
+            },
+            {
+                count: Math.max(0, Number(stats && stats.uncategorized_count) || 0),
+                icon: 'fa-layer-group',
+                title: '完善教材位置',
+                description: '补齐章节后，检索和组卷范围更准确。',
+                filter: 'uncategorized',
+                tone: 'accent'
+            },
+            {
+                count: Math.max(0, Number(stats && stats.easy_error_count) || 0),
+                icon: 'fa-flag',
+                title: '复核易错题',
+                description: '检查答案、解析和教师评析是否完整。',
+                filter: 'easy-error',
+                tone: 'danger'
+            }
+        ].filter(action => action.count > 0);
+
+        if (actions.length === 0) {
+            const ready = Math.min(
+                total,
+                Math.max(0, Number(stats && stats.ready_for_paper_count) || 0)
+            );
+            container.innerHTML = `
+                <div class="dashboard-action-empty">
+                    <span class="dashboard-action-empty-icon" aria-hidden="true"><i class="fa-solid fa-circle-check"></i></span>
+                    <strong>题库整理得很完整</strong>
+                    <span>当前课程已有 ${formatCount(ready)} 道题具备基本组卷条件。</span>
+                    <button type="button" class="dashboard-link-action" onclick="selectWorkspace('paper', '智能组卷')">
+                        去创建试卷 <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+                    </button>
+                </div>`;
+            return;
+        }
+
+        container.innerHTML = actions.map(action => `
+            <button type="button" class="dashboard-action-item dashboard-action-${escapeText(action.tone)}"
+                    onclick="openDashboardAction('${escapeText(action.filter)}')">
+                <span class="dashboard-action-icon" aria-hidden="true"><i class="fa-solid ${escapeText(action.icon)}"></i></span>
+                <span class="dashboard-action-copy">
+                    <strong>${escapeText(action.title)}</strong>
+                    <small>${formatCount(action.count)} 道 · ${escapeText(action.description)}</small>
+                </span>
+                <i class="fa-solid fa-chevron-right dashboard-action-arrow" aria-hidden="true"></i>
+            </button>`).join('');
+    }
+
+    function openDashboardAction(filter) {
+        if (typeof window.selectWorkspace === 'function') {
+            window.selectWorkspace('bank', '题库管理');
+        }
+        window.requestAnimationFrame(() => {
+            if (typeof window.applyDashboardQuestionFilter === 'function') {
+                window.applyDashboardQuestionFilter(filter);
+            }
+        });
+    }
+
     function renderDashboardError(message) {
         const safeMessage = escapeText(message || '后台数据暂时不可用');
-        ['dashboardTaskList', 'dashboardActivityList'].forEach((id) => {
+        ['dashboardTaskList', 'dashboardActionList', 'dashboardActivityList'].forEach((id) => {
             const container = document.getElementById(id);
             if (!container) return;
             container.innerHTML = `
@@ -149,6 +220,7 @@
 
         taskContainer.setAttribute('aria-busy', 'true');
         activityContainer.setAttribute('aria-busy', 'true');
+        window.QSmithState?.update('dashboard', {loading: true});
         try {
             const [statsResponse, papersResponse] = await Promise.all([
                 fetch(window.QSmithCourse
@@ -181,10 +253,13 @@
             setText('dashboardMonthAdditions', formatCount(monthlyAdds));
             setText('dashboardMonthMeta', monthlyAdds ? '本月新增题目' : '本月暂无新增题目');
             renderTaskList(papers);
+            renderActions(stats);
             renderActivity(papers, stats);
+            window.QSmithState?.update('dashboard', {loading: false, stats, papers});
         } catch (error) {
             console.error('加载工作台数据失败:', error);
             renderDashboardError(error && error.message);
+            window.QSmithState?.update('dashboard', {loading: false, error: error && error.message});
         } finally {
             taskContainer.removeAttribute('aria-busy');
             activityContainer.removeAttribute('aria-busy');
@@ -218,4 +293,5 @@
     window.loadDashboardData = loadDashboardData;
     window.startManualQuestion = startManualQuestion;
     window.resumeSavedPaper = resumeSavedPaper;
+    window.openDashboardAction = openDashboardAction;
 })();

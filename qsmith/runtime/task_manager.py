@@ -11,6 +11,17 @@ from typing import Any, Callable
 
 
 TERMINAL_STATUSES = {"completed", "error", "cancelled"}
+TASK_STAGE_LABELS = {
+    "queued": "排队中",
+    "uploading": "接收文件",
+    "recognizing": "识别内容",
+    "reviewing": "等待核对",
+    "committing": "写入题库",
+    "completed": "已完成",
+    "error": "处理失败",
+    "cancelled": "已取消",
+    "interrupted": "等待继续",
+}
 
 
 class TaskCancelled(RuntimeError):
@@ -97,6 +108,12 @@ class TaskManager:
             self._make_record_capacity_locked()
             state = {
                 "status": "queued",
+                "stage": "queued",
+                "stage_label": TASK_STAGE_LABELS["queued"],
+                "phase_index": 0,
+                "phase_total": 4,
+                "attention_count": 0,
+                "can_resume": False,
                 "progress": 0,
                 **initial_state,
             }
@@ -105,6 +122,37 @@ class TaskManager:
                 created_at=now,
                 updated_at=now,
             )
+
+    def set_stage(
+        self,
+        task_id: str,
+        stage: str,
+        *,
+        phase_index: int | None = None,
+        phase_total: int | None = None,
+        attention_count: int | None = None,
+        can_resume: bool | None = None,
+        **changes: Any,
+    ) -> bool:
+        """Set a user-facing stage while preserving detailed task fields."""
+
+        stage_key = str(stage or "").strip()
+        if not stage_key:
+            raise ValueError("任务阶段不能为空")
+        payload: dict[str, Any] = {
+            "stage": stage_key,
+            "stage_label": TASK_STAGE_LABELS.get(stage_key, stage_key),
+        }
+        if phase_index is not None:
+            payload["phase_index"] = max(0, int(phase_index))
+        if phase_total is not None:
+            payload["phase_total"] = max(1, int(phase_total))
+        if attention_count is not None:
+            payload["attention_count"] = max(0, int(attention_count))
+        if can_resume is not None:
+            payload["can_resume"] = bool(can_resume)
+        payload.update(changes)
+        return self.update(task_id, **payload)
 
     def exists(self, task_id: str) -> bool:
         with self._lock:
@@ -135,10 +183,27 @@ class TaskManager:
             return True
 
     def fail(self, task_id: str, error: str, **extra: Any) -> bool:
-        return self.update(task_id, status="error", progress=0, error=error, **extra)
+        return self.update(
+            task_id,
+            status="error",
+            stage="error",
+            stage_label=TASK_STAGE_LABELS["error"],
+            progress=0,
+            can_resume=False,
+            error=error,
+            **extra,
+        )
 
     def complete(self, task_id: str, **result: Any) -> bool:
-        return self.update(task_id, status="completed", progress=100, **result)
+        return self.update(
+            task_id,
+            status="completed",
+            stage="completed",
+            stage_label=TASK_STAGE_LABELS["completed"],
+            progress=100,
+            can_resume=False,
+            **result,
+        )
 
     def cancel(self, task_id: str) -> dict[str, Any] | None:
         with self._lock:
@@ -151,7 +216,10 @@ class TaskManager:
             record.state.update(
                 {
                     "status": "cancelled",
+                    "stage": "cancelled",
+                    "stage_label": TASK_STAGE_LABELS["cancelled"],
                     "progress": 0,
+                    "can_resume": False,
                     "log": "任务已由用户取消。",
                 }
             )
