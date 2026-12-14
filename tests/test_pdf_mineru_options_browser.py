@@ -29,6 +29,7 @@ def test_mineru_settings_and_per_import_choices(browser, tmp_path):
     browser.command("click", "#appNavImport")
     browser.command("upload", "#texFileInput", str(source))
     browser.command("wait", "--fn", "!document.getElementById('pdfPageRangeContainer').classList.contains('hidden')")
+    browser.command("click", "#pdfAdvancedOptions summary")
     browser.command("select", "#pdfOcrEngine", "mineru")
     browser.command("select", "#pdfWholePageOcrDpi", "300")
     browser.command("select", "#pdfParseProvider", "SILICONFLOW")

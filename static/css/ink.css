@@ -842,20 +842,61 @@ html.dark #bankBasket .basket-hero :is(h3, strong, .basket-total, button) { colo
     background: var(--ui-bg);
 }
 #importWorkspaceSection .import-workspace-shell { border: 0; border-radius: 0; background: transparent; gap: 14px; }
-#importWorkspaceSection #importWorkspaceHeader { border: 0; padding: 0; background: none; min-height: 0; }
-#importWorkspaceHeader .import-workspace-heading-icon { display: none; }
-#importWorkspaceHeader .import-workspace-heading p { font-size: 14px; color: var(--ui-tx2); }
-#importWorkspaceHeader #importWorkspaceTitle { font-size: 18px; }
-#importWorkspaceSection #importWorkspaceSteps { background: var(--ui-panel); border: 1px solid var(--ui-line); border-radius: 14px; padding: 10px; gap: 10px; }
-#importWorkspaceSteps li { position: relative; border: 0; background: none; border-radius: 9px; }
+#importWorkspaceSection #importWorkspaceHeader {
+    background: var(--ui-panel);
+    border: 1px solid var(--ui-line);
+    border-radius: 14px;
+    padding: 8px 10px;
+    gap: 12px;
+    min-height: 0;
+}
+#importWorkspaceSection #importWorkspaceSteps {
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    padding: 0;
+    gap: 8px;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+#importWorkspaceSection #importWorkspaceHeader #importHeaderActions {
+    padding-left: 10px;
+    border-left: 1px solid var(--ui-line);
+}
+#importWorkspaceSection #importHeaderActions .import-pane-toggle {
+    min-height: 38px;
+    padding: 0 12px;
+    border-radius: 10px;
+    white-space: nowrap;
+}
+@media (min-width: 769px) {
+    #importWorkspaceSection.is-import-top-collapsed #importWorkspaceHeader { display: none; }
+}
+@media (max-width: 768px) {
+    #importWorkspaceSection #importWorkspaceHeader { flex-wrap: wrap; gap: 8px; }
+    #importWorkspaceSection #importWorkspaceHeader #importHeaderActions { padding-left: 0; border-left: 0; margin-left: auto; }
+    #importWorkspaceSection #importHeaderActions .import-pane-toggle { min-width: 44px; min-height: 44px; }
+    #importWorkspaceSection.is-import-top-collapsed #importWorkspaceHeader { background: transparent; border: 0; padding: 0; }
+}
+#importWorkspaceSteps li { position: relative; border: 0; background: none; border-radius: 9px; min-height: 44px; padding: 6px 10px; }
 #importWorkspaceSteps li.is-current { background: var(--ui-ac-soft); }
 #importWorkspaceSteps li strong { font-size: 14px; }
-#importWorkspaceSection #importWorkspaceContent { gap: 18px; border: 0; background: transparent; }
+#importWorkspaceSection #importWorkspaceContent { padding: 0; gap: 18px; border: 0; background: transparent; }
+#importWorkspaceSection #importWorkspaceContent.is-import-config-collapsed { gap: 0; }
 #importWorkspaceSection :is(#importInputPane, #importReviewPane) {
     padding: 20px;
     border: 1px solid var(--ui-line);
     border-radius: 16px;
     background: var(--ui-panel);
+}
+#importWorkspaceSection #importWorkspaceContent.is-import-config-collapsed #importInputPane.import-source-pane {
+    width: 0;
+    min-width: 0;
+    padding: 0;
+    border-width: 0;
+    opacity: 0;
+    pointer-events: none;
+    overflow: hidden;
 }
 #importWorkspaceSection #importInputPane .import-config-card { border: 0; background: transparent; padding: 0; border-radius: 0; }
 #importInputPane .import-config-card > label { font-size: 14px; color: var(--ui-tx); margin-bottom: 10px; }

@@ -128,11 +128,14 @@ for (const id of ['parsedCountBadge', 'selectedCountBadge', 'selectAllCheckbox',
   'classifyAllParsedBtnText', 'classifyAllParsedBtn', 'parsedImportRangeInput']) create(id);
 const importWorkspaceContent = create('importWorkspaceContent');
 const importInputPane = create('importInputPane', importWorkspaceContent);
-create('importWorkspaceSection');
-create('importTopToggle');
+const importWorkspaceSection = create('importWorkspaceSection');
+const importWorkspaceHeader = create('importWorkspaceHeader', importWorkspaceSection);
+const importHeaderActions = create('importHeaderActions', importWorkspaceHeader);
+create('importTopbarSlot');
+create('importTopToggle', importHeaderActions);
 create('importTopToggleLabel');
 create('importTopToggleIcon');
-create('importPaneToggle');
+create('importPaneToggle', importHeaderActions);
 create('importPaneToggleLabel');
 const document = {
   createElement: tag => new Element(tag),
@@ -214,21 +217,28 @@ const scenarios = {
   },
   async import_center_top_collapses_without_losing_expand_control() {
     const section = document.getElementById('importWorkspaceSection');
+    const header = document.getElementById('importWorkspaceHeader');
+    const actions = document.getElementById('importHeaderActions');
+    const slot = document.getElementById('importTopbarSlot');
     const toggle = document.getElementById('importTopToggle');
     const label = document.getElementById('importTopToggleLabel');
     const icon = document.getElementById('importTopToggleIcon');
     setImportTopCollapsed(true);
     assert.equal(section.classList.contains('is-import-top-collapsed'), true);
+    assert.equal(actions.parentElement, slot);
+    assert.equal(slot.classList.contains('is-docked'), true);
     assert.equal(toggle['aria-expanded'], 'false');
-    assert.equal(toggle['aria-label'], '展开导入中心顶部');
-    assert.equal(toggle.title, '展开导入中心顶部（放大查看拆解结果）');
-    assert.equal(label.textContent, '展开顶部');
+    assert.equal(toggle['aria-label'], '展开流程步骤');
+    assert.equal(toggle.title, '展开流程步骤（放大查看拆解结果）');
+    assert.equal(label.textContent, '展开步骤');
     assert.equal(icon.className, 'fa-solid fa-chevron-down');
     toggleImportTop();
     assert.equal(section.classList.contains('is-import-top-collapsed'), false);
+    assert.equal(actions.parentElement, header);
+    assert.equal(slot.classList.contains('is-docked'), false);
     assert.equal(toggle['aria-expanded'], 'true');
-    assert.equal(toggle['aria-label'], '收起导入中心顶部');
-    assert.equal(label.textContent, '收起顶部');
+    assert.equal(toggle['aria-label'], '收起流程步骤');
+    assert.equal(label.textContent, '收起步骤');
     assert.equal(icon.className, 'fa-solid fa-chevron-up');
   },
   async pending_is_optional_and_save_still_prechecks() {

@@ -1059,6 +1059,9 @@
         updateSelectedCount();
         element('importPlaceholder')?.classList.add('hidden');
         element('parsedQuestionsWrapper')?.classList.toggle('hidden', validId(state?.projectId) && !questions.length);
+        if (questions.length > 0 && typeof setImportInputPaneCollapsed === 'function') {
+            setImportInputPaneCollapsed(true, { focusToggle: false });
+        }
     }
 
     function projectTaskIsActive() {

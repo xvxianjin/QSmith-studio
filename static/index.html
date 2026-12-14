@@ -168,6 +168,7 @@
         </div>
 
         <div id="headerUtilityActions" class="flex items-center space-x-4">
+            <div id="importTopbarSlot" class="import-topbar-slot" aria-label="导入中心快捷控制"></div>
             <button type="button" id="commandPaletteTrigger" class="shell-cmdk-trigger" onclick="openCommandPalette()" aria-label="打开快捷命令面板 (Ctrl+K)">
                 <i data-icon="search"></i>
                 <span class="shell-cmdk-placeholder">搜索题目、命令…</span>
@@ -2371,22 +2372,22 @@
     <!-- IMPORT CENTER WORKSPACE: moved beside the bank and paper workspaces at runtime. -->
     <section id="importWorkspaceSection" aria-labelledby="importWorkspaceTitle" class="import-workspace-section hidden w-full h-full overflow-hidden">
         <div class="import-workspace-shell flex w-full flex-col overflow-hidden">
-            <!-- Workspace Header -->
-            <div id="importWorkspaceHeader" class="import-workspace-header flex justify-between items-center border-b border-slate-200/50 px-6 py-4 shrink-0">
-                <div class="import-workspace-heading">
-                    <span class="import-workspace-heading-icon" aria-hidden="true"><i class="fa-solid fa-file-import"></i></span>
-                    <div>
-                        <h3 id="importWorkspaceTitle" class="font-bold text-lg text-slate-800">导入中心</h3>
-                        <p>PDF、Word、LaTeX 与 Markdown 试卷的拆解、审查和批量入库</p>
-                    </div>
-                </div>
-                <div class="flex items-center gap-2 shrink-0">
+            <h2 id="importWorkspaceTitle" class="sr-only">导入中心</h2>
+            <!-- Workspace Header: unified single-row step bar + panel controls -->
+            <div id="importWorkspaceHeader" class="import-workspace-header flex items-center justify-between gap-3 shrink-0">
+                <ol id="importWorkspaceSteps" class="import-workspace-steps flex-1 min-w-0" aria-label="试卷导入流程">
+                    <li class="is-current"><span>1</span><div><strong>选择试卷</strong><small>上传或粘贴原始内容</small></div></li>
+                    <li><span>2</span><div><strong>解析配置</strong><small>范围、策略与配图</small></div></li>
+                    <li><span>3</span><div><strong>AI 拆解</strong><small>切分题目并匹配属性</small></div></li>
+                    <li><span>4</span><div><strong>审查入库</strong><small>校对后批量保存</small></div></li>
+                </ol>
+                <div id="importHeaderActions" class="import-header-actions flex items-center gap-2 shrink-0">
                     <button id="importTopToggle" type="button" onclick="toggleImportTop()"
                             aria-controls="importWorkspaceHeader importWorkspaceSteps" aria-expanded="true"
                             class="import-pane-toggle inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-200/80 bg-white/80 px-3 py-2 text-xs font-semibold text-slate-600 shadow-sm hover:border-brand-500/30 hover:bg-brand-50 hover:text-brand-700"
-                            title="收起导入中心顶部（放大查看拆解结果）">
+                            title="收起流程步骤（放大查看拆解结果）">
                         <i id="importTopToggleIcon" class="fa-solid fa-chevron-up" aria-hidden="true"></i>
-                        <span id="importTopToggleLabel" class="hidden sm:inline">收起顶部</span>
+                        <span id="importTopToggleLabel" class="hidden sm:inline">收起步骤</span>
                     </button>
                     <button id="importPaneToggle" type="button" onclick="toggleImportInputPane()"
                             aria-controls="importInputPane" aria-expanded="true"
@@ -2397,13 +2398,6 @@
                     </button>
                 </div>
             </div>
-
-            <ol id="importWorkspaceSteps" class="import-workspace-steps" aria-label="试卷导入流程">
-                <li class="is-current"><span>1</span><div><strong>选择试卷</strong><small>上传或粘贴原始内容</small></div></li>
-                <li><span>2</span><div><strong>解析配置</strong><small>范围、策略与配图</small></div></li>
-                <li><span>3</span><div><strong>AI 拆解</strong><small>切分题目并匹配属性</small></div></li>
-                <li><span>4</span><div><strong>审查入库</strong><small>校对后批量保存</small></div></li>
-            </ol>
 
             <!-- Workspace Content (Split Pane) -->
             <div id="importWorkspaceContent" class="import-workspace-content flex-1 flex overflow-hidden">
@@ -2511,54 +2505,62 @@
                                 <span class="text-xs text-slate-500 mt-1 leading-normal">对所选页面逐页识别文字与公式；配图需手动补充。</span>
                             </label>
                         </div>
-                        <div id="pdfVisualOptions" class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                            <label class="block space-y-1 text-xs font-semibold text-slate-600">
-                                <span>转录方式</span>
-                                <select id="pdfOcrEngine" onchange="updatePdfVerificationOption()" class="glass-select w-full rounded-lg px-2 py-1.5 text-xs">
-                                    <option value="existing">现行转录（默认）</option>
-                                    <option value="mineru">MinerU 先 OCR</option>
-                                </select>
-                            </label>
-                            <label class="block space-y-1 text-xs font-semibold text-slate-600">
-                                <span>配图定位</span>
-                                <select id="pdfMineruFigures" class="glass-select w-full rounded-lg px-2 py-1.5 text-xs">
-                                    <option value="system">跟随 API 设置</option>
-                                    <option value="mineru">本次优先 MinerU</option>
-                                    <option value="existing">本次使用现有定位</option>
-                                </select>
-                            </label>
-                            <label class="block space-y-1 text-xs font-semibold text-slate-600">
-                                <span>整页模型识图</span>
-                                <select id="pdfWholePageOcrDpi" class="glass-select w-full rounded-lg px-2 py-1.5 text-xs">
-                                    <option value="150">150 DPI ＋ 高清辅助图（默认）</option>
-                                    <option value="300">单张 300 DPI</option>
-                                </select>
-                            </label>
-                            <p class="self-end text-xs text-slate-500 leading-normal">MinerU OCR 处理需要识图的页面，并提供图位。单张 300 DPI 只用于现有模型的整页识图，配图仍按原页校验。</p>
-                        </div>
-                        <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                            <label class="block space-y-1 text-xs font-semibold text-slate-600">
-                                <span>拆题 API</span>
-                                <select id="pdfParseProvider" onchange="updatePdfParseModelOption()" class="glass-select w-full rounded-lg px-2 py-1.5 text-xs">
-                                    <option value="">跟随系统拆题模型</option>
-                                    <option value="DEEPSEEK">DeepSeek</option>
-                                    <option value="SILICONFLOW">硅基流动</option>
-                                    <option value="BAILIAN">阿里百炼</option>
-                                    <option value="ZHONGZHAN_GPT">中转站 A</option>
-                                    <option value="ZHONGZHAN_CLAUDE">中转站 B</option>
-                                    <option value="MAGPIE">Magpie</option>
-                                </select>
-                            </label>
-                            <label id="pdfParseModelOption" class="hidden block space-y-1 text-xs font-semibold text-slate-600">
-                                <span>拆题模型名</span>
-                                <input id="pdfParseModel" type="text" maxlength="160" placeholder="填所选 API 的模型 ID"
-                                       class="glass-input w-full rounded-lg px-2 py-1.5 text-xs font-mono">
-                            </label>
-                        </div>
-                        <label class="flex items-start gap-2 text-xs text-slate-700 cursor-pointer">
-                            <input type="checkbox" id="pdfVerifySuspicions" checked class="mt-0.5 h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500">
-                            <span><span class="font-semibold">自动核对疑点</span><span id="pdfVerifySuspicionsNote" class="block mt-1 text-xs text-slate-500 leading-normal">对照原页核对疑点，保留待核对说明；题文可在本地校对后入库。</span></span>
-                        </label>
+                        <details id="pdfAdvancedOptions" class="import-advanced-details">
+                            <summary class="import-advanced-summary">
+                                <span class="import-advanced-summary-title">高级设置</span>
+                                <span class="import-advanced-summary-hint">转录方式、配图定位、DPI、拆题 API 与自动核对</span>
+                            </summary>
+                            <div class="import-advanced-body space-y-2.5 pt-2">
+                                <div id="pdfVisualOptions" class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                                    <label class="block space-y-1 text-xs font-semibold text-slate-600">
+                                        <span>转录方式</span>
+                                        <select id="pdfOcrEngine" onchange="updatePdfVerificationOption()" class="glass-select w-full rounded-lg px-2 py-1.5 text-xs">
+                                            <option value="existing">现行转录（默认）</option>
+                                            <option value="mineru">MinerU 先 OCR</option>
+                                        </select>
+                                    </label>
+                                    <label class="block space-y-1 text-xs font-semibold text-slate-600">
+                                        <span>配图定位</span>
+                                        <select id="pdfMineruFigures" class="glass-select w-full rounded-lg px-2 py-1.5 text-xs">
+                                            <option value="system">跟随 API 设置</option>
+                                            <option value="mineru">本次优先 MinerU</option>
+                                            <option value="existing">本次使用现有定位</option>
+                                        </select>
+                                    </label>
+                                    <label class="block space-y-1 text-xs font-semibold text-slate-600">
+                                        <span>整页模型识图</span>
+                                        <select id="pdfWholePageOcrDpi" class="glass-select w-full rounded-lg px-2 py-1.5 text-xs">
+                                            <option value="150">150 DPI ＋ 高清辅助图（默认）</option>
+                                            <option value="300">单张 300 DPI</option>
+                                        </select>
+                                    </label>
+                                    <p class="self-end text-xs text-slate-500 leading-normal">MinerU OCR 处理需要识图的页面，并提供图位。单张 300 DPI 只用于现有模型的整页识图，配图仍按原页校验。</p>
+                                </div>
+                                <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                                    <label class="block space-y-1 text-xs font-semibold text-slate-600">
+                                        <span>拆题 API</span>
+                                        <select id="pdfParseProvider" onchange="updatePdfParseModelOption()" class="glass-select w-full rounded-lg px-2 py-1.5 text-xs">
+                                            <option value="">跟随系统拆题模型</option>
+                                            <option value="DEEPSEEK">DeepSeek</option>
+                                            <option value="SILICONFLOW">硅基流动</option>
+                                            <option value="BAILIAN">阿里百炼</option>
+                                            <option value="ZHONGZHAN_GPT">中转站 A</option>
+                                            <option value="ZHONGZHAN_CLAUDE">中转站 B</option>
+                                            <option value="MAGPIE">Magpie</option>
+                                        </select>
+                                    </label>
+                                    <label id="pdfParseModelOption" class="hidden block space-y-1 text-xs font-semibold text-slate-600">
+                                        <span>拆题模型名</span>
+                                        <input id="pdfParseModel" type="text" maxlength="160" placeholder="填所选 API 的模型 ID"
+                                               class="glass-input w-full rounded-lg px-2 py-1.5 text-xs font-mono">
+                                    </label>
+                                </div>
+                                <label class="flex items-start gap-2 text-xs text-slate-700 cursor-pointer">
+                                    <input type="checkbox" id="pdfVerifySuspicions" checked class="mt-0.5 h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500">
+                                    <span><span class="font-semibold">自动核对疑点</span><span id="pdfVerifySuspicionsNote" class="block mt-1 text-xs text-slate-500 leading-normal">对照原页核对疑点，保留待核对说明；题文可在本地校对后入库。</span></span>
+                                </label>
+                            </div>
+                        </details>
                     </div>
 
                     <!-- Step 4: Run AI Parse & Reset buttons -->

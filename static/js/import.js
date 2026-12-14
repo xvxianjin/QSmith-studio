@@ -3800,6 +3800,26 @@
             setImportInputPaneCollapsed(!content.classList.contains('is-import-config-collapsed'));
         }
 
+        function syncImportHeaderActionsDock() {
+            const section = document.getElementById('importWorkspaceSection');
+            const header = document.getElementById('importWorkspaceHeader');
+            const actions = document.getElementById('importHeaderActions');
+            const slot = document.getElementById('importTopbarSlot');
+            if (!section || !header || !actions || !slot) return;
+            const collapsed = section.classList.contains('is-import-top-collapsed');
+            const desktop = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+                ? window.matchMedia('(min-width: 769px)').matches
+                : true;
+            const shouldDock = collapsed && desktop;
+            if (shouldDock) {
+                if (actions.parentElement !== slot) slot.appendChild(actions);
+                slot.classList.add('is-docked');
+            } else {
+                if (actions.parentElement !== header) header.appendChild(actions);
+                slot.classList.remove('is-docked');
+            }
+        }
+
         function setImportTopCollapsed(collapsed) {
             const section = document.getElementById('importWorkspaceSection');
             const toggle = document.getElementById('importTopToggle');
@@ -3807,13 +3827,14 @@
             const nextCollapsed = collapsed === true;
             section.classList.toggle('is-import-top-collapsed', nextCollapsed);
             toggle.setAttribute('aria-expanded', String(!nextCollapsed));
-            const actionLabel = nextCollapsed ? '展开导入中心顶部' : '收起导入中心顶部';
+            const actionLabel = nextCollapsed ? '展开流程步骤' : '收起流程步骤';
             toggle.setAttribute('aria-label', actionLabel);
             toggle.setAttribute('title', `${actionLabel}（放大查看拆解结果）`);
             const label = document.getElementById('importTopToggleLabel');
-            if (label) label.textContent = nextCollapsed ? '展开顶部' : '收起顶部';
+            if (label) label.textContent = nextCollapsed ? '展开步骤' : '收起步骤';
             const icon = document.getElementById('importTopToggleIcon');
             if (icon) icon.className = `fa-solid ${nextCollapsed ? 'fa-chevron-down' : 'fa-chevron-up'}`;
+            syncImportHeaderActionsDock();
         }
 
         function toggleImportTop() {
@@ -3923,6 +3944,15 @@
                 const images = document.getElementById('texImagesSection');
                 if (images && !window.currentPdfFile && !window.currentDocxFile) images.hidden = !details.open;
             });
+            syncImportHeaderActionsDock();
+            if (typeof window.matchMedia === 'function') {
+                const importDesktopMedia = window.matchMedia('(min-width: 769px)');
+                if (typeof importDesktopMedia.addEventListener === 'function') {
+                    importDesktopMedia.addEventListener('change', syncImportHeaderActionsDock);
+                } else if (typeof importDesktopMedia.addListener === 'function') {
+                    importDesktopMedia.addListener(syncImportHeaderActionsDock);
+                }
+            }
         });
 
         // PDF & Crop Global States
@@ -5933,6 +5963,8 @@
             const pdfParseModelInput = document.getElementById('pdfParseModel');
             const pdfParseModel = (pdfParseModelInput?.value || '').trim();
             if (window.currentPdfFile && pdfParseProvider && !pdfParseModel) {
+                const advanced = document.getElementById('pdfAdvancedOptions');
+                if (advanced) advanced.open = true;
                 showToast('请填写所选拆题 API 的模型名。', 'warning');
                 pdfParseModelInput?.focus();
                 return;
@@ -6240,6 +6272,9 @@
                         
                         document.getElementById('importLoadingState').classList.add('hidden');
                         document.getElementById('parsedQuestionsWrapper').classList.remove('hidden');
+                        if (parsedQuestionsData.length > 0 && typeof setImportInputPaneCollapsed === 'function') {
+                            setImportInputPaneCollapsed(true, { focusToggle: false });
+                        }
 
                         if (generateAnswers) {
                             processAsyncAnswerGeneration(parsedQuestionsData, parsedQuestionsGeneration);
@@ -6614,6 +6649,9 @@
                         
                         document.getElementById('importLoadingState').classList.add('hidden');
                         document.getElementById('parsedQuestionsWrapper').classList.remove('hidden');
+                        if (parsedQuestionsData.length > 0 && typeof setImportInputPaneCollapsed === 'function') {
+                            setImportInputPaneCollapsed(true, { focusToggle: false });
+                        }
                         if (focusedCardId) {
                             const field = document.getElementById(focusedCardId)?.querySelector(fieldSelector);
                             field?.focus({preventScroll: true});
@@ -6646,11 +6684,17 @@
                                 partial: true, saveDraft: !workingCopyRestore});
                             renderSourceIntegrityReport(task.diagnostics);
                             document.getElementById('parsedQuestionsWrapper').classList.remove('hidden');
+                            if (parsedQuestionsData.length > 0 && typeof setImportInputPaneCollapsed === 'function') {
+                                setImportInputPaneCollapsed(true, { focusToggle: false });
+                            }
                         } else if (Array.isArray(task.data) && task.data.length && !parsedQuestionsData.length) {
                             replaceParsedQuestions(task.data);
                             renderParsedQuestionsList(parsedQuestionsData);
                             renderSourceIntegrityReport(task.diagnostics);
                             document.getElementById('parsedQuestionsWrapper').classList.remove('hidden');
+                            if (parsedQuestionsData.length > 0 && typeof setImportInputPaneCollapsed === 'function') {
+                                setImportInputPaneCollapsed(true, { focusToggle: false });
+                            }
                         }
                         window.QSmithDocumentImportSession?.update({ phase: task.status, canResume: task.can_resume === true });
                         const localDraft = Boolean(task.diagnostics?.pdf_local_draft);
@@ -6829,6 +6873,8 @@
             if (pdfRange) pdfRange.value = '';
             const pdfRangeContainer = document.getElementById('pdfPageRangeContainer');
             if (pdfRangeContainer) pdfRangeContainer.classList.add('hidden');
+            const pdfAdvancedOptions = document.getElementById('pdfAdvancedOptions');
+            if (pdfAdvancedOptions) pdfAdvancedOptions.open = false;
             const texImagesSection = document.getElementById('texImagesSection');
             if (texImagesSection) texImagesSection.classList.remove('hidden');
         }

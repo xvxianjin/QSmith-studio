@@ -1750,6 +1750,7 @@ def test_import_center_reuses_existing_pipeline_in_a_dedicated_workspace():
     elements = _index_elements()
     index_source = _read(INDEX_PATH)
     css_source = _read(CSS_PATH)
+    ink_css_source = _read(CSS_PATH.parent / "ink.css")
     import_source = _read(STATIC_JS_DIR / "import.js")
 
     for element_id in (
@@ -1757,6 +1758,8 @@ def test_import_center_reuses_existing_pipeline_in_a_dedicated_workspace():
         "importWorkspaceTitle",
         "importWorkspaceHeader",
         "importWorkspaceSteps",
+        "importHeaderActions",
+        "importTopbarSlot",
         "importTopToggle",
         "importTopToggleLabel",
         "importTopToggleIcon",
@@ -1774,6 +1777,7 @@ def test_import_center_reuses_existing_pipeline_in_a_dedicated_workspace():
         "importGenerateAnswers",
         "pdfPageRangeContainer",
         "pdfPageRange",
+        "pdfAdvancedOptions",
         "runParseBtn",
         "resetAllImportBtn",
         "importReviewPane",
@@ -1791,8 +1795,10 @@ def test_import_center_reuses_existing_pipeline_in_a_dedicated_workspace():
         "import-workspace-section",
         "import-workspace-shell",
         "import-workspace-header",
-        "import-workspace-heading",
         "import-workspace-steps",
+        "import-header-actions",
+        "import-topbar-slot",
+        "import-advanced-details",
         "import-workspace-content",
         "import-source-pane",
         "import-result-pane",
@@ -1803,7 +1809,7 @@ def test_import_center_reuses_existing_pipeline_in_a_dedicated_workspace():
     ):
         assert marker in index_source
 
-    assert "PDF、Word、LaTeX 与 Markdown 试卷的拆解、审查和批量入库" in index_source
+    assert "PDF、Word、LaTeX 与 Markdown 试卷的拆解、审查和批量入库" not in index_source
     assert "runAIPaperParse()" in index_source
     assert "confirmClearAllParsed()" in index_source
     assert "saveAllParsedQuestions()" in index_source
@@ -1811,11 +1817,12 @@ def test_import_center_reuses_existing_pipeline_in_a_dedicated_workspace():
     assert "function closeImportModal()" in import_source
     assert "function toggleImportInputPane()" in import_source
     assert "function setImportInputPaneCollapsed(collapsed, options = {})" in import_source
+    assert "function syncImportHeaderActionsDock()" in import_source
     assert "function toggleImportTop()" in import_source
     assert "function setImportTopCollapsed(collapsed)" in import_source
     assert "toggleImportTop()" in index_source
     assert "setImportInputPaneCollapsed(!content.classList.contains('is-import-config-collapsed'));" in import_source
-    assert "setImportInputPaneCollapsed(true);" not in import_source
+    assert "setImportInputPaneCollapsed(true, { focusToggle: false });" in import_source
     assert "is-import-config-collapsed" in import_source
     assert "is-import-top-collapsed" in import_source
     assert "workspace-context-heading import-workspace-header" not in index_source
@@ -1826,6 +1833,8 @@ def test_import_center_reuses_existing_pipeline_in_a_dedicated_workspace():
     assert ".import-pane-toggle" in css_source
     assert ".is-import-config-collapsed #importInputPane.import-source-pane" in css_source
     assert ".import-workspace-section.is-import-top-collapsed .import-workspace-steps" in css_source
+    assert "#importWorkspaceSection #importWorkspaceContent.is-import-config-collapsed { gap: 0; }" in ink_css_source
+    assert "#importWorkspaceSection #importWorkspaceContent.is-import-config-collapsed #importInputPane.import-source-pane" in ink_css_source
 
     workspace = elements["importWorkspaceSection"]
     assert "role" not in workspace
