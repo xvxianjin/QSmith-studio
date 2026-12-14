@@ -705,15 +705,15 @@
         return window.PaperStore.cart.some(item => item.id === qid);
     };
 
+    function defaultQuestionScore(question) {
+        return question?.question_type === 'detailed_answer' ? 12 : 5;
+    }
+
     window.addToCart = function (qid, score = null) {
         qid = parseInt(qid, 10);
         if (!window.isInCart(qid)) {
             const q = window.PaperStore.questionsMap[qid];
-            if (!score && q) {
-                score = q.question_type === 'detailed_answer' ? 12 : 5;
-            } else if (!score) {
-                score = 5;
-            }
+            if (!score) score = defaultQuestionScore(q);
             window.PaperStore.cart.push({ id: qid, score: parseInt(score, 10) || 5 });
             saveCartToStorage();
             const seqNum = (q && q.seq_num !== undefined) ? q.seq_num : qid;
@@ -761,6 +761,7 @@
     };
 
     function updateCartBadges() {
+        renderBankBasket();
         const count = window.PaperStore.cart.length;
         const badges = document.querySelectorAll('.paper-cart-badge');
         badges.forEach(b => {
@@ -774,6 +775,95 @@
             }
         });
     }
+
+    function cartStatistics(cart, unavailable = new Set()) {
+        const valid = cart.filter(item => !unavailable.has(item.id)
+            && window.PaperStore.questionsMap[item.id]?.content?.trim());
+        let easyCount = 0, medCount = 0, hardCount = 0, totalScore = 0;
+        for (const item of valid) {
+            const { difficulty } = window.PaperStore.questionsMap[item.id];
+            if (difficulty === 'easy' || difficulty === 'normal') easyCount++;
+            else if (difficulty === 'hard' || difficulty === 'qiangji') hardCount++;
+            else medCount++;
+            totalScore += cartScore(item);
+        }
+        return { totalScore, totalCount: valid.length, easyCount, medCount, hardCount };
+    }
+
+    function cartScore(item) {
+        const score = parseInt(item.score, 10);
+        return Number.isFinite(score) ? score : 5;
+    }
+
+    window.syncBankCartButtons = function () {
+        const selected = new Set(window.PaperStore.cart.map(item => item.id));
+        document.querySelectorAll('.bank-cart-toggle').forEach(button => {
+            const active = selected.has(Number(button.dataset.questionId));
+            button.setAttribute('aria-pressed', String(active));
+            button.textContent = active ? '✓ 已选入' : '＋ 加入选题篮';
+            button.title = active ? '移出选题篮' : '加入选题篮';
+        });
+    };
+
+    function renderBankBasket() {
+        const list = document.getElementById('bankBasketList');
+        if (!list || document.body.dataset.workspace !== 'bank') return;
+        window.syncBankCartButtons();
+        const { cart, questionsMap, cartQuestionLoad } = window.PaperStore;
+        const unavailable = new Set([...cartQuestionLoad.confirmedMissingIds, ...cartQuestionLoad.failedIds]);
+        const { totalScore, totalCount, easyCount, medCount, hardCount } = cartStatistics(cart, unavailable);
+        document.getElementById('bankBasketCount').textContent = cart.length;
+        document.getElementById('bankBasketScore').textContent = totalScore;
+        document.getElementById('bankBasketClear').disabled = !cart.length;
+        const counts = [easyCount, medCount, hardCount];
+        document.querySelectorAll('#bankBasket .basket-legend b').forEach((label, index) => {
+            label.textContent = counts[index];
+        });
+        document.querySelectorAll('#bankBasket .basket-distribution span').forEach((bar, index) => {
+            bar.style.flex = counts[index];
+            bar.hidden = !counts[index];
+        });
+        list.innerHTML = cart.map((item, index) => {
+            const question = unavailable.has(item.id) ? null : questionsMap[item.id];
+            const label = question ? `#${question.seq_num ?? item.id} ${question.category_knowledge || question.category_chapter || getTypeText(question.question_type)}`
+                : `#${item.id} ${unavailable.has(item.id) ? '暂不可用' : '加载中'}`;
+            return `<li><span class="basket-number">${String(index + 1).padStart(2, '0')}</span>
+                <span class="basket-question-title">${escapeHtml(label)}</span>
+                <span class="basket-question-score">${cartScore(item)} 分</span>
+                <button type="button" class="basket-remove" data-id="${Number(item.id)}" aria-label="移出第 ${index + 1} 题">×</button></li>`;
+        }).join('');
+        document.getElementById('bankBasketStatus').textContent = !cart.length ? '点击题卡上的「加入选题篮」开始选题'
+            : unavailable.size ? '暂不可用的题目已保留，未计入总分和难度。'
+            : totalCount < cart.length ? '分值和难度仅统计已载入且有题干的题目。' : '';
+    }
+
+    window.toggleBankCartItem = async function (question) {
+        window.toggleCart(question.id, defaultQuestionScore(question));
+        if (window.isInCart(question.id)) {
+            await ensureCartQuestionsLoaded();
+            renderBankBasket();
+        }
+    };
+
+    window.refreshBankBasket = async function () {
+        renderBankBasket();
+        if (!window.PaperStore.cart.length) return;
+        await ensureCartQuestionsLoaded({ revalidateAll: true });
+        renderBankBasket();
+    };
+
+    document.addEventListener('mathbank:course-changed', () => {
+        if (document.body.dataset.workspace === 'bank') window.refreshBankBasket();
+    });
+    document.getElementById('bankBasketList')?.addEventListener('click', event => {
+        const remove = event.target.closest('.basket-remove');
+        if (remove) window.removeFromCart(remove.dataset.id);
+    });
+    document.getElementById('bankBasketToggle')?.addEventListener('click', event => {
+        const expanded = document.getElementById('bankBasket').classList.toggle('is-expanded');
+        event.currentTarget.setAttribute('aria-expanded', String(expanded));
+        event.currentTarget.textContent = expanded ? '收起 ↓' : '展开 ↑';
+    });
 
     window.setPaperMobilePane = function (pane) {
         const target = pane === 'preview' ? 'preview' : 'questions';
@@ -2777,24 +2867,7 @@
         const cartIncomplete = Boolean(cartLoadState.loading)
             || unavailableCartQuestionIds.length > 0;
 
-        const validCartStats = cart.filter(item => {
-            const q = window.PaperStore.questionsMap[item.id];
-            return q && q.content && q.content.trim().length > 0;
-        });
-
-        const totalScore = validCartStats.reduce((sum, item) => sum + (parseInt(item.score, 10) || 5), 0);
-        const totalCount = validCartStats.length;
-
-        // Calculate difficulty ratio
-        let easyCount = 0, medCount = 0, hardCount = 0;
-        validCartStats.forEach(item => {
-            const q = window.PaperStore.questionsMap[item.id];
-            if (q) {
-                if (q.difficulty === 'easy' || q.difficulty === 'normal') easyCount++;
-                else if (q.difficulty === 'hard' || q.difficulty === 'qiangji') hardCount++;
-                else medCount++;
-            }
-        });
+        const { totalScore, totalCount, easyCount, medCount, hardCount } = cartStatistics(cart);
         const easyPct = totalCount > 0 ? Math.round((easyCount / totalCount) * 100) : 0;
         const medPct = totalCount > 0 ? Math.round((medCount / totalCount) * 100) : 0;
         const hardPct = totalCount > 0 ? Math.max(0, 100 - easyPct - medPct) : 0;
@@ -2872,7 +2945,18 @@
                         </div>
                     </div>
 
-                    <div class="paper-preview-action-row paper-preview-export-row"><div class="paper-export-actions"><button type="button" onclick="exportPaperPdf('paper')" ${totalCount > 0 && !cartIncomplete ? '' : 'disabled'} class="glass-btn"><i class="fa-solid fa-file-pdf"></i><span>PDF 预览</span></button><button type="button" onclick="exportPaperWord()" ${totalCount > 0 && !cartIncomplete ? '' : 'disabled'} class="glass-btn"><i class="fa-solid fa-file-word"></i><span>Word 导出</span></button><button type="button" onclick="exportPaperBundle()" ${totalCount > 0 && !cartIncomplete ? '' : 'disabled'} class="glass-btn"><i class="fa-solid fa-box-archive"></i><span>LaTeX 打包</span></button>${meta.paper_type === 'exam_19' ? `<button type="button" onclick="exportPaperPdf('sheet')" ${totalCount > 0 && !cartIncomplete ? '' : 'disabled'} class="glass-btn"><i class="fa-solid fa-file-lines"></i><span>答题卡 PDF</span></button>` : ''}</div><div class="paper-primary-actions"><button type="button" onclick="window.clearCart()" ${cart.length ? '' : 'disabled'} class="glass-btn paper-clear-action"><i class="fa-solid fa-trash-can"></i><span>清空卷面</span></button><button type="button" onclick="savePaperToDb()" ${cart.length ? '' : 'disabled'} class="glass-btn-primary"><i class="fa-solid fa-floppy-disk"></i><span>保存试卷</span></button></div></div>
+                    <div class="paper-preview-action-row paper-preview-export-row">
+                        <div class="paper-export-actions">
+                            <button type="button" onclick="exportPaperPdf('paper')" ${totalCount > 0 && !cartIncomplete ? '' : 'disabled'} class="glass-btn"><i aria-hidden="true" class="fa-solid fa-file-pdf"></i><span>PDF 预览</span></button>
+                            <button type="button" onclick="exportPaperWord()" ${totalCount > 0 && !cartIncomplete ? '' : 'disabled'} class="glass-btn"><i aria-hidden="true" class="fa-solid fa-file-word"></i><span>Word 导出</span></button>
+                            <button type="button" onclick="exportPaperBundle()" ${totalCount > 0 && !cartIncomplete ? '' : 'disabled'} class="glass-btn"><i aria-hidden="true" class="fa-solid fa-box-archive"></i><span>LaTeX 打包</span></button>
+                            ${meta.paper_type === 'exam_19' ? `<button type="button" onclick="exportPaperPdf('sheet')" ${totalCount > 0 && !cartIncomplete ? '' : 'disabled'} class="glass-btn"><i aria-hidden="true" class="fa-solid fa-file-lines"></i><span>答题卡 PDF</span></button>` : ''}
+                        </div>
+                        <div class="paper-primary-actions">
+                            <button type="button" onclick="window.clearCart()" ${cart.length ? '' : 'disabled'} class="glass-btn paper-clear-action"><i aria-hidden="true" class="fa-solid fa-trash-can"></i><span>清空卷面</span></button>
+                            <button type="button" onclick="savePaperToDb()" ${cart.length ? '' : 'disabled'} class="glass-btn-primary"><i aria-hidden="true" class="fa-solid fa-floppy-disk"></i><span>保存试卷</span></button>
+                        </div>
+                    </div>
                     ${cart.length ? '' : '<p class="paper-empty-hint">从左侧加入题目后，即可保存和导出。</p>'}
 
                 </div>

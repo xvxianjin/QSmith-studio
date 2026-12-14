@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-default-theme="ink">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -14,7 +14,7 @@
     <script>
         // Prevent theme and workspace flash
         (function() {
-            const savedTheme = localStorage.getItem('theme-color') || 'indigo';
+            const savedTheme = localStorage.getItem('theme-color') || document.documentElement.dataset.defaultTheme;
             const savedDarkPref = localStorage.getItem('dark-mode');
             const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
             const savedDarkMode = savedDarkPref === null ? prefersDark : savedDarkPref === 'true';
@@ -45,6 +45,8 @@
 
     <link rel="stylesheet" href="/static/css/app.css">
     <link rel="stylesheet" href="/static/css/teaching-search.css">
+    <link rel="stylesheet" href="/static/css/ink.css">
+    <script defer src="/static/js/studio-icons.js"></script>
 </head>
 <body class="h-screen overflow-hidden text-slate-800 font-sans antialiased flex">
 
@@ -53,54 +55,58 @@
     <aside id="appNavigation" class="app-navigation" aria-label="QSmith Studio 主导航">
         <div class="app-nav-brand">
             <span class="app-nav-logo" aria-hidden="true">
-                <img src="/static/favicon.png" alt="">
+                <svg width="38" height="38" viewBox="0 0 40 40">
+                    <path fill="#94efd0" d="M19 2a17 17 0 1 0 0 34h18L22 21h-8l9 9A11.6 11.6 0 1 1 30 21l5 5A17 17 0 0 0 19 2Z"/>
+                    <path fill="#fff" d="M14 21h9l14 15h-9Z"/>
+                </svg>
             </span>
             <span class="app-nav-brand-copy">
                 <strong>QSmith</strong>
-                <small>多学科教研工作台</small>
+                <small>STUDIO</small>
             </span>
+            <button type="button" id="navSizeToggle" aria-controls="appNavPrimary" aria-expanded="true" aria-label="收起侧栏" title="收起侧栏"><i data-icon="panel"></i></button>
         </div>
 
         <div class="app-nav-section-label">工作区</div>
         <nav id="appNavPrimary" class="app-nav-primary" aria-label="主要工作区">
             <button type="button" id="appNavDashboard" class="app-nav-item" data-app-nav-target="dashboard" aria-current="page" onclick="selectWorkspace('dashboard', '工作台')">
-                <i class="fa-solid fa-house" aria-hidden="true"></i>
+                <i data-icon="home"></i>
                 <span>工作台</span>
             </button>
             <button type="button" id="appNavBank" class="app-nav-item" data-app-nav-target="bank" onclick="selectWorkspace('bank', '题库管理')">
-                <i class="fa-solid fa-database" aria-hidden="true"></i>
+                <i data-icon="books"></i>
                 <span>题库管理</span>
             </button>
             <button type="button" id="appNavImport" class="app-nav-item" data-app-nav-target="import" onclick="selectWorkspace('import', '导入中心')">
-                <i class="fa-solid fa-file-import" aria-hidden="true"></i>
+                <i data-icon="upload"></i>
                 <span>导入中心</span>
             </button>
             <button type="button" id="appNavPaper" class="app-nav-item" data-app-nav-target="paper" onclick="selectWorkspace('paper', '智能组卷')">
-                <i class="fa-solid fa-file-lines" aria-hidden="true"></i>
+                <i data-icon="paper"></i>
                 <span>智能组卷</span>
                 <span class="paper-cart-badge app-nav-badge hidden" aria-label="已选题目数">0</span>
             </button>
             <button type="button" id="appNavRecords" class="app-nav-item" data-app-nav-target="records" onclick="openSavedPapersModal()">
-                <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>
+                <i data-icon="history"></i>
                 <span>试卷记录</span>
             </button>
             <!-- QA_START -->
             <button type="button" id="appNavQa" class="app-nav-item" data-app-nav-target="qa" onclick="selectWorkspace('qa', 'QA · 常见问题')">
-                <i class="fa-regular fa-circle-question" aria-hidden="true"></i>
-                <span>QA</span>
+                <i data-icon="help"></i>
+                <span>常见问题</span>
             </button>
             <!-- QA_END -->
         </nav>
 
-        <div class="app-nav-spacer"></div>
+        <div class="app-nav-spacer hills" aria-hidden="true"></div>
         <div class="app-nav-section-label app-nav-utility-label">工具</div>
         <div class="app-nav-utilities">
             <button type="button" id="appNavStats" class="app-nav-item app-nav-utility" onclick="openStatsModal()">
-                <i class="fa-solid fa-chart-pie" aria-hidden="true"></i>
+                <i data-icon="chart"></i>
                 <span>数据统计</span>
             </button>
             <button type="button" id="appNavSettings" class="app-nav-item app-nav-utility" onclick="openSettingsModal()">
-                <i class="fa-solid fa-gear" aria-hidden="true"></i>
+                <i data-icon="settings"></i>
                 <span>系统设置</span>
             </button>
             <button type="button" id="appNavDarkMode" class="app-nav-item app-nav-utility" onclick="toggleDarkMode()">
@@ -108,7 +114,7 @@
                 <span>明暗模式</span>
             </button>
             <button type="button" class="app-nav-item app-nav-utility app-nav-danger" onclick="confirmShutdown()">
-                <i class="fa-solid fa-power-off" aria-hidden="true"></i>
+                <i data-icon="exit"></i>
                 <span>关闭题库</span>
             </button>
         </div>
@@ -163,7 +169,7 @@
 
         <div id="headerUtilityActions" class="flex items-center space-x-4">
             <button type="button" id="commandPaletteTrigger" class="shell-cmdk-trigger" onclick="openCommandPalette()" aria-label="打开快捷命令面板 (Ctrl+K)">
-                <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                <i data-icon="search"></i>
                 <span class="shell-cmdk-placeholder">搜索题目、命令…</span>
                 <kbd class="ui-kbd">Ctrl K</kbd>
             </button>
@@ -178,12 +184,17 @@
                 <!-- Dropdown Trigger -->
                 <div class="relative" id="themeDropdownContainer">
                     <button onclick="toggleThemeDropdown(event)" id="themeDropdownBtn" aria-label="切换主题配色" aria-haspopup="menu" aria-expanded="false" class="flex items-center space-x-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-600 hover:bg-white/60 transition-all focus:outline-none dark:text-slate-200 dark:hover:bg-slate-700/40" title="切换主题配色">
-                        <span id="currentThemeDot" class="w-3.5 h-3.5 rounded-full bg-[#4f46e5] border border-white"></span>
-                        <span id="currentThemeName">靛青</span>
+                        <span id="currentThemeDot" class="w-3.5 h-3.5 rounded-full bg-[#087c64] border border-white"></span>
+                        <span id="currentThemeName">松墨</span>
                         <i class="fa-solid fa-chevron-down text-[9px] text-slate-400 transition-transform duration-200" id="themeDropdownArrow"></i>
                     </button>
                     <!-- Dropdown Menu -->
                     <div id="themeDropdownMenu" role="menu" class="glass-dropdown absolute right-0 left-auto origin-top-right mt-2.5 w-40 py-1.5 rounded-2xl border border-slate-200/70 bg-white/95 backdrop-blur-xl shadow-xl transition-all duration-200 scale-90 opacity-0 pointer-events-none origin-top-left z-50">
+                        <button onclick="selectTheme('ink')" class="glass-dropdown-item w-full px-3.5 py-2 text-xs text-left flex items-center space-x-2 rounded-xl">
+                            <span class="w-3 h-3 rounded-full ink-swatch"></span>
+                            <span class="flex-1">松墨</span>
+                            <i class="fa-solid fa-check text-[9px] text-brand-600 dark:text-brand-500 ml-auto hidden" id="check-ink"></i>
+                        </button>
                         <button onclick="selectTheme('indigo')" class="glass-dropdown-item w-full px-3.5 py-2 text-xs text-left flex items-center space-x-2 rounded-xl">
                             <span class="w-2.5 h-2.5 rounded-full bg-[#4f46e5] shrink-0"></span>
                             <span>靛青</span>
@@ -261,10 +272,13 @@
             <div class="dashboard-shell custom-scrollbar">
                 <header class="dashboard-header">
                     <div class="dashboard-heading">
-                        <span class="dashboard-heading-icon" aria-hidden="true"><i class="fa-solid fa-wand-magic-sparkles"></i></span>
-                        <div>
-                            <h1 id="dashboardTitle">积累好题，轻松备课</h1>
-                            <p>管理题目、编排试卷，让日常教学准备更有条理。</p>
+                        <div class="studio-kicker">QSMITH &nbsp; / &nbsp; 备课空间</div>
+                        <h1 id="dashboardTitle">今天，从哪一步开始？</h1>
+                        <div class="dashboard-quick-actions" aria-label="快速开始">
+                            <button type="button" id="dashboardOpenBank" onclick="selectWorkspace('bank', '题库管理')"><i data-icon="books"></i>浏览题库</button>
+                            <button type="button" onclick="selectWorkspace('import', '导入中心')"><i data-icon="upload"></i>导入试卷</button>
+                            <button type="button" onclick="startManualQuestion()"><i data-icon="plus"></i>手动录入题目</button>
+                            <button type="button" onclick="selectWorkspace('paper', '智能组卷')"><i data-icon="paper"></i>智能组卷</button>
                         </div>
                     </div>
                 </header>
@@ -325,19 +339,6 @@
                                 </div>
                             </div>
                         </section>
-                        <section class="dashboard-quick-panel" aria-labelledby="dashboardQuickTitle">
-                            <div class="dashboard-panel-heading">
-                                <div>
-                                    <h2 id="dashboardQuickTitle">快速开始</h2>
-                                    <p>常用工作流直接进入下一步</p>
-                                </div>
-                            </div>
-                            <div class="dashboard-quick-actions">
-                                <button type="button" onclick="selectWorkspace('import', '导入中心')"><i class="fa-solid fa-file-import" aria-hidden="true"></i><span>导入 PDF 试卷</span></button>
-                                <button type="button" onclick="startManualQuestion()"><i class="fa-solid fa-plus" aria-hidden="true"></i><span>手动录入题目</span></button>
-                                <button type="button" onclick="selectWorkspace('paper', '智能组卷')"><i class="fa-solid fa-file-lines" aria-hidden="true"></i><span>创建试卷草稿</span></button>
-                            </div>
-                        </section>
 
                         <section class="dashboard-activity-panel" aria-labelledby="dashboardActivityTitle">
                             <div class="dashboard-panel-heading">
@@ -379,10 +380,16 @@
                             </div>
                         </div>
                     </div>
-                    <button type="button" class="bank-filter-toggle" aria-expanded="false" aria-controls="bankFilterFields" onclick="toggleBankFilters()"><i class="fa-solid fa-filter" aria-hidden="true"></i><span id="bankFilterToggleText">筛选</span></button>
+                    <div class="bank-quick-filters">
+                        <select aria-label="快捷筛选学段" data-filter="filterCompulsory"></select>
+                        <select aria-label="快捷筛选题型" id="bankQuickType" data-filter="filterType"></select>
+                        <select aria-label="快捷筛选难度" data-filter="filterDifficulty"></select>
+                        <select aria-label="快捷筛选来源" data-filter="filterExamType"></select>
+                        <button type="button" class="bank-filter-toggle" aria-expanded="false" aria-controls="bankFilterFields" onclick="toggleBankFilters()"><i data-icon="filter"></i><span id="bankFilterToggleText">筛选</span></button>
+                    </div>
                     <div class="bank-search-row relative">
                         <span class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                            <i class="fa-solid fa-magnifying-glass text-slate-400 text-xs"></i>
+                            <i data-icon="search"></i>
                         </span>
                         <input type="text" id="searchInput" aria-label="搜索题库" placeholder="搜索题干、解析、来源或标签（#题号）…"
                                class="glass-input w-full pl-8 pr-4 py-1.5 text-xs rounded-xl">
@@ -393,13 +400,10 @@
                             <span>教学目标</span>
                         </button>
                     </div>
-                    <div id="bankViewSwitcher" class="ui-seg bank-view-switcher" role="group" aria-label="题库列表视图">
-                        <button type="button" data-bank-view="card" aria-pressed="true" onclick="setBankViewMode('card')">卡片</button>
-                        <button type="button" data-bank-view="compact" aria-pressed="false" onclick="setBankViewMode('compact')">紧凑</button>
-                        <button type="button" data-bank-view="table" aria-pressed="false" onclick="setBankViewMode('table')">表格</button>
-                    </div>
-                    <div class="bank-management-actions"><button type="button" onclick="openNewQuestionEditor()" class="glass-btn-primary bank-create-btn flex items-center justify-center space-x-1.5 rounded-xl font-medium text-xs">
-                            <i class="fa-solid fa-plus text-[10px]"></i>
+                    <div class="bank-management-actions">
+                        <button type="button" class="bank-import-btn" onclick="selectWorkspace('import', '导入中心')"><i data-icon="upload"></i>导入试题</button>
+                        <button type="button" onclick="openNewQuestionEditor()" class="glass-btn-primary bank-create-btn flex items-center justify-center space-x-1.5 rounded-xl font-medium text-xs">
+                            <i data-icon="plus"></i>
                             <span>新建题目</span>
                         </button></div>
                 </header>
@@ -616,6 +620,11 @@
                             <option value="asc">正序排列</option>
                         </select>
                     </label>
+                    <div id="bankViewSwitcher" class="ui-seg bank-view-switcher" role="group" aria-label="题库列表视图">
+                        <button type="button" data-bank-view="card" title="卡片" aria-label="卡片" aria-pressed="true" onclick="setBankViewMode('card')"><i data-icon="cards"></i></button>
+                        <button type="button" data-bank-view="compact" title="紧凑" aria-label="紧凑" aria-pressed="false" onclick="setBankViewMode('compact')"><i data-icon="list"></i></button>
+                        <button type="button" data-bank-view="table" title="表格" aria-label="表格" aria-pressed="false" onclick="setBankViewMode('table')"><i data-icon="table"></i></button>
+                    </div>
                 </div>
             </div>
 
@@ -650,6 +659,23 @@
                 <!-- Injected dynamically -->
             </div>
         </section>
+
+        <aside id="bankBasket" aria-label="选题篮">
+            <div class="basket-hero">
+                <h3><i data-icon="basket"></i> 选题篮</h3>
+                <div class="basket-total" aria-live="polite"><strong id="bankBasketCount">0</strong> 题 <strong id="bankBasketScore">0</strong> 分</div>
+                <button type="button" id="bankBasketToggle" aria-expanded="false" aria-controls="bankBasketBody">展开 ↑</button>
+            </div>
+            <div id="bankBasketBody">
+                <h4>难度分布</h4>
+                <div class="basket-distribution" aria-hidden="true"><span></span><span></span><span></span></div>
+                <div class="basket-legend"><span>简单 <b id="bankBasketEasy">0</b></span><span>中等 <b id="bankBasketMedium">0</b></span><span>较难 <b id="bankBasketHard">0</b></span></div>
+                <div class="basket-list-heading"><h4>已选试题</h4><button type="button" id="bankBasketClear" onclick="clearCart()" disabled>清空</button></div>
+                <ol id="bankBasketList"></ol>
+                <p id="bankBasketStatus" role="status"></p>
+                <button type="button" id="bankBasketPaper" onclick="selectWorkspace('paper', '智能组卷')">进入组卷台 <i data-icon="arrow"></i></button>
+            </div>
+        </aside>
 
         <!-- Shared resizer: adjusts the question list and detail panes together. -->
         <div id="resizer-1" class="bank-split-resizer" role="separator" tabindex="0"
@@ -1417,29 +1443,17 @@
         <section id="recordsWorkspaceSection" class="records-workspace hidden w-full h-full overflow-hidden" aria-labelledby="recordsWorkspaceTitle">
             <div class="records-workspace-shell">
                 <header class="records-workspace-header">
-                    <div class="workspace-context-heading records-workspace-heading">
+                    <div class="records-overview records-workspace-heading">
                         <span class="records-workspace-heading-icon" aria-hidden="true"><i class="fa-solid fa-clock-rotate-left"></i></span>
                         <div>
-                            <h2 id="recordsWorkspaceTitle">试卷记录</h2>
-                            <p>按标题查找试卷，继续编辑或导出</p>
+                            <h2 id="recordsWorkspaceTitle">已保存 <span id="savedPaperTotalCount" aria-live="polite">0</span> 份试卷</h2>
+                            <p>可继续编辑或导出。删除记录不会影响题库题目。</p>
                         </div>
                     </div>
                     <div class="records-workspace-actions">
-
-
+                        <button type="button" class="records-primary-action" onclick="selectWorkspace('paper', '智能组卷')"><i data-icon="paper"></i>进入组卷台</button>
                     </div>
                 </header>
-
-                <div class="records-overview" aria-live="polite">
-                    <div class="records-overview-card records-overview-card-primary">
-                        <span class="records-overview-icon" aria-hidden="true"><i class="fa-solid fa-box-archive"></i></span>
-                        <div><small>已保存试卷</small><strong><span id="savedPaperTotalCount">0</span> 份</strong></div>
-                    </div>
-                    <div class="records-overview-card">
-                        <span class="records-overview-icon" aria-hidden="true"><i class="fa-solid fa-shield-halved"></i></span>
-                        <div><small>数据说明</small><strong>删除记录不会影响题库题目</strong></div>
-                    </div>
-                </div>
 
                 <section class="records-list-panel" aria-labelledby="recordsListTitle">
                     <div class="records-list-heading">

@@ -699,12 +699,13 @@ function renderSubKnowledgeBadges(value, compact = false) {
 }
 async function loadSubKnowledgeCatalog() {
     const request = ++subKnowledgeCatalogRequest;
+    const course = window.QSmithCourse?.active;
     const response = await fetch(window.QSmithCourse
         ? window.QSmithCourse.withQuery('/api/config/sub-knowledge')
         : '/api/config/sub-knowledge');
     if (!response.ok) throw new Error('细分知识点目录加载失败');
     const data = await response.json();
-    if (request !== subKnowledgeCatalogRequest) return null;
+    if (request !== subKnowledgeCatalogRequest || course !== window.QSmithCourse?.active) return null;
     const previousVersion = window.activeCurriculumVersion || window.editorCurriculumVersion;
     const nextVersion = typeof data.version_code === 'string' ? data.version_code : '';
     if (!nextVersion) throw new Error('教材版本信息缺失');
@@ -2030,7 +2031,24 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             });
             host.hidden = !host.childNodes.length;
         }
+        const bankQuickFilters = document.querySelectorAll('.bank-quick-filters select[data-filter]');
+        bankQuickFilters.forEach(shortcut => {
+            const source = document.getElementById(shortcut.dataset.filter);
+            const syncOptions = () => {
+                shortcut.replaceChildren(...Array.from(source.children, option => option.cloneNode(true)));
+                shortcut.value = source.value;
+            };
+            syncOptions();
+            new MutationObserver(syncOptions).observe(source, {childList: true, subtree: true});
+            shortcut.addEventListener('change', () => {
+                source.value = shortcut.value;
+                source.dispatchEvent(new Event('change', {bubbles: true}));
+            });
+        });
         function updateBankFilterSummary() {
+            bankQuickFilters.forEach(shortcut => {
+                shortcut.value = document.getElementById(shortcut.dataset.filter).value;
+            });
             const label = document.getElementById('bankFilterToggleText');
             const clear = document.getElementById('clearBankFiltersBtn');
             if (!label || !clear) return;
@@ -2106,7 +2124,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             '#bankFilterFields, .bank-filter-toggle, .bank-filter-toolbar, #sidebarTopPanel, #mb-kp-picker-bank',
             restoreFocus => setBankFiltersOpen(false, restoreFocus), fitBankFilterPopover);
         function showBankDetail() {
-            if (!window.matchMedia('(max-width: 960px)').matches || document.body.dataset.workspace !== 'bank') return;
+            if (document.body.dataset.workspace !== 'bank') return;
             setBankFiltersOpen(false);
             document.getElementById('bankWorkspaceSection').classList.add('bank-detail-open');
             const back = document.querySelector('.bank-detail-back');
@@ -2128,7 +2146,13 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
         function setBankViewMode(mode, persist = true) {
             const resolved = resolveBankViewMode(mode);
             const list = document.getElementById('questionsList');
-            if (list) list.dataset.view = resolved;
+            if (list) {
+                list.dataset.view = resolved;
+                list.querySelectorAll('.bank-cart-toggle').forEach(button => {
+                    const card = button.closest('.bank-question-card');
+                    card.querySelector(resolved === 'card' ? '.bank-question-meta' : '.bank-question-badges').append(button);
+                });
+            }
             document.querySelectorAll('#bankViewSwitcher button[data-bank-view]').forEach(btn => {
                 btn.setAttribute('aria-pressed', String(btn.dataset.bankView === resolved));
             });
@@ -2155,7 +2179,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             setupRealtimePreviews();
             backupEditorState(null, null);
             updateDraftCountBadge();
-            loadQuestions();
+            if (!window.QSmithCourse) loadQuestions();
         }, { once: true });
         document.addEventListener('input', event => {
             if (event.target.closest && event.target.closest('#editorSection')) refreshEditorFeedback();
@@ -3202,6 +3226,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             cancelPendingSidebarSearch();
             if (typeof updateBankFilterSummary === 'function') updateBankFilterSummary();
             const loadSequence = ++bankQuestionsLoadSequence;
+            const requestedCourse = window.QSmithCourse?.active;
             if (bankQuestionsRetryTimer) {
                 clearTimeout(bankQuestionsRetryTimer);
                 bankQuestionsRetryTimer = null;
@@ -3266,7 +3291,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                     return r.json();
                 })
                 .then(payload => {
-                    if (loadSequence !== bankQuestionsLoadSequence) return;
+                    if (loadSequence !== bankQuestionsLoadSequence || requestedCourse !== window.QSmithCourse?.active) return;
                     if (!payload || !Array.isArray(payload.items)) {
                         throw new Error('题库分页响应格式无效');
                     }
@@ -3320,6 +3345,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                         const itemCard = document.createElement('div');
                         itemCard.className = `question-card bank-question-card flex flex-col select-none group relative ${EditorState.questionId === item.id ? 'active' : ''}`;
                         itemCard.dataset.id = item.id;
+                        itemCard.dataset.kind = item.question_type;
                         
                         const cleanContent = parseMarkdownWithMath(item.content || '', item.image_layouts || {});
                         const examTagClass = item.exam_type === 'real_exam'
@@ -3375,12 +3401,13 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                                     <span class="bank-question-id">#${window.QSmithSafe.escapeText(item.seq_num)}</span>
                                     <span class="ui-tag ui-tag-ac bank-question-chapter" title="${window.QSmithSafe.escapeAttribute(categoryPath)}">${window.QSmithSafe.escapeText(chapterLabel)}</span>
                                     <span class="bank-question-type ui-tag ui-tag-muted shrink-0">${window.QSmithSafe.escapeText(typeText)}</span>
-                                    <span class="ui-tag ${examTagClass} bank-question-exam shrink-0">${window.QSmithSafe.escapeText(examTypeLabel(item.exam_type))}</span>
+                                    <span class="ui-tag ${examTagClass} bank-question-exam shrink-0" data-exam="${window.QSmithSafe.escapeAttribute(item.exam_type || '')}">${window.QSmithSafe.escapeText(examTypeLabel(item.exam_type))}</span>
                                     <span class="ui-tag ${qualityClass} bank-question-quality shrink-0">${window.QSmithSafe.escapeText(qualityLabel)}</span>
                                 </div>
                                 <div class="bank-question-badges flex items-center gap-1.5 justify-end flex-wrap ml-2">
                                     <div class="bank-question-tags">${tagsHtml}</div>
                                     ${difficultyBadge}
+                                    <button type="button" class="bank-cart-toggle" data-question-id="${item.id}" aria-pressed="false">加入选题篮</button>
                                     <time class="bank-question-time" title="录入于 ${window.QSmithSafe.escapeText(formatChineseDate(item.created_at))}">${window.QSmithSafe.escapeText(String(item.created_at || '').slice(0, 10))}</time>
                                     <button type="button" aria-label="删除题目" onclick="event.stopPropagation(); deleteQuestion(${item.id})" class="bank-card-delete-btn opacity-0 group-hover:opacity-100" title="删除">
                                         <i class="fa-solid fa-trash-can text-[11px]" aria-hidden="true"></i>
@@ -3391,11 +3418,18 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                             <div class="bank-question-meta flex justify-between items-center">
                                 <span class="truncate max-w-[220px]" title="${window.QSmithSafe.escapeAttribute(categoryPath)}"><i class="fa-solid fa-folder-open mr-1" aria-hidden="true"></i>${window.QSmithSafe.escapeText(categoryPath)}</span>
                                 <span class="bank-question-source">${window.QSmithSafe.escapeText(item.source ? item.source.substring(0, 18) : '本地录入')}</span>
+                                <button type="button" class="bank-read-detail"><i class="fa-regular fa-eye" aria-hidden="true"></i> 查看详情</button>
                             </div>
                             ${renderSubKnowledgeBadges(item.sub_knowledge, true)}
                         `;
                         
                         renderKnowledgePointBadges(itemCard, item.knowledge_points || [], KnowledgePointState.filter('bank'), true);
+                        const cartButton = itemCard.querySelector('.bank-cart-toggle');
+                        if (qListContainer.dataset.view === 'card') itemCard.querySelector('.bank-question-meta').append(cartButton);
+                        cartButton.addEventListener('click', event => {
+                            event.stopPropagation();
+                            window.toggleBankCartItem(item);
+                        });
                         const selectionCheckbox = itemCard.querySelector('.bank-question-select');
                         if (selectionCheckbox) {
                             selectionCheckbox.addEventListener('click', event => event.stopPropagation());
@@ -3431,6 +3465,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                     });
 
                     updateBankBatchUi();
+                    window.syncBankCartButtons?.();
                     if (shouldAutoSelectFirstQuestion) {
                         // Initial list hydration is background work, not a
                         // user selection; avoid showing a success toast on

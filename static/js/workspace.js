@@ -76,13 +76,29 @@
         }
 
         const target = workspaceIds.includes(workspaceId) ? workspaceId : 'bank';
-        if (target === 'bank') window.closeBankDetail?.();
+        if (target === 'bank') {
+            window.closeBankDetail?.();
+            window.refreshBankBasket?.();
+        }
         for (const id of workspaceIds) {
             document.getElementById(`${id}WorkspaceSection`)?.classList.toggle('hidden', id !== target);
         }
-        if (target === 'dashboard') window.loadDashboardData?.();
+        if (target === 'dashboard' && (!window.QSmithCourse || window.QSmithCourse.active)) window.loadDashboardData?.();
         if (target === 'paper') window.renderPaperWorkspace?.();
     };
+
+    const navSizeToggle = document.getElementById('navSizeToggle');
+    const appNavigation = document.getElementById('appNavigation');
+    appNavigation.querySelectorAll('.app-nav-item').forEach(button => {
+        button.title = button.querySelector('span').textContent.trim();
+    });
+    navSizeToggle.addEventListener('click', () => {
+        const collapsed = appNavigation.classList.toggle('is-compact');
+        navSizeToggle.title = collapsed ? '展开侧栏' : '收起侧栏';
+        navSizeToggle.setAttribute('aria-expanded', String(!collapsed));
+        navSizeToggle.setAttribute('aria-label', navSizeToggle.title);
+        window.dispatchEvent(new Event('resize'));
+    });
 
     // Place the import center beside the other workspaces in the shared shell.
     const mainWorkspaceContainer = document.querySelector('#appContentShell > main');

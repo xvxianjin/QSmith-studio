@@ -2249,6 +2249,7 @@
 
         // Load Categories from Database to Autocomplete Selects
         function loadCategories(options = {}) {
+            const course = window.QSmithCourse?.active;
             const reloadCurrentQuestion = options.reloadCurrentQuestion === true;
             const retryCount = Number.isInteger(options.retryCount) ? options.retryCount : 0;
             return Promise.resolve(window.QSmithCourse?.ready?.() || null)
@@ -2282,6 +2283,7 @@
                     ]);
                 })
                 .then(async ([data, topicPayload]) => {
+                    if (course !== window.QSmithCourse?.active) return;
                     questionTopics = Array.isArray(topicPayload?.topics) ? topicPayload.topics.filter(topic => typeof topic === 'string') : [];
                     window.questionTopics = questionTopics;
                     populateQuestionTopicOptions();
@@ -2290,6 +2292,7 @@
                     window.systemMetadata = systemMetadata;
                     const subdivisions = typeof window.loadSubKnowledgeCatalog === 'function'
                         ? await window.loadSubKnowledgeCatalog() : null;
+                    if (course !== window.QSmithCourse?.active) return;
                     populateCategoryDropdowns();
                     window.QSmithDocumentImportSession?.refreshCatalogs();
                     window.refreshParsedClassificationReviews?.();
@@ -2310,10 +2313,13 @@
                     }
                 })
                 .catch(err => {
+                    if (course !== window.QSmithCourse?.active) return;
                     console.error('加载分类目录树或元数据配置发生异常:', err);
                     if (retryCount < 3) {
                         console.warn(`[Auto-Retry] 正在尝试第 ${retryCount + 1} 次自适应重新加载数据...`);
-                        setTimeout(() => loadCategories({ ...options, retryCount: retryCount + 1 }), 1500);
+                        setTimeout(() => {
+                            if (course === window.QSmithCourse?.active) loadCategories({ ...options, retryCount: retryCount + 1 });
+                        }, 1500);
                     } else {
                         showToast('系统正在连接或初始化后台，加载分类及大纲数据失败，请刷新重试', 'error');
                     }
@@ -3742,8 +3748,8 @@
 
         // Global Theme Color and Dark Mode Management
         window.changeTheme = function(themeName, save = true) {
-            const themes = ['theme-indigo', 'theme-obsidian', 'theme-violet', 'theme-emerald', 'theme-ocean', 'theme-amber', 'theme-crimson'];
-            const resolvedTheme = themes.includes(`theme-${themeName}`) ? themeName : 'indigo';
+            const themes = ['theme-ink', 'theme-indigo', 'theme-obsidian', 'theme-violet', 'theme-emerald', 'theme-ocean', 'theme-amber', 'theme-crimson'];
+            const resolvedTheme = themes.includes(`theme-${themeName}`) ? themeName : document.documentElement.dataset.defaultTheme;
             
             // Remove all themes from document root and body
             themes.forEach(t => {
@@ -3761,6 +3767,7 @@
             const nameSpan = document.getElementById('currentThemeName');
             if (dot && nameSpan) {
                 const colorMap = {
+                    'ink': '#087c64',
                     'indigo': '#4f46e5',
                     'obsidian': '#0f172a',
                     'violet': '#8b5cf6',
@@ -3774,7 +3781,7 @@
             }
             
             // Update check marks
-            const themesOnly = ['indigo', 'obsidian', 'violet', 'ocean', 'emerald', 'amber', 'crimson'];
+            const themesOnly = themes.map(theme => theme.slice(6));
             themesOnly.forEach(t => {
                 const check = document.getElementById(`check-${t}`);
                 if (check) {
@@ -3856,6 +3863,7 @@
 
         function getThemeChineseName(themeName) {
             const names = {
+                'ink': '松墨',
                 'indigo': '靛青',
                 'obsidian': '曜石黑',
                 'violet': '罗兰紫',
@@ -3892,8 +3900,8 @@
         }
 
         function initTheme() {
-            let savedTheme = 'indigo';
-            try { savedTheme = localStorage.getItem('theme-color') || 'indigo'; } catch (e) {}
+            let savedTheme;
+            try { savedTheme = localStorage.getItem('theme-color'); } catch (e) {}
             window.changeTheme(savedTheme, false);
             applyDarkModeState(resolveDarkModePreference());
 
@@ -3914,7 +3922,7 @@
 
         document.addEventListener('DOMContentLoaded', () => {
             fetchConfigStatus();
-            loadCategories();
+            if (!window.QSmithCourse) loadCategories();
         }, { once: true });
 
         // Initialize theme and check update on DOMContentLoaded

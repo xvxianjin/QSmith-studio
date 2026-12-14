@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>QSmith Studio · 松墨</title>
+  <link rel="stylesheet" href="../../static/lib/katex/katex.min.css">
+  <link rel="stylesheet" href="ink.css">
+  <script defer src="../../static/lib/katex/katex.min.js"></script>
+  <script defer src="../../static/js/studio-icons.js"></script>
+  <script defer src="examples.js"></script>
+  <script defer src="ink.js"></script>
+</head>
+<body>
+  <button class="shade" hidden data-action="close" aria-label="关闭侧栏"></button>
+  <nav id="navigation" aria-label="主导航">
+    <div class="brand">
+      <svg width="38" height="38" viewBox="0 0 40 40" aria-hidden="true">
+        <path fill="#94efd0" d="M19 2a17 17 0 1 0 0 34h18L22 21h-8l9 9A11.6 11.6 0 1 1 30 21l5 5A17 17 0 0 0 19 2Z"/>
+        <path fill="#fff" d="M14 21h9l14 15h-9Z"/>
+      </svg>
+      <span>QSmith<small>STUDIO</small></span>
+    </div>
+    <button class="course" data-action="courses">
+      <span id="symbol">ƒx</span><span id="course"></span><i data-icon="switch"></i>
+    </button>
+    <div class="caption">工作空间</div>
+    <button data-action="bank"><i data-icon="books"></i>试题库</button>
+    <button data-action="import"><i data-icon="upload"></i>导入中心</button>
+    <button data-action="paper"><i data-icon="paper"></i>组卷台</button>
+    <button data-action="history"><i data-icon="history"></i>试卷记录</button>
+    <div class="caption folders">收藏夹<button data-action="folder" aria-label="新建收藏夹"><i data-icon="plus"></i></button></div>
+    <div id="folders"></div>
+    <div class="hills" aria-hidden="true"></div>
+    <div class="profile">
+      <span class="avatar">林</span>
+      <div>林老师<small>本地演示</small></div>
+      <button data-action="settings" aria-label="显示设置"><i data-icon="settings"></i></button>
+    </div>
+  </nav>
+  <main>
+    <header>
+      <button class="mobile" data-action="menu" aria-label="打开导航"><i data-icon="menu"></i></button>
+      <h1 id="title"></h1>
+      <div class="actions" id="actions"></div>
+    </header>
+    <div class="workspace">
+      <section id="bank">
+        <div class="search">
+          <i data-icon="search"></i>
+          <input id="query" aria-label="搜索试题" type="search" placeholder="搜索题干、知识点、来源或 #题号" autocomplete="off">
+          <kbd>Ctrl K</kbd>
+        </div>
+        <div class="filters" id="filters"></div>
+        <div class="results">
+          <span id="count" aria-live="polite"></span>
+          <label class="sort"><i data-icon="sort"></i><span id="orderLabel"></span>
+            <select id="order" aria-label="排序方式">
+              <option>最新录入</option><option>由易到难</option><option>由难到易</option><option>分值优先</option>
+            </select>
+          </label>
+          <div class="switch">
+            <button data-action="cards" aria-label="题卡视图"><i data-icon="cards"></i></button>
+            <button data-action="compact" aria-label="紧凑视图"><i data-icon="list"></i></button>
+          </div>
+        </div>
+        <div id="questions"></div>
+      </section>
+      <section id="page" hidden></section>
+      <aside id="basket" aria-label="选题篮"></aside>
+    </div>
+  </main>
+  <button class="floating" data-action="basket"></button>
+  <dialog aria-labelledby="modalTitle">
+    <div class="dialogHead"><h2 id="modalTitle"></h2><button data-action="close" aria-label="关闭"><i data-icon="close"></i></button></div>
+    <div id="modalContent"></div>
+  </dialog>
+  <div id="message" role="status"></div>
+</body>
+</html>

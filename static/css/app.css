@@ -2228,10 +2228,6 @@ button, a, input, select, textarea {
 
 /* Small screens (tablets) */
 @media (max-width: 1024px) {
-    #sidebarSection {
-        width: 260px !important;
-    }
-
     /* Stack editor/preview vertically on tablets */
     .md\:grid-cols-2 {
         grid-template-columns: 1fr;

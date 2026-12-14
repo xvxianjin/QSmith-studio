@@ -164,10 +164,10 @@
             container.innerHTML = `
                 <div class="dashboard-action-empty">
                     <span class="dashboard-action-empty-icon" aria-hidden="true"><i class="fa-solid fa-circle-check"></i></span>
-                    <strong>题库整理得很完整</strong>
-                    <span>当前课程已有 ${formatCount(ready)} 道题具备基本组卷条件。</span>
-                    <button type="button" class="dashboard-link-action" onclick="selectWorkspace('paper', '智能组卷')">
-                        去创建试卷 <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+                    <strong>${total ? '题库整理得很完整' : '从第一道题开始'}</strong>
+                    <span>${total ? `当前课程已有 ${formatCount(ready)} 道题具备基本组卷条件。` : '导入现有试卷，或手动录入一道题。'}</span>
+                    <button type="button" class="dashboard-link-action" onclick="${total ? "selectWorkspace('paper', '智能组卷')" : 'startManualQuestion()'}">
+                        ${total ? '去创建试卷' : '手动录题'} <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
                     </button>
                 </div>`;
             return;

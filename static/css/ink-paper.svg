@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 140" fill="none">
+  <defs>
+    <linearGradient id="sheet" x2=".25" y2="1">
+      <stop stop-color="white"/><stop offset="1" stop-color="#ebfaf5"/>
+    </linearGradient>
+    <linearGradient id="folder" x2="1" y2="1">
+      <stop stop-color="#7fdabe"/><stop offset="1" stop-color="#21967d"/>
+    </linearGradient>
+    <filter id="shadow" x="-50%" y="-40%" width="200%" height="200%">
+      <feDropShadow dx="1" dy="5" stdDeviation="4" flood-color="#1b695a" flood-opacity=".22"/>
+    </filter>
+  </defs>
+  <path d="M20 83C0 33 155 10 168 46S40 136 20 83Z" stroke="#6fb9a4" stroke-dasharray="3 5"/>
+  <g transform="translate(51 14) rotate(14 43 52) skewX(-9)" filter="url(#shadow)">
+    <rect x="3" y="10" width="83" height="96" rx="7" fill="#19765f"/>
+    <rect x="3" y="7" width="83" height="96" rx="7" fill="url(#folder)"/>
+    <rect x="9" y="6" width="71" height="89" rx="3" fill="#afddce"/>
+    <rect x="9" y="3" width="71" height="89" rx="3" fill="white"/>
+    <rect x="9" y="0" width="71" height="90" rx="3" fill="#c8e8df"/>
+    <path d="M12-4H67L80 9V83Q80 86 77 86H12Q9 86 9 83V-1Q9-4 12-4Z" fill="url(#sheet)"/>
+    <path d="M67-4V6Q67 9 70 9H80Z" fill="#addccc"/>
+    <g stroke-linecap="round" stroke-width="3">
+      <path d="M20 11H45" stroke="#228f75"/>
+      <path d="M20 19H57M20 27H50M20 65H59M20 73H47" stroke="#b6dbcf"/>
+      <path d="M20 53H57M30 36V57" stroke="#b6dbcf" stroke-width="1.4"/>
+      <path d="M21 39Q34 74 54 33" stroke="#3cb391" stroke-width="2"/>
+    </g>
+  </g>
+  <g transform="translate(143 40) rotate(39)" filter="url(#shadow)">
+    <rect width="14" height="74" rx="4" fill="#cf7830"/>
+    <rect width="10" height="74" rx="3" fill="#ffbd4f"/>
+    <path d="M3 12V71" stroke="#ffe4a4" stroke-width="3"/>
+    <path d="M0 6H14V13H0Z" fill="#246a5c"/>
+    <path d="M0 72L7 90L14 72Z" fill="#ffe4bf"/>
+    <path d="M4 83L7 91L10 83Z" fill="#174d43"/>
+  </g>
+  <path d="M32 25Q32 33 40 33Q32 33 32 41Q32 33 24 33Q32 33 32 25ZM147 93Q147 100 154 100Q147 100 147 107Q147 100 140 100Q147 100 147 93Z" fill="#37b398"/>
+  <circle cx="124" cy="18" r="3" fill="#efae41"/>
+</svg>
