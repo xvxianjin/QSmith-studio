@@ -1,38 +1,94 @@
-# QSmith Studio - 本地化多学科题库与组卷排版工作台
+# QSmith Studio
 
-[中文](README.md) | [English](README_EN.md)
+**面向高中数学与物理教师的本地题库与智能组卷工作台**
 
-## 项目介绍
+把历次试卷整理成自己的教学资源，让好题找得到、改得动、用得上。
 
-**QSmith Studio** 是一个完全运行在自己电脑上的轻量级、半自动化多学科题库与组卷排版工作台，面向中学数学和物理教师。它把题目采集、分类、检索、AI 辅助解题、A4 组卷和 PDF/Word/LaTeX 导出放在同一个本地网页里，数据保存在本机 SQLite，无需部署云端题库服务。AI 功能会将任务所需的文字或图片发送到你配置的外部 API，并可能产生服务商费用。
+简体中文 · [English](README_EN.md) · [快速开始](#快速开始) · [用户手册](docs/user/index.md) · [问题反馈](https://github.com/xvxianjin/QSmith-studio/issues)
 
-默认以数学为主，同时支持国内高中物理和 AP Physics C 力学、电磁学。四门课程可在网页内切换；物理题可以录入、检索、分类、组卷、备份和分享。课程目录、省份组和版本边界见[支持的课程与范围](docs/user/courses.md)。
+QSmith Studio 将试卷导入、图文校对、知识点分类、选题和排版放在同一套工作流程中。备课时按教学目标找题，出卷时调整题序、分值和答题空间，完成后导出 PDF、可编辑的 Word 文档或 LaTeX 源码包。题库与试卷保存在本机，可以长期积累、反复使用。
 
-- **多格式导入**：Word、PDF、LaTeX、Markdown 试卷，以及单题截图；支持 OMML/MathType 公式、表格、原图和 PDF 配图定位。
-- **题库与知识点**：六套数学教材独立定位，教材位置和主要/辅助考查知识点分开保存，支持组合筛选与题号检索。
-- **AI 辅助**：接入 DeepSeek、硅基流动、阿里云百炼，完成识图、拆卷、分类、解题和 TikZ 几何绘图。
-- **组卷排版**：A4 仿真画布，拖拽排序，解答题留白 0–30 cm，一键切换 A3 答题卡和高考 19 题预设。
-- **导出与诊断**：高清 PDF、可编辑公式 Word、完整 LaTeX 源码包；导出前可查看实际 PDF 分页和缺字诊断。
-- **数据与分享**：完整备份、恢复、题库分享 ZIP、命令行检索和只读 Agent 取题接口。
-- **本地优先**：前端使用原生 JavaScript，无构建步骤，提供浅色与深色工作台主题及 `Ctrl+K` 命令面板；AI 任务通过你配置的外部 API 工作。
+![真实物理题在题库中的展示，包含质子疗法示意图、根式与分式选项，以及选题篮](docs/images/screenshot2.png)
 
-## 界面展示
+*当前界面实拍。题目选自维护者本地收录的《树德中学高2025级高二上学期半期测试物理试题》，保留原题图和公式。题目与数量反映截图时的本机题库，不代表源码或下载包附带题库。*
 
-截图展示 AP Physics C 力学课程下的操作界面。截图中的题目和统计数据用于演示，不随源码附带。
+## 为日常备课解决哪些问题
 
-![QSmith Studio 工作台与课程切换](docs/images/screenshot1.png)
+| 教学中的常见需求 | 在 QSmith Studio 中完成 |
+| --- | --- |
+| 收藏了许多试卷，希望逐题整理、以后复用 | 导入 PDF、Word、LaTeX 或单题截图，拆成可编辑题卡，核对后保存题干、配图、解析与来源。 |
+| 想找“板块模型”“动态平衡”等专题练习 | 按教材章节、知识点和教学专题检索，再组合题型、难度、来源及包含或排除的关键词。 |
+| 准备不同层次的课堂练习或阶段测验 | 手动选题或让 AI 按教学要求辅助选题，在选题篮查看题数、总分和难度分布。 |
+| 带图题、长公式和答题空间难以排整齐 | 在 A4 画布上预览，拖动题目与插图，调整分值、图的位置和留白，再检查实际 PDF。 |
+| 下次还要改这份卷子，或交给同组老师 | 保存试卷继续编辑，导出 Word 或 LaTeX，按需通过题库分享包交换题目、配图与分类。 |
 
-![QSmith Studio 题库管理与题目详情](docs/images/screenshot2.png)
+## 带图试题与复杂公式，整理后仍然可以编辑
 
-![QSmith Studio 导入中心与拆题结果审查](docs/images/screenshot3.png)
+整卷导入支持 **PDF、Word 和 LaTeX**，也提供 Markdown 导入与单题截图识别。PDF 的智能图文提取会处理文字、公式和配图，并核对图片归属。Word 导入支持 OMML 与 MathType 公式转换，保留表格和原图，无需安装 Office 或 MathType。
 
-![QSmith Studio 智能组卷与试卷预览](docs/images/screenshot4.png)
+导入后的题卡支持逐项校对。公式可以点击修改并预览，也可以从 PDF 原页框选后重新识别。题干或选项识别不完整时，可以分别重识别，确认后再写入。不能可靠转换的 Word 公式保留预览图并提示核对，Markdown 拆题目前仍需谨慎使用。
 
-## 最短启动
+![真实题目的编辑窗口，左侧为可编辑题干，右侧同步显示公式与原题配图](docs/images/screenshot3.png)
 
-当前仓库尚未发布 QSmith Studio 的正式便携包；不要把上游项目的 Release 或 ZIP 当作本项目下载包。请按源码方式运行：
+*题库编辑器中的同一道带图题。题干、选项与公式可继续修改，插图支持拖拽等比缩放和位置调整。*
 
-要求 Python 3.10 及以上：
+答案和解析也可单独编辑，实时查看公式排版。需要补充解题过程时，可调用所配置的 AI 生成解析与教学反思，再由教师核对和修改。
+
+<details>
+<summary>查看真实题目的解析编辑与公式预览</summary>
+
+![质子疗法题的解析编辑，展示向心力、类平抛运动和动能定理的分式与根式推导](docs/images/solution-preview.png)
+
+*画面使用题库中已保存的解析，展示编辑与排版能力。*
+
+</details>
+
+[了解识图、整卷导入与校对](docs/user/ocr-import.md)
+
+## 按老师的教学思路找题
+
+**教材位置和考查知识点分别管理。** 同一道题可以对应多个章节，记录主要考查目标与辅助方法。数学提供六套教材目录，切换教材后保留各自的定位，方便跨版本备课。
+
+- **用熟悉的专题名称检索。** 物理支持“动态平衡”“滑块与木板”“传送带问题”等专题，也识别“板块模型”等常见别名。
+- **把条件组合起来。** 按章节、题型、难度、来源筛选，进一步指定题干、解析、教师评析、标签中必须包含或排除的内容。
+- **边看题，边完成选题。** 卡片、紧凑和表格视图适合不同浏览习惯，已选题目保留在选题篮中，切换筛选条件后可继续选题。
+- **给积累的题目留下教学经验。** 保存答案、解析、教师评析和关联题，后续备课可以直接查看和继续补充。
+
+[了解分类、专题与组合检索](docs/user/classify-search.md)
+
+## 从选题到成卷，随时查看排版效果
+
+选题篮与组卷台共用同一份选题。进入组卷台后，可以拖动调整顺序、设置每题分值、修改标题与备注，并为解答题设置答题留白。带图题可调整插图大小与位置，选择题选项按宽度自动适配。
+
+![真实物理题的组卷界面，左侧为质子疗法题，右侧为带电路图与伏安特性曲线的 A4 试卷预览](docs/images/screenshot4.png)
+
+*从真实题库选出 3 道题，编成《电场与力学综合练习》。左侧检查题目，右侧查看 A4 模拟排版，顶部提供 PDF 预览、Word 导出和 LaTeX 打包。最终分页以 PDF 预览为准。*
+
+**AI 选题可以围绕教学要求开展。** 指定教材范围、知识点、题型、难度梯度和题数，也可以填写考查要求、指定库内参考卷。系统结合随程序保存的课标选摘给出选题说明，保留条目、页码和题文依据，供教师审阅。AI 不可用或任务条件不足时会明确提示使用本地规则补选，最终选题由教师确认。
+
+| 输出方式          | 适合的后续工作                     |
+| ------------- | --------------------------- |
+| **PDF**       | 本地 LaTeX 编译后检查实际分页与字形，用于打印。 |
+| **Word**      | 导出可编辑公式，便于在文字处理软件中继续调整和协作。  |
+| **LaTeX 源码包** | 保留源码，继续修改模板或在其他环境编译。        |
+
+[了解组卷、AI 选题与导出](docs/user/papers-export.md)
+
+## 让题库随着教学积累
+
+工作台集中显示当前课程的题库概况、易错题、最近保存的试卷和继续编辑入口。上次的作业可以接着改，整理好的题目也能进入下一次练习。
+
+![真实本地题库的工作台，显示题库概况、易错题和最近保存试卷的继续编辑入口](docs/images/screenshot1.png)
+
+支持 **国内高中数学、国内高中物理、AP Physics C 力学和电磁学** 四门课程。数学内置人教 A、人教 B、苏教、沪教、北师大和湘教六套教材目录。国内物理使用人教版课程目录，并提供部分省份组配置。各课程的目录范围和组卷限制见[课程说明](docs/user/courses.md)。
+
+题目、配图和试卷记录存储在本机。手动录入、检索与组卷无需 API 密钥。完整备份、题库分享包和外置存储支持长期维护个人教学资料，详见[升级与备份](docs/user/upgrade.md)、[题库分享](docs/user/cli.md)与[外置存储](docs/user/tiered-storage.md)。
+
+## 快速开始
+
+以下步骤适用于当前仓库源码。正式便携包的功能与安装方式以本项目对应发布说明为准。
+
+安装 Python 3.10 或更高版本及 Git 后运行以下命令。
 
 ```bash
 git clone https://github.com/xvxianjin/QSmith-studio.git
@@ -41,52 +97,23 @@ python -m pip install -r requirements.txt
 python -m uvicorn main:app --reload
 ```
 
-打开 `http://127.0.0.1:8000`。开发依赖、LaTeX/Pandoc、Word 导入、端口和容量配置见[快速开始与依赖](docs/user/quickstart.md)。
+浏览器打开 [http://127.0.0.1:8000](http://127.0.0.1:8000)，选择课程，即可开始整理题目。
 
-## 导航
+1. 点击「手动录入题目」体验编辑与公式预览，或配置模型后从「导入中心」试导入几页试卷。
+2. 在「题库管理」检索题目并加入选题篮。
+3. 点击「进入组卷台」，调整标题、分值和留白，保存试卷或导出。
 
-**用户文档**
+**按需准备附加服务与工具。** 识图、智能拆题、AI 分类、选题和解题会将任务所需文字或图片发送至所配置的外部服务，可能产生费用。本地 PDF 编译需要 LaTeX，可编辑 Word 公式导出需要 Pandoc，仅导出 LaTeX 源码包无需安装 LaTeX。配置方法见[安装与依赖](docs/user/quickstart.md)和[模型与 API 配置](docs/user/ai-models.md)。
 
-| 主题 | 内容 |
-|---|---|
-| [用户文档总览](docs/user/index.md) | 使用路径、项目信息、许可与交流群 |
-| [快速开始与依赖](docs/user/quickstart.md) | 便携包、源码、LaTeX、Pandoc、端口与容量 |
-| [支持的课程与范围](docs/user/courses.md) | 数学六套教材、AP Physics C、国内物理省份组 |
-| [模型与 API 配置](docs/user/ai-models.md) | 文本/识图/TikZ 模型、MinerU、中转站风险 |
-| [识图与文档导入](docs/user/ocr-import.md) | 单题识图、PDF 三种策略、Word 导入与失败恢复 |
-| [分类、知识点与检索](docs/user/classify-search.md) | 教材定位、主辅知识点、关键词筛选 |
-| [组卷与导出](docs/user/papers-export.md) | A4 排版、AI 选题、PDF 诊断、Word/LaTeX 导出 |
-| [升级、备份与回退](docs/user/upgrade.md) | 版本关系、Pillow 边界、数据库回退 |
-| [命令行工具](docs/user/cli.md) | 检索、Agent 取题、备份、数据清洗、题库分享 |
-| [可选外置存储](docs/user/tiered-storage.md) | macOS 外置盘、缓存、停用与回退 |
+## 文档与维护
 
-**架构文档**
+- [用户手册](docs/user/index.md) · [命令行工具](docs/user/cli.md) · [Agent 只读取题指南](docs/AI_DATABASE_GUIDE.md)
+- [架构总览](docs/architecture/index.md) · [模块职责](docs/architecture/modules.md) · [开发检查](docs/architecture/governance.md)
 
-| 主题 | 内容 |
-|---|---|
-| [架构文档总览](docs/architecture/index.md) | 当前结构与 AGENTS.md 的分工 |
-| [模块职责与分包](docs/architecture/modules.md) | 现有模块、各包 README 与 contract 入口 |
-| [前端脚本职责与加载顺序](docs/architecture/frontend.md) | 经典脚本的职责、实际加载顺序与依赖边界 |
-| [依赖方向与反向禁止](docs/architecture/dependencies.md) | 允许方向、禁止反向依赖、循环判定 |
-| [单一来源](docs/architecture/sources-of-truth.md) | 路径、版本、课程资源、文档边界 |
-| [发布与隐私边界](docs/architecture/release-privacy.md) | Git 跟踪、忽略清单、便携包白名单 |
-| [治理检查用法](docs/architecture/governance.md) | 命令、退出码、三类检查、CI |
-
-**模块规范**
-
-| 范围 | 文档 |
-|---|---|
-| 包根、版本、路径 | [qsmith/README.md](qsmith/README.md) · [contract](qsmith/contract.md) |
-| 应用装配、运行时、存储 | [app](qsmith/app/README.md) · [runtime](qsmith/runtime/README.md) · [storage](qsmith/storage/README.md) |
-| 课程、题目与导入 | [curriculum](qsmith/curriculum/README.md) · [questions](qsmith/questions/README.md) · [ingestion](qsmith/ingestion/README.md) |
-| 组卷、渲染、交换、AI | [papers](qsmith/papers/README.md) · [rendering](qsmith/rendering/README.md) · [exchange](qsmith/exchange/README.md) · [ai](qsmith/ai/README.md) |
-| 前端与脚本 | [static](static/README.md) · [scripts](scripts/README.md) |
-| 仓库级边界与文档入口 | [repo-boundaries](docs/architecture/repo-boundaries.md) · [用户文档](docs/user/index.md) |
+反馈问题时，请提供版本、启动方式和复现步骤，并移除密钥、个人信息及未授权的试卷内容。
 
 ## 来源与许可
 
-本项目基于 [JudgePeach/math-question-bank](https://github.com/JudgePeach/math-question-bank) 的 AGPLv3 项目独立维护。当前维护者对产品名称、代码结构、课程扩展、界面和文档进行了持续修改；保留原作者版权、许可证和必要的来源信息。本项目不代表上游，也不使用上游 Release 作为本项目发布物。
+QSmith Studio 基于 [JudgePeach/math-question-bank](https://github.com/JudgePeach/math-question-bank) 独立维护，采用 [GNU AGPLv3](LICENSE) 许可。项目保留上游版权与来源声明，主要修改涉及课程支持、界面、代码结构和文档，详见 [NOTICE](NOTICE)。本项目不代表上游，上游发布包不适用于 QSmith Studio。
 
-- [AI 只读取题指南](docs/AI_DATABASE_GUIDE.md)
-- [项目来源与修改声明](NOTICE)
-- [开源协议](LICENSE)
+截图中的试题和配图版权归原权利人所有，软件许可证不覆盖这些教学内容。

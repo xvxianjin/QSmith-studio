@@ -1,38 +1,94 @@
-# QSmith Studio - Localized Multi-Subject Question Bank & Exam Layout Workbench
+# QSmith Studio
 
-[中文](README.md) | [English](README_EN.md)
+**A local question bank and exam builder for high school mathematics and physics teachers**
 
-## Overview
+Build a teaching library from past papers. Find useful questions, adapt them, and use them again.
 
-**QSmith Studio** is a lightweight, semi-automated multi-subject question bank and exam layout workbench that runs entirely on your own computer, built for secondary-school mathematics and physics teachers. It brings question capture, classification, search, AI-assisted solving, A4 paper assembly and PDF/Word/LaTeX export into one local web app. Data is stored in a local SQLite database; no cloud-hosted question bank is required. AI features send the text or images needed for each task to your configured external API and may incur provider charges.
+[简体中文](README.md) · English · [Quick start](#quick-start) · [User guide](docs/user/index.md) · [Report an issue](https://github.com/xvxianjin/QSmith-studio/issues)
 
-Mathematics is the default, with domestic high-school physics and AP Physics C Mechanics and Electricity & Magnetism available alongside it. All four courses can be switched in the web interface; physics questions can be captured, searched, classified, assembled into papers, backed up and shared. See [Supported Courses and Scope](docs/user/courses.md) for curriculum outlines, province groups and version boundaries.
+QSmith Studio brings paper import, content review, concept tagging, question selection, and layout into one workflow. Find questions for a lesson, arrange their order, scores, and answer space, then export a PDF, an editable Word document, or a LaTeX source archive. Your questions and saved papers stay on your computer for future lessons.
 
-- **Multi-format import**: Word, PDF, LaTeX and Markdown papers, plus single-question screenshots; handles OMML/MathType formulas, tables, original figures and PDF figure localization.
-- **Question bank and knowledge points**: six mathematics curriculum outlines with independent placement, main and auxiliary knowledge points stored separately, combined filters and question-number search.
-- **AI assistance**: DeepSeek, SiliconFlow and Alibaba Cloud Bailian for OCR, paper splitting, classification, solving and TikZ geometry drawing.
-- **Paper assembly**: an A4 simulation canvas, drag-and-drop ordering, 0–30 cm answer space, one-click A3 answer sheet and the 19-question Gaokao preset.
-- **Export and diagnostics**: high-resolution PDF, editable-formula Word and a complete LaTeX source package, with real PDF pagination and missing-glyph diagnostics before delivery.
-- **Data and sharing**: full backup and restore, question-bank sharing ZIPs, command-line search and a read-only Agent API.
-- **Local first**: the frontend uses plain JavaScript with no build step, offering light and dark workbench themes plus a `Ctrl+K` command palette; AI tasks work through the external APIs you configure.
+![A real physics question with a proton therapy diagram, fractional and radical expressions, and a selection basket](docs/images/screenshot2.png)
 
-## Screenshots
+*Captured from the current interface. The question comes from a Shude High School physics midterm for the cohort entering in 2025, held in the maintainer’s local collection. Original figures and equations are retained. The questions and counts reflect the local library when captured and are not included with the source or downloads.*
 
-These screenshots show the interface with the AP Physics C: Mechanics course selected. The questions and statistics shown are demonstration content; the underlying question bank is not included with the source code.
+## Built around everyday teaching tasks
 
-![QSmith Studio dashboard and course selection](docs/images/screenshot1.png)
+| What you need to do | How QSmith Studio helps |
+| --- | --- |
+| Organize collected papers for future lessons | Import PDF, Word, LaTeX, or individual screenshots into editable question cards. Review and save the text, figures, solutions, and sources. |
+| Find practice on a particular teaching topic | Search by textbook chapter, concept, or topic, then combine question type, difficulty, source, and required or excluded keywords. |
+| Prepare differentiated practice or a unit test | Select questions manually or use AI to assist with your requirements. Track question count, total points, and difficulty distribution in the basket. |
+| Arrange figures, long equations, and answer space | Preview the A4 layout, reorder questions, resize and position figures, adjust scores and answer space, then check the compiled PDF. |
+| Revise a paper later or share material with colleagues | Resume saved papers, export Word or LaTeX, and exchange questions, figures, and classifications through library sharing packages. |
 
-![QSmith Studio question bank and question details](docs/images/screenshot2.png)
+## Keep illustrated questions and complex equations editable
 
-![QSmith Studio import center and parsed-question review](docs/images/screenshot3.png)
+Import complete papers in **PDF, Word, and LaTeX** formats, with additional support for Markdown and individual screenshots. The PDF image-and-text extraction workflow processes text, equations, and figures, then checks figure assignment. Word import converts OMML and MathType equations while retaining tables and original images, without requiring Office or MathType.
 
-![QSmith Studio paper assembly and preview](docs/images/screenshot4.png)
+Review the extracted cards before saving them. Click equations to edit and preview them, or select a region on the original PDF page for recognition again. You can also recognize a question stem or its answer choices separately and confirm the result before applying it. Word equations that cannot be converted reliably retain an image preview and a review notice. Markdown splitting still needs particular care.
 
-## Quick Start
+![A real illustrated question in the editor, with editable source and a live preview of equations and the original figure](docs/images/screenshot3.png)
 
-QSmith Studio has not published an official portable package in this repository yet. Do not treat an upstream Release or ZIP as a QSmith Studio package. Run the current repository from source:
+*The same question in the bank editor. Text, choices, and equations remain editable. Figures support proportional resizing and placement controls.*
 
-Python 3.10 or newer is required:
+Answers and worked solutions have their own editor with live equation rendering. When a solution needs more detail, your configured AI provider can draft a solution and teaching reflection for you to review and revise.
+
+<details>
+<summary>View the worked-solution editor and equation preview</summary>
+
+![The proton therapy solution with fractional and radical expressions for centripetal force, projectile motion, and the work-energy theorem](docs/images/solution-preview.png)
+
+*This view uses the solution already saved in the library to demonstrate editing and rendering.*
+
+</details>
+
+[Learn about recognition, paper import, and review](docs/user/ocr-import.md)
+
+## Find questions the way you plan lessons
+
+**Textbook placement and assessed concepts are stored separately.** A question can belong to multiple chapters and carry both primary learning objectives and supporting methods. Mathematics includes six textbook series with independent chapter mappings for the same question.
+
+- **Search familiar teaching topics.** Chinese physics topics include dynamic equilibrium, block-and-plank systems, and conveyor-belt problems, with support for common alternative names.
+- **Combine your criteria.** Filter by chapter, type, difficulty, and source, then require or exclude text in questions, solutions, teacher commentary, or tags.
+- **Select as you browse.** Card, compact, and table views suit different tasks. Your basket retains selected questions when filters change.
+- **Keep your teaching notes with the question.** Save solutions, teacher commentary, and related questions so that later lessons can build on your earlier work.
+
+[Learn about classification, topics, and combined search](docs/user/classify-search.md)
+
+## See the paper take shape as you select questions
+
+The basket and exam builder share your selection. Drag questions into order, set their scores, edit the title and notes, and adjust answer space for written responses. Resize and position figures, while answer choices adapt to the available width.
+
+![Real physics questions in the exam builder, with a proton therapy question on the left and an A4 circuit problem with an I-V graph on the right](docs/images/screenshot4.png)
+
+*Three questions from the local collection form an electric-fields and mechanics worksheet. Review questions on the left and the simulated A4 layout on the right. PDF preview, Word export, and LaTeX packaging are available above the canvas. Check the PDF for final pagination.*
+
+**AI selection can follow your teaching requirements.** Specify textbook coverage, concepts, question types, difficulty progression, and question count. Add assessment goals or choose a reference paper from your library. The selection explanation uses curriculum excerpts shipped with the application and retains entries, page numbers, and question evidence for review. When AI is unavailable or task conditions are insufficient, the application identifies local rule-based fallback selections. Teachers make the final choice.
+
+| Output | Use it for |
+| --- | --- |
+| **PDF** | Check actual pagination and glyphs after local LaTeX compilation, then print. |
+| **Word** | Continue editing and collaborating in a word processor with editable equations. |
+| **LaTeX source archive** | Adjust templates or compile in another environment. |
+
+[Learn about paper layout, AI selection, and export](docs/user/papers-export.md)
+
+## Build a library that grows with your teaching
+
+The dashboard brings together course statistics, error-prone questions, recently saved papers, and shortcuts to resume editing. Revise an earlier assignment or reuse questions in your next worksheet.
+
+![The dashboard of a real local library, showing question statistics, error-prone questions, and saved papers ready to edit](docs/images/screenshot1.png)
+
+The four courses cover **Chinese high school mathematics, Chinese high school physics, AP Physics C Mechanics, and AP Physics C Electricity and Magnetism**. Mathematics includes six textbook series from People’s Education Press A and B, Jiangsu, Shanghai, Beijing Normal University, and Hunan. Chinese physics uses the People’s Education Press curriculum and includes configurations for selected province groups. See [course coverage](docs/user/courses.md) for supported curricula and paper constraints.
+
+Questions, figures, and saved papers reside locally. Manual entry, search, and paper assembly work without an API key. Complete backups, library sharing packages, and external storage support long-term maintenance of your teaching materials. See [upgrades and backups](docs/user/upgrade.md), [library sharing](docs/user/cli.md), and [external storage](docs/user/tiered-storage.md).
+
+## Quick start
+
+These steps apply to the current source tree. For portable builds, refer to the release notes for the corresponding QSmith Studio package.
+
+Install Git and Python 3.10 or later, then run the following commands.
 
 ```bash
 git clone https://github.com/xvxianjin/QSmith-studio.git
@@ -41,52 +97,25 @@ python -m pip install -r requirements.txt
 python -m uvicorn main:app --reload
 ```
 
-Open `http://127.0.0.1:8000`. Development dependencies, LaTeX/Pandoc, Word import, ports and capacity settings are covered in [Quick Start and Dependencies](docs/user/quickstart.md).
+Open [http://127.0.0.1:8000](http://127.0.0.1:8000), choose a course, and start organizing questions.
 
-## Documentation
+1. Select **手动录入题目** (manual entry) to try editing and equation previews, or configure a model and import a few pages through **导入中心** (import center).
+2. Search in **题库管理** (question bank) and add questions to the basket.
+3. Select **进入组卷台** (open exam builder), adjust the title, scores, and answer space, then save or export the paper.
 
-**User guide**
+**Add services and tools as needed.** Recognition, AI paper splitting, classification, selection, and solving send the required text or images to your configured external provider. Provider fees may apply. Local PDF compilation requires LaTeX, and editable Word equation export requires Pandoc. Exporting LaTeX source alone does not require a LaTeX installation. See [setup and dependencies](docs/user/quickstart.md) and [models and API settings](docs/user/ai-models.md).
 
-| Topic | Contents |
-|---|---|
-| [User Guide](docs/user/index.md) | Reading paths, project information, license and user group |
-| [Quick Start and Dependencies](docs/user/quickstart.md) | Portable/source setup, LaTeX, Pandoc, ports and capacity |
-| [Supported Courses and Scope](docs/user/courses.md) | Six mathematics outlines, AP Physics C, domestic physics groups |
-| [Models and API Configuration](docs/user/ai-models.md) | Text/OCR/TikZ models, MinerU, relay risks |
-| [OCR and Document Import](docs/user/ocr-import.md) | Single-question OCR, three PDF strategies, Word import and recovery |
-| [Classification, Knowledge Points and Search](docs/user/classify-search.md) | Curriculum placement, main/auxiliary points, filters |
-| [Paper Assembly and Export](docs/user/papers-export.md) | A4 layout, AI selection, PDF diagnostics, Word/LaTeX export |
-| [Upgrade, Backup and Rollback](docs/user/upgrade.md) | Version relationships, Pillow boundary, database rollback |
-| [Command-Line Tools](docs/user/cli.md) | Search, Agent access, backup, data cleanup, sharing |
-| [Optional External Storage](docs/user/tiered-storage.md) | macOS external volume, cache, disable and rollback |
+## Documentation and support
 
-**Architecture**
+The following guides are in Chinese.
 
-| Topic | Contents |
-|---|---|
-| [Architecture Overview](docs/architecture/index.md) | Current structure and the AGENTS.md split |
-| [Modules and Packages](docs/architecture/modules.md) | Current modules, per-package README and contract entry points |
-| [Frontend Scripts and Load Order](docs/architecture/frontend.md) | Classic scripts, actual load order and dependency boundaries |
-| [Dependency Direction](docs/architecture/dependencies.md) | Allowed direction, forbidden reverse imports, cycle rules |
-| [Sources of Truth](docs/architecture/sources-of-truth.md) | Paths, version, curriculum resources, documentation boundary |
-| [Release and Privacy](docs/architecture/release-privacy.md) | Git tracking, ignore list, portable package allowlist |
-| [Governance Checks](docs/architecture/governance.md) | Commands, exit codes, three checkers, CI |
+- [User guide](docs/user/index.md) · [Command-line tools](docs/user/cli.md) · [Read-only question access for agents](docs/AI_DATABASE_GUIDE.md)
+- [Architecture](docs/architecture/index.md) · [Modules](docs/architecture/modules.md) · [Development checks](docs/architecture/governance.md)
 
-**Module Specifications**
+When reporting an issue, include your version, startup method, and steps to reproduce it. Remove API keys, personal information, and exam content you do not have permission to share.
 
-| Scope | Documents |
-|---|---|
-| Package root, version, paths | [qsmith/README.md](qsmith/README.md) · [contract](qsmith/contract.md) |
-| App, runtime, storage | [app](qsmith/app/README.md) · [runtime](qsmith/runtime/README.md) · [storage](qsmith/storage/README.md) |
-| Curriculum, questions, ingestion | [curriculum](qsmith/curriculum/README.md) · [questions](qsmith/questions/README.md) · [ingestion](qsmith/ingestion/README.md) |
-| Papers, rendering, exchange, AI | [papers](qsmith/papers/README.md) · [rendering](qsmith/rendering/README.md) · [exchange](qsmith/exchange/README.md) · [ai](qsmith/ai/README.md) |
-| Frontend and scripts | [static](static/README.md) · [scripts](scripts/README.md) |
-| Repository boundaries and docs | [repo-boundaries](docs/architecture/repo-boundaries.md) · [user docs](docs/user/index.md) |
+## Credits and license
 
-## Provenance and License
+QSmith Studio is an independently maintained fork of [JudgePeach/math-question-bank](https://github.com/JudgePeach/math-question-bank), licensed under the [GNU AGPLv3](LICENSE). It retains upstream copyright and attribution notices. See [NOTICE](NOTICE) for changes to course support, the interface, code organization, and documentation. QSmith Studio does not represent the upstream project. Upstream packages are not QSmith Studio distributions.
 
-This project is independently maintained from [JudgePeach/math-question-bank](https://github.com/JudgePeach/math-question-bank), which is licensed under AGPLv3. The current maintainer has substantially changed the product identity, code organization, course support, interface and documentation while retaining the original copyright, license and required attribution. This project is not endorsed by the upstream author and does not use upstream Releases as its own distribution.
-
-- [AI Read-Only Question Guide](docs/AI_DATABASE_GUIDE.md)
-- [Project provenance and modification notice](NOTICE)
-- [License](LICENSE)
+Questions and figures shown in screenshots remain the property of their respective rights holders. The software license does not cover this teaching content.
