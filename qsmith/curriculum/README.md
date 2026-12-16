@@ -1,6 +1,6 @@
 # qsmith.curriculum
 
-课程注册、教材目录、知识点路径与物理省份组的校验和只读读取层。B3 把原来位于 `qsmith/` 顶层的 8 个课程模块迁到这里，旧路径继续提供显式 re-export shim。
+课程注册、教材目录、知识点路径与物理省份组的校验和只读读取层。
 
 ## 职责
 
@@ -29,7 +29,7 @@
 ## 依赖
 
 - 路径统一来自 `qsmith.paths`：`COURSES_FILE`、`CURRICULUMS_DIR`、`PHYSICS_CURRICULUMS_DIR` 和 `PROJECT_ROOT`；这些常量仍指向 `qsmith/resources/`。
-- `qsmith/resources/courses.json`、`qsmith/resources/curriculums/{A,B,H,N,S,X}.json`、`qsmith/resources/physics/*.json`、`qsmith/resources/physics/groups/cn_physics_groups.json` 和 `qsmith/resources/knowledge_points.json` 是唯一捆绑资源源。B3 没有复制第二套目录，也没有改变这些文件的物理路径。
+- `qsmith/resources/courses.json`、`qsmith/resources/curriculums/{A,B,H,N,S,X}.json`、`qsmith/resources/physics/*.json`、`qsmith/resources/physics/groups/cn_physics_groups.json` 和 `qsmith/resources/knowledge_points.json` 是捆绑资源。
 - 本包不导入 `main`，不在 import 时初始化数据库；`seed_catalog` 等写操作需要调用方显式传入 Session。
 - 依赖方向是 `app → curriculum → paths/resources`。`paper_exam_profile`、`library_transfer`、`sync_helper` 等调用方按需读取本包，不反向成为本包的运行时依赖。
 
@@ -46,26 +46,9 @@ python -m pytest tests/test_courses.py tests/test_curriculum_versions.py \
 python -m scripts.governance.check boundaries
 ```
 
-重点核对课程与目录端点、省份组唯一性、知识点路径、资源文件哈希，以及旧 shim 与新模块是否导出同一批对象。B3 的完整基线对照、隔离冒烟和证据哈希记录在 `.工作区/项目治理/B3/`。
+重点核对课程与目录端点、省份组唯一性、知识点路径、资源文件哈希。
 
-## B3 兼容 shim 登记
-
-旧路径是显式 re-export，不是第二份实现。8 个 shim 均带 `__all__`，导出符号与 `qsmith.curriculum.*` 是同一批对象；B3 后生产代码和测试已改为 canonical 导入，旧路径只供外部兼容，逐文件清单保存在 `.工作区/项目治理/B3/registry/shims.md`。
-
-| 旧路径 | 新实现 | 导出符号 | 迁移前调用方 | 退出条件 |
-| --- | --- | --- | --- | --- |
-| `qsmith/course_api.py` | `qsmith/curriculum/course_api.py` | 21 | 3 个文件（测试 2 个） | B10 验收后由主 Agent 裁定删除 |
-| `qsmith/course_curriculum.py` | `qsmith/curriculum/course_curriculum.py` | 19 | 7 个文件（测试 1 个） | 同上 |
-| `qsmith/courses.py` | `qsmith/curriculum/courses.py` | 31 | 8 个文件（测试 3 个） | 同上 |
-| `qsmith/curriculums.py` | `qsmith/curriculum/curriculums.py` | 16 | 19 个文件（测试 10 个） | 同上 |
-| `qsmith/knowledge_points.py` | `qsmith/curriculum/knowledge_points.py` | 39 | 8 个文件（测试 5 个） | 同上 |
-| `qsmith/physics_curriculums.py` | `qsmith/curriculum/physics_curriculums.py` | 28 | 4 个文件（测试 1 个） | 同上 |
-| `qsmith/physics_groups.py` | `qsmith/curriculum/physics_groups.py` | 27 | 4 个文件（测试 1 个） | 同上 |
-| `qsmith/sub_knowledge.py` | `qsmith/curriculum/sub_knowledge.py` | 12 | 9 个文件（测试 3 个） | 同上 |
-
-## S5 迁移：历史备注（原 AGENTS.md）
-
-以下条款按原 `AGENTS.md` 行号迁移，一条只落在这里；参数和命令仍以代码或资源源为准。
+## 历史备注
 
 <!-- S5 id=72 source=AGENTS.md L114 owner=curriculum action=证 type=历史证据 -->
 ### L114 · 历史证据
@@ -90,7 +73,7 @@ python -m scripts.governance.check boundaries
 <!-- S5 id=79 source=AGENTS.md L121 owner=curriculum action=证 type=历史证据 -->
 ### L121 · 历史证据
 
-- **独立考查知识点（schema v12）**：`knowledge_points` 保存稳定编码、原名、来源和别名，`knowledge_point_curriculums` 保存各教材位置的推荐关联，`question_knowledge_points` 保存题目的主/辅角色、顺序及原文证据；`confirmed` / `suggested` 字段仅保留旧文件与接口兼容，日常使用不再区分待确认状态。`name` 用于界面展示，可按用户批准采用简洁名称；`original_name` 保留来源原名，名称调整不改变编码、来源、教材关联或题目标注，搜索继续匹配两种名称。三表与旧小节和自由 `tags` 分开；迁移须备份优先且保留旧业务表。正常运行资源为 `qsmith/resources/knowledge_points.json`，由 `qsmith.knowledge_points` 校验和幂等播种目录，不依赖忽略的 `docs/`，不在启动时猜测题目标注或覆盖用户目录。
+- **独立考查知识点（schema v12）**：`knowledge_points` 保存稳定编码、原名、来源和别名，`knowledge_point_curriculums` 保存各教材位置的推荐关联，`question_knowledge_points` 保存题目的主/辅角色、顺序及原文证据；`confirmed` / `suggested` 字段仅保留旧文件与接口兼容，日常使用不再区分待确认状态。`name` 用于界面展示，可按用户批准采用简洁名称；`original_name` 保留来源原名，名称调整不改变编码、来源、教材关联或题目标注，搜索继续匹配两种名称。三表与旧小节和自由 `tags` 分开；迁移须备份优先且保留旧业务表。正常运行资源为 `qsmith/resources/knowledge_points.json`，由 `qsmith.curriculum.knowledge_points` 校验和幂等播种目录，不依赖忽略的 `docs/`，不在启动时猜测题目标注或覆盖用户目录。
 
 <!-- S5 id=82 source=AGENTS.md L124 owner=curriculum action=证 type=历史证据 -->
 ### L124 · 历史证据
@@ -102,9 +85,7 @@ python -m scripts.governance.check boundaries
 
   - **本机补充点的目录关联与复核**：在用户授权范围内先冻结代码、名称、原名、全部已有路径及关联题目证据；逐点抽样题干、解析和标注理由，覆盖典型用途与反例，可结合只读高中数学知识图谱校验概念与方法边界，并如实记录抽样范围。不能只凭名称、现有题目章节或某一步偶然使用的工具判断归属。归属须落到真实最末小节，存在更细参考子节时使用该叶节的`reference_section`和`level=leaf`，有实证的多处典型用途可关联多个叶节，不以章级或父级代替未完成的核对；初中、目录外及含义不明确者不强配。名称应明确对象或方法，获准更名只改展示名并保留旧名搜索别名，稳定编码、来源原名和证据继续保留。目录推荐不等于教材正文列有该拓展定理，图谱缺项也不独自作为排除依据。写入前须有已验证完整备份、绑定精确提案及教材目录SHA的父任务审阅清单与隔离演练，持同一运行锁在单事务内精确更正获批名称/别名和关联，不改未获批行；逐表校验题文、教材分类、题目标注与其他业务数据不变，保留原值、精确回滚行与提交回执。抽样发现题目标注疑点时单独保留诊断，不借目录关联维护自动改写标注或题文。除上一项明确列出的同义身份推广外，本机点不进入公共种子，不靠启动播种覆盖用户目录；提交后的同步导出另行报告，失败不能反向删除已提交关联。
 
-## S5 迁移：验证与执行约束（原 AGENTS.md）
-
-以下条款按原 `AGENTS.md` 行号迁移，一条只落在这里；参数和命令仍以代码或资源源为准。
+## 验证与执行约束
 
 <!-- S5 id=77 source=AGENTS.md L119 owner=curriculum action=检 type=脚本化 -->
 ### L119 · 脚本化

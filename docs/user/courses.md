@@ -1,6 +1,6 @@
 # 支持的课程与范围
 
-QSmith Studio 最初是数学题库。本 fork 在保留数学功能的基础上，加入了国内高中物理和 AP Physics C 两门课程。四门课程都能在网页里切换；物理题可以录入、编辑、检索、统计、查重、备份、分享、AI 分类/解答和组卷导出。历史题目迁移后仍然是数学题，数学原有功能继续可用。
+QSmith Studio 支持四门课程。切换课程后，可以录入、编辑、检索和统计题目，也可以查重、备份、分享、使用 AI 分类和解答，或组卷导出。旧版数学题库中的题目迁移后仍归入数学课程。
 
 ## 数学
 
@@ -30,9 +30,4 @@ QSmith Studio 最初是数学题库。本 fork 在保留数学功能的基础上
 
 单题 OCR 的配图核对失败时，界面会显示原因，可以点“重新核对”，复用原图和当前正文重试；只有核对通过的裁图才会自动放回占位。
 
-更新检查默认停用。只有在 `.env` 明确配置本项目的 `QSMITH_UPDATE_REPO=owner/repo` 后，程序才会查询该仓库的正式 Release；旧名 `MATHBANK_UPDATE_REPO` 仅作兼容回退，未配置时不会回退到上游包。
-
-上游帮助站和便携包链接主要说明原数学版：
-
-- 使用帮助以仓库内[用户文档](index.md)为准；历史上游帮助站不属于本项目官方支持入口。
-- [V3.1.0 发布页面](https://github.com/JudgePeach/math-question-bank/releases/tag/V3.1.0)
+更新检查默认停用。配置 `QSMITH_UPDATE_REPO=owner/repo` 后，程序会查询指定仓库的正式 Release。旧配置名 `MATHBANK_UPDATE_REPO` 仍可使用。

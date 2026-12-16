@@ -16,7 +16,7 @@
 
 ## 课程与教材资源
 
-- 学科与课程的稳定身份在 `qsmith/resources/courses.json`，由 `qsmith.courses` 按完整的 `subject/course_id/curriculum_id/revision` 校验。
+- 学科与课程的稳定身份在 `qsmith/resources/courses.json`，由 `qsmith.curriculum.courses` 按完整的 `subject/course_id/curriculum_id/revision` 校验。
 - 六套数学教材名称和内容只从 `curriculums.py` 及其 JSON 资源读取，不复制第二套数学目录。
 - 物理目录、省份组和知识点资源都在 `qsmith/resources/` 下；物理路径保持不动。
 - 课程的 revision 是捆绑资源的内容摘要，进程内固定，不表示本机自定义教材版本。

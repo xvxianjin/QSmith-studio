@@ -4,17 +4,7 @@
 
 本包是组卷领域层：选题候选、AI 选题输入/输出校验、课标上下文与对齐、卷结构校验，以及组卷/导出共用的解答留白常量。它不生成任何 `.tex`、PDF、DOCX 或 ZIP，不编译文档，也不提供 HTTP 端点。
 
-B9 迁移的 canonical 模块：
-
-| 模块 | canonical | 原路径 shim |
-| --- | --- | --- |
-| `paper_exam_profile` | `qsmith.papers.paper_exam_profile` | `qsmith.paper_exam_profile` |
-| `paper_selection` | `qsmith.papers.paper_selection` | `qsmith.paper_selection` |
-| `paper_selection_ai` | `qsmith.papers.paper_selection_ai` | `qsmith.paper_selection_ai` |
-| `paper_standard_alignment` | `qsmith.papers.paper_standard_alignment` | `qsmith.paper_standard_alignment` |
-| `paper_standards` | `qsmith.papers.paper_standards` | `qsmith.paper_standards` |
-
-`paper_layout` 是 B1 起就位于本包的既有模块，不是 B9 迁移目标；B9 只把它作为渲染层可单向消费的共享常量。
+渲染层可从 `qsmith.papers.paper_layout` 导入共享布局常量。
 
 ## 行为契约
 
@@ -66,21 +56,13 @@ papers -> 数据库写入 / 服务启动 / 付费模型调用 / 文档编译
 
 `papers` 与 `rendering` 之间只有 `rendering -> papers.paper_layout` 这一条单向边；`paper_selection_ai` 对 PDF helper 的依赖是已有的只读 completion 提取，不形成 papers/rendering 环。
 
-## 兼容 shim
-
-B9 为 5 个旧平铺路径生成显式 shim：文档字符串 + 一条 `from qsmith.papers.<module> import (...)` + 字符串 `__all__`。每个 shim 导出的对象与 canonical 模块是同一对象，不复制实现。12 个 B9 shim 共导出 495 个名字，逐模块导出、迁移前调用方和退出条件见 `.工作区/项目治理/B9/registry/shims.json`。
-
-**退出条件**：B10 最终验收后由主 Agent 裁定删除；删除前必须全仓搜索旧导入并按批次单独执行，不得在本批提前删除或改写为隐式动态导入。
-
 ## 非目标
 
 - 不把 LaTeX/Word/PDF 生成逻辑搬进 papers。
 - 不改变教材/物理省份组资源、数据库 schema、版本号或 API 路径。
 - 不声称 AI 选题准确率、课标覆盖率达到未实测的指标；本包只保证输入边界和本地校验。
 
-## S5 迁移契约（原 AGENTS.md）
-
-以下条款按原 `AGENTS.md` 行号迁移，一条只落在这里；参数和命令仍以代码或资源源为准。
+## 契约
 
 <!-- S5 id=304 source=AGENTS.md L361 owner=papers action=迁 type=契约 -->
 ### L361 · 契约
@@ -134,4 +116,4 @@ B9 为 5 个旧平铺路径生成显式 shim：文档字符串 + 一条 `from qs
 
 ## 模块维护约束
 
-- **AI选题与高考参考（2026-10-25）**：`qsmith.paper_selection`集中处理题量、意图、候选池与参考卷，`qsmith.paper_selection_ai`负责有界模型输入、响应及结果校验，`qsmith.prompts.build_paper_selection_prompts`只构建提示。`GET /api/paper/reference-exams`读取库内可参考来源，`POST /api/paper/ai-select`接收1–30题的`limit`、`keyword`、`exclude_ids`、`reference_mode=recent_gaokao/none`及可选`reference_key`；自然语言明确题数优先但仍须落在1–30。候选池按题型有界扩展，教材/独立知识点/题型/难度/关键词与排除已选题共同生效，不因模型或参考风格跨越筛选。参考来源按完整的年份、卷别和原题号识别，排除讲义链接、模拟/预测和无可靠题号的散题；自动参考近期同系列最多3卷。完整卷结构可作整卷题型配额，专项练习不强套全卷比例；参考不足时只作有限依据并给出说明，不虚称完整卷。主辅知识点、题干与原题号参与覆盖和难度梯度判断；`easy_error`不等同简单，标注和来源不代表题文或官方真实性已核验。普通短无图题一次既有解题模型请求；入围长题或图题按上条最多追加一次同模型精读，不逐题追加调用、不改原题。模型仅能选择候选ID，重复/越界/失效输出不得绕过本地校验，失效或不足时以有界本地选择降级并返回`warnings`、`selection_summary`和`reference_profile`。前端提供题量、参考模式和具体卷入口，绑定卷面、筛选、教材版本与请求快照，改变目标后迟到结果不得写入新卷面。专项为`tests/test_paper_selection.py`、`tests/test_paper_selection_api.py`、`tests/test_paper_ai_selection_frontend.py`及隔离浏览器`tests/test_paper_ai_selection_browser.py`；使用合成题库与模拟模型，检查筛选约束、参考完整性、题量/去重/排除、降级和过期回包，不向正式题库写测试题。
+- **AI选题与高考参考（2026-10-25）**：`qsmith.papers.paper_selection`集中处理题量、意图、候选池与参考卷，`qsmith.papers.paper_selection_ai`负责有界模型输入、响应及结果校验，`qsmith.ai.prompts_business.build_paper_selection_prompts`只构建提示。`GET /api/paper/reference-exams`读取库内可参考来源，`POST /api/paper/ai-select`接收1–30题的`limit`、`keyword`、`exclude_ids`、`reference_mode=recent_gaokao/none`及可选`reference_key`；自然语言明确题数优先但仍须落在1–30。候选池按题型有界扩展，教材/独立知识点/题型/难度/关键词与排除已选题共同生效，不因模型或参考风格跨越筛选。参考来源按完整的年份、卷别和原题号识别，排除讲义链接、模拟/预测和无可靠题号的散题；自动参考近期同系列最多3卷。完整卷结构可作整卷题型配额，专项练习不强套全卷比例；参考不足时只作有限依据并给出说明，不虚称完整卷。主辅知识点、题干与原题号参与覆盖和难度梯度判断；`easy_error`不等同简单，标注和来源不代表题文或官方真实性已核验。普通短无图题一次既有解题模型请求；入围长题或图题按上条最多追加一次同模型精读，不逐题追加调用、不改原题。模型仅能选择候选ID，重复/越界/失效输出不得绕过本地校验，失效或不足时以有界本地选择降级并返回`warnings`、`selection_summary`和`reference_profile`。前端提供题量、参考模式和具体卷入口，绑定卷面、筛选、教材版本与请求快照，改变目标后迟到结果不得写入新卷面。专项为`tests/test_paper_selection.py`、`tests/test_paper_selection_api.py`、`tests/test_paper_ai_selection_frontend.py`及隔离浏览器`tests/test_paper_ai_selection_browser.py`；使用合成题库与模拟模型，检查筛选约束、参考完整性、题量/去重/排除、降级和过期回包，不向正式题库写测试题。

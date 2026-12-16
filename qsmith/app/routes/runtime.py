@@ -36,14 +36,13 @@ def healthz():
 
 @router.get('/')
 def read_index():
-    from qsmith.runtime.ui_settings import community_qa_enabled, render_qa_visibility
+    from qsmith import PROJECT_REPOSITORY
     index_path = str(_core.STATIC_DIR / 'index.html')
     if _core.os.path.exists(index_path):
         with open(index_path, 'r', encoding='utf-8') as f:
             html_content = f.read()
-        qa_enabled = community_qa_enabled()
-        html_content = render_qa_visibility(html_content, enabled=qa_enabled)
-        js_files = ['api.js', 'image-resize.js', 'course.js', 'editor.js', 'ocr.js', 'import-formula-review.js', 'import.js', 'document-import-session.js', 'paper.js', 'teaching-search.js', 'dashboard.js', 'workspace.js', 'command-palette.js', 'qa-data.js', 'qa.js', 'dev-hot-reload.js']
+        html_content = html_content.replace('{{PROJECT_REPOSITORY}}', PROJECT_REPOSITORY)
+        js_files = ['api.js', 'image-resize.js', 'course.js', 'editor.js', 'ocr.js', 'import-formula-review.js', 'import.js', 'document-import-session.js', 'paper.js', 'teaching-search.js', 'dashboard.js', 'workspace.js', 'command-palette.js', 'dev-hot-reload.js']
         for js in js_files:
             js_path = str(_core.STATIC_JS_DIR / js)
             mtime = int(_core.os.path.getmtime(js_path)) if _core.os.path.exists(js_path) else 0
@@ -57,7 +56,7 @@ def read_index():
         fav_mtime = int(_core.os.path.getmtime(fav_path)) if _core.os.path.exists(fav_path) else 0
         html_content = html_content.replace('/static/favicon.png', f'/static/favicon.png?v={fav_mtime}')
         dev_hot_reload = (_core.PROJECT_ROOT / '.git').exists() and not getattr(sys, 'frozen', False)
-        token_script = f'<script>window.__localToken = "{_core.LOCAL_TOKEN}"; window.__serverInstanceId = "{_core.SERVER_INSTANCE_ID}"; window.__qaEnabled = {_core.json.dumps(qa_enabled)}; window.__pdfCloudOnly = {_core.json.dumps(_core.PDF_CLOUD_ONLY)}; window.__processingLimits = {_core.json.dumps(_core.public_processing_limits())}; window.__qsmithDevHotReload = {_core.json.dumps(dev_hot_reload)};</script>'
+        token_script = f'<script>window.__localToken = "{_core.LOCAL_TOKEN}"; window.__serverInstanceId = "{_core.SERVER_INSTANCE_ID}"; window.__pdfCloudOnly = {_core.json.dumps(_core.PDF_CLOUD_ONLY)}; window.__processingLimits = {_core.json.dumps(_core.public_processing_limits())}; window.__qsmithDevHotReload = {_core.json.dumps(dev_hot_reload)};</script>'
         html_content = html_content.replace('<head>', f'<head>\n    {token_script}')
         html_content = html_content.replace('</body>', '<script src="/static/js/storage-status.js"></script></body>')
         res = _core.HTMLResponse(content=html_content)
@@ -450,12 +449,12 @@ def save_settings(deepseek_key: str=_core.Form(''), siliconflow_key: str=_core.F
 @router.get('/api/version')
 def get_version_info():
     """Return local version info."""
-    from qsmith import __version__, UPSTREAM_REPO
+    from qsmith import __version__, PROJECT_REPOSITORY
     from qsmith.runtime.update_source import get_update_source
     from qsmith.paths import project_instance_id
     update_source = get_update_source()
     is_git_repo = (_core.PROJECT_ROOT / '.git').exists()
-    return {'current_version': __version__, 'repo': update_source['repo'], 'upstream_repo': UPSTREAM_REPO, 'update_enabled': update_source['enabled'], 'update_reason': update_source['reason'], 'is_git_repo': is_git_repo, 'server_instance_id': _core.SERVER_INSTANCE_ID, 'project_instance_id': project_instance_id()}
+    return {'current_version': __version__, 'repo': update_source['repo'], 'project_repo': PROJECT_REPOSITORY, 'update_enabled': update_source['enabled'], 'update_reason': update_source['reason'], 'is_git_repo': is_git_repo, 'server_instance_id': _core.SERVER_INSTANCE_ID, 'project_instance_id': project_instance_id()}
 
 @router.get('/api/version/check-update')
 def check_version_update():

@@ -931,11 +931,6 @@ html.dark #bankBasket .basket-hero :is(h3, strong, .basket-total, button) { colo
 #recordsWorkspaceSection .records-empty-state .ui-state-title { font-size: 18px; }
 #recordsWorkspaceSection .records-workspace-actions button { display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; background: var(--ui-ac); color: var(--ui-ac-fg); border-radius: 9px; }
 
-#qaWorkspaceSection .qa-workspace-content { max-width: 1080px; margin: auto; padding: 12px var(--studio-gutter) 40px; }
-#qaWorkspaceSection .qa-heading { padding: 24px; background: linear-gradient(115deg, var(--ui-ac-soft), var(--ui-panel)); border-radius: 16px; }
-#qaWorkspaceSection .qa-search-box { min-height: 48px; padding-inline: 14px; background: var(--ui-panel); border-radius: 12px; }
-#qaWorkspaceSection .qa-question-list details { background: var(--ui-panel); border-radius: 12px; margin-bottom: 10px; border: 1px solid var(--ui-line); }
-#qaWorkspaceSection .qa-question-list summary { font-size: 15px; padding: 16px; }
 body .glass-modal-overlay { background: rgb(6 24 22 / .42); backdrop-filter: blur(5px); }
 body :is(.glass-modal.ui-modal, .question-editor-modal-surface) { border-radius: 20px; border: 1px solid var(--ui-line); box-shadow: 0 28px 90px #06191638; }
 body .ui-modal .ui-modal-header { background: var(--ui-panel); padding: 18px 24px; }

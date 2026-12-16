@@ -18,7 +18,7 @@
 - `ai/`：供应商解析、AI HTTP、结构化输出、提示词和分类。
 - `resources/`：课程、教材、物理目录和知识点等捆绑数据，不由运行时代码改写。
 
-B1–B12 已完成搬迁，生产代码、脚本和测试统一使用本包的 canonical 路径；仍保留的历史 shim 以各模块 README 的登记表和退出条件为准。
+业务代码、脚本和测试直接从对应子包导入模块，例如 `from qsmith.runtime.update_source import get_update_source`。
 
 ## 入口
 

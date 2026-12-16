@@ -1,6 +1,6 @@
 # qsmith.app.routes
 
-B10 从根 `main.py` 拆出的 FastAPI 领域路由。每个模块只定义 `APIRouter` 与处理函数；启动状态、共享依赖和辅助函数通过 `sys.modules["qsmith.app"]` 延迟绑定为 `_core`，避免反向导入组合根。
+FastAPI 领域路由。每个模块只定义 `APIRouter` 与处理函数；启动状态、共享依赖和辅助函数通过 `sys.modules["qsmith.app"]` 延迟绑定为 `_core`，避免反向导入组合根。
 
 ## 职责
 
@@ -35,4 +35,4 @@ python -m pytest -q
 python -m scripts.governance.check boundaries --strict
 ```
 
-路由表的路径与方法属于兼容契约；新增或移动端点须同步更新发布清单和架构守卫。完整证据见 `.工作区/项目治理/B10/`。
+路由表的路径与方法属于兼容契约；新增或移动端点须同步更新发布清单和架构守卫。

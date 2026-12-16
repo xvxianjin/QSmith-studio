@@ -81,7 +81,7 @@ file:line: severity: category: message
 python -m pytest --confcutdir=tests/governance tests/governance -q
 ```
 
-`--confcutdir` 阻止 pytest 向上加载根 `tests/conftest.py`；否则根 conftest 会导入 `main` 和 `qsmith.database`，治理测试就不再是独立进程。CI 的 `governance` job 运行同一组命令，并把发布守卫和隐私守卫放在单独步骤：
+`--confcutdir` 阻止 pytest 向上加载根 `tests/conftest.py`；否则根 conftest 会导入 `main` 和 `qsmith.storage.database`，治理测试就不再是独立进程。CI 的 `governance` job 运行同一组命令，并把发布守卫和隐私守卫放在单独步骤：
 
 ```bash
 python -m pytest tests/test_release_hardening.py tests/test_gitignore_privacy.py -q
@@ -89,9 +89,7 @@ python -m pytest tests/test_release_hardening.py tests/test_gitignore_privacy.py
 
 本地检查通过只说明本地命令通过；远端 CI 是否运行、是否通过，要另行查看，不能用本地结果代替。
 
-## S5 迁移：验证与执行约束（原 AGENTS.md）
-
-以下条款按原 `AGENTS.md` 行号迁移，一条只落在这里；参数和命令仍以代码或资源源为准。
+## 验证与执行约束
 
 <!-- S5 id=436 source=AGENTS.md L505 owner=governance action=检 type=脚本化 -->
 ### L505 · 脚本化

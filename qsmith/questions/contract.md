@@ -2,20 +2,18 @@
 
 ## 导出
 
-本包公开的 B4 模块是 `agent_reads`、`content_locks`、`question_duplicate_service`、`question_duplicates`、`question_queries`、`question_reads`、`question_references`、`question_search`、`source_review_focus`、`source_review_images`、`source_review_repair` 和 `source_review_results`。`question_topics` 是题库、组卷和 AI 选题共用的高中物理专题解析模块。包 `__init__.py` 不集中重导出这些模块，调用方使用完整模块路径，避免把 SQLAlchemy、AI 请求或图像依赖带进每次 import。
-
-每个模块的完整导出清单以 `.工作区/项目治理/B4/registry/shims.json` 为准；旧顶层路径的 shim 必须逐符号 re-export 同名对象，并维护 `__all__`。shim 不得复制状态、缓存或实现；shim 暴露的每个导出符号必须与 canonical 模块中的同名对象是同一个对象。
+本包公开的模块是 `agent_reads`、`content_locks`、`question_duplicate_service`、`question_duplicates`、`question_queries`、`question_reads`、`question_references`、`question_search`、`source_review_focus`、`source_review_images`、`source_review_repair` 和 `source_review_results`。`question_topics` 是题库、组卷和 AI 选题共用的高中物理专题解析模块。包 `__init__.py` 不集中重导出这些模块，调用方使用完整模块路径，避免把 SQLAlchemy、AI 请求或图像依赖带进每次 import。
 
 ## 读取边界
 
 - `question_duplicates`、`question_search` 的搜索副本函数和 `content_locks` 的锁/投影函数是纯计算入口，不写数据库，不初始化应用，不读取当前工作目录。
 - `question_queries`、`question_reads`、`question_references` 和 `question_duplicate_service` 的读写必须使用调用方传入的 Session，并沿用调用方的事务、课程范围和教材版本锁；不得在模块内新建全局 Session 或跨请求缓存。
-- `agent_reads.AgentReader` 只以 SQLite `mode=ro`、`PRAGMA query_only=ON` 和显式只读事务读取现有库。它不调用应用初始化、迁移、目录播种或写回分类；HTTP 适配器 `qsmith.agent_api` 属于后续应用层批次，不是本包的只读实现。
+- `agent_reads.AgentReader` 只以 SQLite `mode=ro`、`PRAGMA query_only=ON` 和显式只读事务读取现有库。它不调用应用初始化、迁移、目录播种或写回分类；HTTP 适配器 `qsmith.app.agent_api` 属于应用层，不是本包的只读实现。
 - `source_review_focus`、`source_review_images`、`source_review_results` 和 `source_review_repair` 只处理来源核验的片段、候选图、回包和修复；不在 import 时发起 AI 请求，实际模型调用仍由调用方传入配置和预算。
 
 ## 行为约束
 
-- 题目 CRUD、查重、关联、统计、引用同步和课程过滤的签名、返回结构和语义由既有调用方与测试锁定；B4 只改变模块路径，不改变指纹版本、查重等级、候选上限、课程隔离或引用同步行为。
+- 题目 CRUD、查重、关联、统计、引用同步和课程过滤的签名、返回结构和语义由既有调用方与测试锁定。修改时须保留指纹版本、查重等级、候选上限、课程隔离或引用同步行为。
 - 题目的 `exam_type` 固定为 `real_exam`、`practice`、`unknown`。未提供或未判定时，只在来源、题干开头或试卷标题出现明确真题/练习证据时自动判定；调用方显式选择的值优先，不用普通年份或学科名猜测。schema 18 为旧库补字段并只回填能确定的标签。
 - 教材分类以 `category_*` 为主分类，`QuestionCurriculum.sub_knowledge` 保存同一课程版本下的附加路径。路径的 `knowledge` 可以为空：数学课程表示整章，AP 物理等只有单元/主题两级的课程表示整个主题。按学段、章节或小节筛选时，主分类和任一附加路径任一命中即可；附加路径精确筛选支持 `any` / `all`，重复主分类和无目录依据的路径不写入。
 - 批量删除按当前课程完整校验全部题目 ID，并在同一事务内复用单题删除的引用刷新、试卷分值回算和图片清理规则；任一 ID 不存在或不属于当前课程时整批拒绝，不产生部分删除。
@@ -23,15 +21,13 @@
 - 搜索只在副本中遮蔽题干、解析和评析里完整图片引用的目标地址；保留可见替代文字、公式、代码、来源和标签，不回写数据库或图片引用。
 - 专题标签复用 `Question.tags`，按中英文逗号、分号、顿号或换行拆分，保存时规范为去空、去重的逗号列表。物理课程还从已保存知识点和教学标注自动生成规范专题。
 - 题库、组卷候选和 AI 选题共用 `question_topics` 的课程内筛选。规范名、别名、至少三字的少字写法、单字近似错写和无目录命中后的标注回退使用同一解析结果；过滤在标签、知识点与教学标注之间取并集，不调用模型。响应中的 `topic_matches` 提供自动专题名与命中来源。
-- `content_locks` 只恢复受信公式锁，不匹配的锁保持原文；公式锁恢复、来源比较和知识点证据恢复的信任边界不得借 B4 放宽。知识点证据恢复分支按需导入 `qsmith.ai_knowledge_points`，不改变包 import 的副作用边界。
+- `content_locks` 只恢复受信公式锁，不匹配的锁保持原文；公式锁恢复、来源比较和知识点证据恢复的信任边界不得放宽。知识点证据恢复分支按需导入 `qsmith.ai.ai_knowledge_points`，不改变包 import 的副作用边界。
 - 课程范围继续由 `course_id`、`curriculum_id` 和教材 revision 校验；本包不把数学题借给其他课程，也不在读取时切换全局教材版本。
 
 ## 导入与兼容
 
-- 生产代码、脚本和测试使用 `qsmith.questions.<module>`；仅两个字节锁定的上游 PDF 模块保留 6 处旧路径导入，作为 `registry/import-repoint.json` 与 `registry/relative-import-repoint.json` 已登记的例外。
-- 旧路径 `mathbank.<module>` 在 B10 前保留兼容 shim；shim 只做显式导入和 `__all__` 声明，不执行第二次初始化。
+- 生产代码、脚本和测试使用 `qsmith.questions.<module>`。
 - 本包模块不得在 import 时导入 `main`、启动 uvicorn、创建正式数据库或读取当前工作目录。
-- 移动后旧路径删除前，必须同时搜索 Python 导入、`monkeypatch("mathbank.<module>...")` 字符串和发布树路径；不能只按静态 import 判断。
 
 ## 教学标注
 
@@ -74,17 +70,7 @@
 
 `qsmith.questions.question_annotation_batch.assemble_proposals` 接受 raw 输出数组（字段仅 `question_id`、`course_id`、`annotator_id`、`state`、`note`、`knowledge_points`、`facets`），逐题调用 `prepare_annotation_state`，丢弃 `state`/`note`，生成字段精确的 proposal。`bind_review` 与 `bind_reviews` 在提案冻结后绑定真实 reviewer 并生成 `proposal_digest`；只允许 `approved`/`pass`，`needs_fix`/`needs_evidence` 不写入。review manifest 每项必须恰好提供一个白名单决策字段；缺失、多值或未知值一律拒绝，不得默认放行。
 
-## 退出条件
-
-B10 验收后，只有同时满足以下条件才可删除旧路径：
-
-1. 全仓生产代码、脚本、测试和发布说明不再导入旧路径；
-2. canonical 模块的导出符号已经稳定，且没有调用方依赖 shim 的模块身份；
-3. 主 Agent 确认发布树、题目数据、课程过滤和隐私边界不因删除而变化。
-
-## S5 迁移契约（原 AGENTS.md）
-
-以下条款按原 `AGENTS.md` 行号迁移，一条只落在这里；参数和命令仍以代码或资源源为准。
+## 契约
 
 <!-- S5 id=38 source=AGENTS.md L80 owner=questions action=迁 type=契约 -->
 ### L80 · 契约
@@ -184,7 +170,7 @@ B10 验收后，只有同时满足以下条件才可删除旧路径：
 <!-- S5 id=327 source=AGENTS.md L386 owner=questions action=迁 type=契约 -->
 ### L386 · 契约
 
-- **自定义题型组卷范围**：`exam`（常规）与 `quiz`（日常小练）的网页预览、LaTeX/PDF 和 Word 必须保留所有已选自定义题型。未调整时内置四类顺序保持稳定，其后按元数据顺序排列自定义类型，已从配置删除的历史题型按购物车首次出现顺序追加，以原标识兜底显示。自定义类型保留名称，默认使用解答题的分值、作答留白排版；题型名称按目标格式转义，题型标识不得直接拼入内联 JavaScript。后端分组规则统一放在 `qsmith.question_types`，导出端点传入服务端元数据；普通模板 Word 答案须按正文题号顺序输出。`exam_19` 仍只使用内置四类及原有固定题号、答题卡规则，本次不扩展自定义题型。
+- **自定义题型组卷范围**：`exam`（常规）与 `quiz`（日常小练）的网页预览、LaTeX/PDF 和 Word 必须保留所有已选自定义题型。未调整时内置四类顺序保持稳定，其后按元数据顺序排列自定义类型，已从配置删除的历史题型按购物车首次出现顺序追加，以原标识兜底显示。自定义类型保留名称，默认使用解答题的分值、作答留白排版；题型名称按目标格式转义，题型标识不得直接拼入内联 JavaScript。后端分组规则统一放在 `qsmith.questions.question_types`，导出端点传入服务端元数据；普通模板 Word 答案须按正文题号顺序输出。`exam_19` 仍只使用内置四类及原有固定题号、答题卡规则，本次不扩展自定义题型。
 
 ## 模块维护约束
 

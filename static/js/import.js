@@ -3927,7 +3927,7 @@
                 const workspaceName = returnNavTarget === 'paper'
                     ? '智能组卷'
                     : (returnNavTarget === 'dashboard' ? '工作台'
-                        : (returnNavTarget === 'qa' ? 'QA · 常见问题' : '题库管理'));
+                        : (returnNavTarget === 'records' ? '试卷记录' : '题库管理'));
                 window.selectWorkspace(returnNavTarget, workspaceName);
             }
             refreshDocumentResultRetention();

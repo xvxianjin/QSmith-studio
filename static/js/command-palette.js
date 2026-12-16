@@ -170,17 +170,6 @@
             }
         ];
 
-        if (window.__qaEnabled !== false) {
-            commands.splice(6, 0, {
-                id: 'cmd-qa',
-                group: '导航',
-                label: 'QA · 常见问题',
-                keywords: 'qa help faq 问答 帮助',
-                icon: 'fa-regular fa-circle-question',
-                hint: '',
-                run: () => window.selectWorkspace?.('qa', 'QA · 常见问题')
-            });
-        }
         return commands;
     }
 

@@ -1,6 +1,6 @@
 # qsmith.ingestion.word
 
-Word（DOCX）领域：安全保真拆分、原生 OMML/MathML/MathType MTEF 公式提取、来源证据/资产证明、来源元数据与混合请求、题目依赖分析。B7 把 14 个 Word 模块迁到这里；`mathml_helper` 是 B1 已迁入本包的 MathML 转换实现，本批只把旧顶层引用改为本包路径。
+Word（DOCX）领域：安全保真拆分、原生 OMML/MathML/MathType MTEF 公式提取、来源证据/资产证明、来源元数据与混合请求、题目依赖分析。
 
 `docx_helper` 本地提取不执行 OCR、不裁图片、不选择图框，也不把提取后的 Markdown 当作原始页面；只有 `docx_text_images` 会在拆分前对“独立段落中的小图”做一次有界识图，判断它是否纯文字/公式。来源核验只提供证明/复核结果，不自动把题目标记为已确认。
 
@@ -50,9 +50,9 @@ Word（DOCX）领域：安全保真拆分、原生 OMML/MathML/MathType MTEF 公
 ## 依赖
 
 - Word 允许导入共享层 `document_requests`、`import_classification`、`import_review`、`paper_parse` 及 `qsmith.ai`、`qsmith.questions`、`qsmith.storage`、`qsmith.paths`、`qsmith.ai.prompts_business` 等只读/业务边界；不导入 `qsmith.ingestion.image`。
-- `docx_source_scopes` 只向共享层注册 verifier；共享层不反向导入本包。`docx_helper` 直接导入本包 `mathml_helper`，不再依赖旧顶层 shim。
-- `source_metadata` 依赖 `qsmith.ingestion.pdf.pdf_source_metadata` 和渲染侧 `qsmith.paper_helper`；B8 只改路径，不改这些模块行为。
-- 不导入 `main`、`agent_api`、`scripts` 或旧 B7 shim；不在 import 时启动服务、迁移数据库、调用 Word/LibreOffice、OCR 或付费模型。
+- `docx_source_scopes` 只向共享层注册 verifier；共享层不反向导入本包。`docx_helper` 直接导入本包 `mathml_helper`。
+- `source_metadata` 依赖 `qsmith.ingestion.pdf.pdf_source_metadata` 和渲染侧 `qsmith.rendering.paper_helper`。
+- 不导入 `main`、`agent_api`、`scripts`；不在 import 时启动服务、迁移数据库、调用 Word/LibreOffice、OCR 或付费模型。
 
 ## 验证
 
@@ -66,15 +66,9 @@ python -m pytest tests/test_docx_*.py tests/test_mtef_*.py tests/test_omml_*.py 
 python -m scripts.governance.check all
 ```
 
-重点核对 DOCX 安全边界、原生 OMML 与 MTEF 回退、来源页签名、视觉裁决释放条件、元数据来源绑定和混合请求预算；完整基线对照、隔离冒烟、未验证项与证据哈希见 `.工作区/项目治理/B7/`。
+重点核对 DOCX 安全边界、原生 OMML 与 MTEF 回退、来源页签名、视觉裁决释放条件、元数据来源绑定和混合请求预算。
 
-## B7 兼容 shim
-
-Word 的 14 个旧顶层路径均保留显式 re-export shim，带 docstring、唯一显式导入和字符串 `__all__`；完整清单见 `.工作区/项目治理/B7/registry/shims.md`。旧路径在 B10 验收前只供外部兼容，生产代码、`main.py`、`scripts/` 与测试已优先使用 canonical 路径。
-
-## S5 迁移：历史备注（原 AGENTS.md）
-
-以下条款按原 `AGENTS.md` 行号迁移，一条只落在这里；参数和命令仍以代码或资源源为准。
+## 历史备注
 
 <!-- S5 id=265 source=AGENTS.md L322 owner=ingestion/word action=证 type=历史证据 -->
 ### L322 · 历史证据
@@ -84,7 +78,7 @@ Word 的 14 个旧顶层路径均保留显式 re-export shim，带 docstring、�
 <!-- S5 id=272 source=AGENTS.md L329 owner=ingestion/word action=证 type=历史证据 -->
 ### L329 · 历史证据
 
-- **前置近白占位图证据**：`qsmith.docx_source_assets` 仅由本次原生提取生成私有来源证据；只接受小型、不透明 PNG 的白色或单通道一级白噪，加上明确无公式/OLE、文本框、图表、线框、背景或绘制效应的纯图片载体。未知数学 alt、颜色/profile、透明、多帧及图像元数据均拒；自动图片名或完整声明式资源门户说明须保留来源记录。图片必须唯一位于首个确定题号前，题内/选项/重复引用及源图指代不作题外资产；原图、源区间及描述保留，不删除、不伪造题图归属。源文本与归一化文件 SHA 在使用前后复核；无私有证据或字节变化回原路径。提取器只有任务明确请求时返回私有证据，不改变默认可序列化结果。专项 `tests/test_docx_empty_asset_evidence.py`。
+- **前置近白占位图证据**：`qsmith.ingestion.word.docx_source_assets` 仅由本次原生提取生成私有来源证据；只接受小型、不透明 PNG 的白色或单通道一级白噪，加上明确无公式/OLE、文本框、图表、线框、背景或绘制效应的纯图片载体。未知数学 alt、颜色/profile、透明、多帧及图像元数据均拒；自动图片名或完整声明式资源门户说明须保留来源记录。图片必须唯一位于首个确定题号前，题内/选项/重复引用及源图指代不作题外资产；原图、源区间及描述保留，不删除、不伪造题图归属。源文本与归一化文件 SHA 在使用前后复核；无私有证据或字节变化回原路径。提取器只有任务明确请求时返回私有证据，不改变默认可序列化结果。专项 `tests/test_docx_empty_asset_evidence.py`。
 
 <!-- S5 id=276 source=AGENTS.md L333 owner=ingestion/word action=证 type=历史证据 -->
 ### L333 · 历史证据
@@ -94,7 +88,7 @@ Word 的 14 个旧顶层路径均保留显式 re-export shim，带 docstring、�
 <!-- S5 id=277 source=AGENTS.md L334 owner=ingestion/word action=证 type=历史证据 -->
 ### L334 · 历史证据
 
-- **Word其它公式表示的边界**：`w:sym`仅在明确Symbol字体时使用对应旧字体码表，`C6`为空集、`D8`为逻辑非；其它受支持Unicode字体仅转换有效非私用Unicode，不能把Wingdings或未知字体的同码认成希腊字母。旧`EQ`公式域保存可见缓存和有界指令证据，登记结构未转换，不执行域。嵌入Presentation MathML由`qsmith.mathml_helper`有界处理基础行、分式、根式、上下标和矩形矩阵；无横线分式不凭空增加括号，未知结构/属性/编码拒绝整式并保留有界XML证据，不扁平拼接操作数。OMML未知token与未知tag同样触发核对。旧MTEF3/4仅识别合法入口头并明确格式、保留原预览，不能将版本字节改为5冒充结构支持；没有真实旧样本时不声称端到端覆盖。MTEF未给MTCode时，typeface是可重定义样式槽，不能单凭字符位置猜为Symbol或ASCII；没有确认字体编码绑定则保留核对。专项 `tests/test_mtef_legacy_format_boundary.py`、`tests/test_docx_other_formula_representations.py`。
+- **Word其它公式表示的边界**：`w:sym`仅在明确Symbol字体时使用对应旧字体码表，`C6`为空集、`D8`为逻辑非；其它受支持Unicode字体仅转换有效非私用Unicode，不能把Wingdings或未知字体的同码认成希腊字母。旧`EQ`公式域保存可见缓存和有界指令证据，登记结构未转换，不执行域。嵌入Presentation MathML由`qsmith.ingestion.word.mathml_helper`有界处理基础行、分式、根式、上下标和矩形矩阵；无横线分式不凭空增加括号，未知结构/属性/编码拒绝整式并保留有界XML证据，不扁平拼接操作数。OMML未知token与未知tag同样触发核对。旧MTEF3/4仅识别合法入口头并明确格式、保留原预览，不能将版本字节改为5冒充结构支持；没有真实旧样本时不声称端到端覆盖。MTEF未给MTCode时，typeface是可重定义样式槽，不能单凭字符位置猜为Symbol或ASCII；没有确认字体编码绑定则保留核对。专项 `tests/test_mtef_legacy_format_boundary.py`、`tests/test_docx_other_formula_representations.py`。
 
 <!-- S5 id=278 source=AGENTS.md L335 owner=ingestion/word action=证 type=历史证据 -->
 ### L335 · 历史证据
@@ -111,9 +105,7 @@ Word 的 14 个旧顶层路径均保留显式 re-export shim，带 docstring、�
 
 - **Word 语义保真**：解析 `word/numbering.xml` 恢复自动编号；普通段落上标、下标、下划线转化为 LaTeX/Markdown 表达；表格转为 `tabular`（支持合并单元格转义）；图片校验格式与大小。`mc:AlternateContent` 的原生与备用表示只能择一提取，不能将同一图片重复插入，或在原生公式成功后再读取备用 OLE 制造待核对提示；不支持的结构仍使用可用备用表示，真正无法解析的公式继续保留证据与提示。专项 `tests/test_docx_import.py`。
 
-## S5 迁移：验证与执行约束（原 AGENTS.md）
-
-以下条款按原 `AGENTS.md` 行号迁移，一条只落在这里；参数和命令仍以代码或资源源为准。
+## 验证与执行约束
 
 <!-- S5 id=266 source=AGENTS.md L323 owner=ingestion/word action=检 type=脚本化 -->
 ### L323 · 脚本化
@@ -163,12 +155,12 @@ Word 的 14 个旧顶层路径均保留显式 re-export shim，带 docstring、�
 <!-- S5 id=280 source=AGENTS.md L337 owner=ingestion/word action=检 type=脚本化 -->
 ### L337 · 脚本化
 
-- **元数据分类的语义与目录范围**：元数据请求保留完整已声明题头/年级上下文，允许分析各小问实际解法以判断模块，但不输出解答或改写正文；按既有融合题顺序规则选后置实质模块，不以首问/关键词代替全题分析。`qsmith.word_classification_scope` 仅从逐字绑定的已确认考试题头提取唯一年级。当前目录明确不覆盖原卷阶段时，只接收该原年级及受限中文考点建议，拒绝强配高中目录；未知、冲突或自定义覆盖不猜，继续严格当前目录。保持旧全文拆题的目录外推荐语义，不写入新目录/schema，不让模型自造图路径/正文；导入卡目录不包含该年级时仍为空选择，须教师正常选分类。来源保真、分类建议与目录适配是独立状态，合法字符串不等于分类正确。专项 `tests/test_word_classification_scope.py`、`tests/test_word_reliability_titles.py`。
+- **元数据分类的语义与目录范围**：元数据请求保留完整已声明题头/年级上下文，允许分析各小问实际解法以判断模块，但不输出解答或改写正文；按既有融合题顺序规则选后置实质模块，不以首问/关键词代替全题分析。`qsmith.ingestion.word.word_classification_scope` 仅从逐字绑定的已确认考试题头提取唯一年级。当前目录明确不覆盖原卷阶段时，只接收该原年级及受限中文考点建议，拒绝强配高中目录；未知、冲突或自定义覆盖不猜，继续严格当前目录。保持旧全文拆题的目录外推荐语义，不写入新目录/schema，不让模型自造图路径/正文；导入卡目录不包含该年级时仍为空选择，须教师正常选分类。来源保真、分类建议与目录适配是独立状态，合法字符串不等于分类正确。专项 `tests/test_word_classification_scope.py`、`tests/test_word_reliability_titles.py`。
 
 <!-- S5 id=281 source=AGENTS.md L338 owner=ingestion/word action=检 type=脚本化 -->
 ### L338 · 脚本化
 
-- **元数据请求与回退边界**：`qsmith.source_metadata_request` 复用统一供应商解析、思考策略和 HTTP 层，仍用 1800 秒超时；最多一次元数据 POST，未知/重复/缺失 ID、违反本任务分类范围/题型/难度或失败时最多再发一次原整卷拆题 POST，回退关闭底层连接重试及重定向。取消优先于回退，网络异常后和回退前都检查取消。模型不能返回或改写题文、答案、图片路径或 `source_review`；既有来源核对、原答案保护、诊断与可选视觉复核继续执行，未知 token 用量不得当 0。可信源后处理保护原有数学/代码/图片字面，不将源代码中的 `\n` 当模型双重转义清理。专项 `tests/test_source_metadata.py`、`tests/test_word_source_metadata_flow.py`。
+- **元数据请求与回退边界**：`qsmith.ingestion.word.source_metadata_request` 复用统一供应商解析、思考策略和 HTTP 层，仍用 1800 秒超时；最多一次元数据 POST，未知/重复/缺失 ID、违反本任务分类范围/题型/难度或失败时最多再发一次原整卷拆题 POST，回退关闭底层连接重试及重定向。取消优先于回退，网络异常后和回退前都检查取消。模型不能返回或改写题文、答案、图片路径或 `source_review`；既有来源核对、原答案保护、诊断与可选视觉复核继续执行，未知 token 用量不得当 0。可信源后处理保护原有数学/代码/图片字面，不将源代码中的 `\n` 当模型双重转义清理。专项 `tests/test_source_metadata.py`、`tests/test_word_source_metadata_flow.py`。
 
 <!-- S5 id=282 source=AGENTS.md L339 owner=ingestion/word action=检 type=脚本化 -->
 ### L339 · 脚本化
@@ -243,7 +235,7 @@ Word 的 14 个旧顶层路径均保留显式 re-export shim，带 docstring、�
 <!-- S5 id=308 source=AGENTS.md L365 owner=ingestion/word action=检 type=脚本化 -->
 ### L365 · 脚本化
 
-- **Word 原文页视觉复核**：网页默认开启 `docx_verify_suspicions`，上传 API/内部调用缺参默认开启，用户显式关闭仍有效。确定性核对及最终后处理完成后，对剩余疑点（包括本地公式内容差异及原生公式提取标记）先由 `qsmith.docx_source_evidence` 使用本机 LibreOffice 直接渲染未改写的原 DOCX 临时副本，再由 `qsmith.docx_source_verify` 调用既有 OCR 模型对照候选题文与原页；不重拆整卷，不把提取 Markdown 重排成页面作为原文证据。缺少渲染器、页面缺字、含未解析原公式证据或无法完整展示来源时保留人工，并给出具体原因；页码以本次渲染为准，可能不同于 Microsoft Word。每份任务最多8批调用，每批最多6题、4页、24000字符请求文字和4096输出token；复用同次任务的原页，不提供跨上传任务的识图缓存。受取消与既有 OCR 并发上限约束，每个候选首次核验最多进入一批，HTTP连接重试须关闭；明确差异可进入下述有界修正与独立复核。
+- **Word 原文页视觉复核**：网页默认开启 `docx_verify_suspicions`，上传 API/内部调用缺参默认开启，用户显式关闭仍有效。确定性核对及最终后处理完成后，对剩余疑点（包括本地公式内容差异及原生公式提取标记）先由 `qsmith.ingestion.word.docx_source_evidence` 使用本机 LibreOffice 直接渲染未改写的原 DOCX 临时副本，再由 `qsmith.ingestion.word.docx_source_verify` 调用既有 OCR 模型对照候选题文与原页；不重拆整卷，不把提取 Markdown 重排成页面作为原文证据。缺少渲染器、页面缺字、含未解析原公式证据或无法完整展示来源时保留人工，并给出具体原因；页码以本次渲染为准，可能不同于 Microsoft Word。每份任务最多8批调用，每批最多6题、4页、24000字符请求文字和4096输出token；复用同次任务的原页，不提供跨上传任务的识图缓存。受取消与既有 OCR 并发上限约束，每个候选首次核验最多进入一批，HTTP连接重试须关闭；明确差异可进入下述有界修正与独立复核。
 
 <!-- S5 id=309 source=AGENTS.md L366 owner=ingestion/word action=检 type=脚本化 -->
 ### L366 · 脚本化
@@ -268,7 +260,7 @@ Word 的 14 个旧顶层路径均保留显式 re-export shim，带 docstring、�
 <!-- S5 id=315 source=AGENTS.md L372 owner=ingestion/word action=检 type=脚本化 -->
 ### L372 · 脚本化
 
-- **拆卷分类容错**：PDF、Word、TeX/Markdown 的普通拆题与保留原文的元数据/混合路径共用 `qsmith.import_classification`。精确目录项优先；明确册别全称别名、空白/全角编号格式，以及同册章名省略编号，仅在当前父级范围内唯一对应且无明确编号冲突时规范化，不跨册或跨版本猜测。无法确认的层及下级留空，保留可靠父级、题文、公式、图片及原解，写独立 `classification_review`（含原始三字段和具体原因），不因分类错误退回付费整卷重抄；小节缺省/空串继续表示整章定位。来源ID、题型、题数、答案归属和正文完整性仍严格校验，Word 已核验的目录外原卷学段建议沿用其专用边界。单次普通拆题提示与返回校验绑定同一教材快照。题卡区分自动规范化和待人工确认；待确认卡默认不勾选、全选跳过，用户选择有效路径或明确按整章保留后才可导入，原建议仍保留；换父级清空子级，目录变化撤销旧确认并更新真实选项，旧值仅作为目录外建议保留，不能自动选择首项。`classification_review` 与 `source_review` 独立；模型自报确认不可采信，可信任务JSON恢复保留本地诊断，不重复当作模型输入规范化。统计写入 `diagnostics.import_classification`。专项为 `tests/test_import_classification.py`、`tests/test_import_classification_flows.py`、`tests/test_import_classification_frontend.py`；真实浏览器使用 `MATHBANK_TEST_BROWSER=1 python3 -B -m pytest --noconftest tests/test_import_classification_browser.py`，以source-only临时副本核对桌面/375px选择、临时库保存、恢复和目录更新，并复查原拆题、元数据与混合来源回归。
+- **拆卷分类容错**：PDF、Word、TeX/Markdown 的普通拆题与保留原文的元数据/混合路径共用 `qsmith.ingestion.import_classification`。精确目录项优先；明确册别全称别名、空白/全角编号格式，以及同册章名省略编号，仅在当前父级范围内唯一对应且无明确编号冲突时规范化，不跨册或跨版本猜测。无法确认的层及下级留空，保留可靠父级、题文、公式、图片及原解，写独立 `classification_review`（含原始三字段和具体原因），不因分类错误退回付费整卷重抄；小节缺省/空串继续表示整章定位。来源ID、题型、题数、答案归属和正文完整性仍严格校验，Word 已核验的目录外原卷学段建议沿用其专用边界。单次普通拆题提示与返回校验绑定同一教材快照。题卡区分自动规范化和待人工确认；待确认卡默认不勾选、全选跳过，用户选择有效路径或明确按整章保留后才可导入，原建议仍保留；换父级清空子级，目录变化撤销旧确认并更新真实选项，旧值仅作为目录外建议保留，不能自动选择首项。`classification_review` 与 `source_review` 独立；模型自报确认不可采信，可信任务JSON恢复保留本地诊断，不重复当作模型输入规范化。统计写入 `diagnostics.import_classification`。专项为 `tests/test_import_classification.py`、`tests/test_import_classification_flows.py`、`tests/test_import_classification_frontend.py`；真实浏览器使用 `MATHBANK_TEST_BROWSER=1 python3 -B -m pytest --noconftest tests/test_import_classification_browser.py`，以source-only临时副本核对桌面/375px选择、临时库保存、恢复和目录更新，并复查原拆题、元数据与混合来源回归。
 
 <!-- S5 id=317 source=AGENTS.md L375 owner=ingestion/word action=检 type=脚本化 -->
 ### L375 · 脚本化

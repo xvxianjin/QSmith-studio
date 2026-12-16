@@ -2,10 +2,8 @@
 
 ## 包边界
 
-- canonical 模块位于 `qsmith.ingestion.pdf.<name>`；旧路径 `mathbank.<name>` 只做显式 re-export，不保存第二份状态、缓存或实现。
-- 54 个迁移目标全部来自冻结的 `文件归属.json`。`content_locks.py` 是冻结模块兼容桥，不是迁移目标。
+- 调用方从 `qsmith.ingestion.pdf.<name>` 导入 PDF 模块。
 - 本包不拥有 HTTP 路由。`document_project_api` 只注册本地工程路由，权限由应用中间件负责；导入本包不会启动服务或初始化数据库。
-- `pdf_figures`、`pdf_inspector_helper`、`pdf_page_vision`、`pdf_region_vision`、`pdf_source_verify`、`pdf_vision_request` 保持迁移前字节。其内部旧路径引用见 `.工作区/项目治理/B8/freeze.json`，删除旧 shim 前必须先处理这些例外。
 
 ## 工程字段与状态
 
@@ -77,13 +75,7 @@
 - 图像、详情视图、响应字符和总像素均有模块内上限；不得为了通过测试扩大这些预算。
 - 断点只有在校验来源、输入指纹和密封证明后才会复用；不兼容的旧断点返回不可续跑，不猜测补全。
 
-## 兼容 shim 与退出
-
-旧路径 shim 的 `__all__` 与 canonical 同名对象逐一对应。退出条件：B10 最终验收后由主 Agent 裁定删除；删除前必须清空全仓旧导入（含六个冻结模块的登记例外）、确认发布白名单和 CI 测试名已切换，并单独执行回滚演练。
-
-## S5 迁移契约（原 AGENTS.md）
-
-以下条款按原 `AGENTS.md` 行号迁移，一条只落在这里；参数和命令仍以代码或资源源为准。
+## 契约
 
 <!-- S5 id=195 source=AGENTS.md L249 owner=ingestion/pdf action=迁 type=契约 -->
 ### L249 · 契约
@@ -113,7 +105,7 @@
 <!-- S5 id=230 source=AGENTS.md L284 owner=ingestion/pdf action=迁 type=契约 -->
 ### L284 · 契约
 
-- **可靠原文与局部识别**：`layout_aware` 和 `native_preferred` 在坏页进入视觉前可由 `qsmith.pdf_native_regions` 规划局部区域；`force_ocr` 保持逐页整图。只从原 PDF 物理文字行保留可靠中文正文，数字、变量、数学符号、上下标及与配图相交的行均进入视觉区域；不得复用错排 Markdown 作为顺序基线。相交文字行、公式和候选图通过闭包整体纳入裁片，复杂多栏、位置警告、候选截断、区域过多/过大或可复用正文不足时保留原整页路径。混合页至少保留25个汉字，最多3个不重叠区域、总面积不超过70%；无原生正文且只有一个小候选的页面可紧裁送视觉，仍需识别其中是正文还是插图，不能自行猜测跨页归属或忽略该页。
+- **可靠原文与局部识别**：`layout_aware` 和 `native_preferred` 在坏页进入视觉前可由 `qsmith.ingestion.pdf.pdf_native_regions` 规划局部区域；`force_ocr` 保持逐页整图。只从原 PDF 物理文字行保留可靠中文正文，数字、变量、数学符号、上下标及与配图相交的行均进入视觉区域；不得复用错排 Markdown 作为顺序基线。相交文字行、公式和候选图通过闭包整体纳入裁片，复杂多栏、位置警告、候选截断、区域过多/过大或可复用正文不足时保留原整页路径。混合页至少保留25个汉字，最多3个不重叠区域、总面积不超过70%；无原生正文且只有一个小候选的页面可紧裁送视觉，仍需识别其中是正文还是插图，不能自行猜测跨页归属或忽略该页。
 
 <!-- S5 id=237 source=AGENTS.md L291 owner=ingestion/pdf action=迁 type=契约 -->
 ### L291 · 契约
@@ -150,7 +142,7 @@
 <!-- S5 id=319 source=AGENTS.md L377 owner=ingestion/pdf action=迁 type=契约 -->
 ### L377 · 契约
 
-- **先本地修复 PDF 数学结构**：`pdf_inspector_helper._repair_native_pages` 在逐页原生质量不可靠后、视觉区域规划之前调用 `qsmith.pdf_native_math.repair_native_page`；可靠原生页不重写，旧版API整卷聚合Markdown不得被误替换为第一页。首批处理无位图、水平单栏、已支持Computer Modern/LMRomanDemi数学字形，按原PDF逐字形坐标、字号及必要的物理文字轨迹恢复上下标、唯一两行cases、叠印不属于/非包含/不等号及有左右正文锚点的填空线；受支持 CM 字体中已正确解码的一维关系、集合、运算符使用明确 Unicode/LaTeX 对照，不能因白名单缺项而把可完成的本地结构恢复转 OCR。未知私用字形不得借用其他格式的映射无证据替换。不读相邻TeX、模型缓存或按题意猜值；不将上下标、重叠符号、数学列间空隙或分数横线简单拼接。未知字形/字体、位图、多栏、旋转、未支持分式/根号或任何歧义整页返回unsupported，继续既有局部/整页视觉路径；显式全页识图模式不调用该修复。
+- **先本地修复 PDF 数学结构**：`pdf_inspector_helper._repair_native_pages` 在逐页原生质量不可靠后、视觉区域规划之前调用 `qsmith.ingestion.pdf.pdf_native_math.repair_native_page`；可靠原生页不重写，旧版API整卷聚合Markdown不得被误替换为第一页。首批处理无位图、水平单栏、已支持Computer Modern/LMRomanDemi数学字形，按原PDF逐字形坐标、字号及必要的物理文字轨迹恢复上下标、唯一两行cases、叠印不属于/非包含/不等号及有左右正文锚点的填空线；受支持 CM 字体中已正确解码的一维关系、集合、运算符使用明确 Unicode/LaTeX 对照，不能因白名单缺项而把可完成的本地结构恢复转 OCR。未知私用字形不得借用其他格式的映射无证据替换。不读相邻TeX、模型缓存或按题意猜值；不将上下标、重叠符号、数学列间空隙或分数横线简单拼接。未知字形/字体、位图、多栏、旋转、未支持分式/根号或任何歧义整页返回unsupported，继续既有局部/整页视觉路径；显式全页识图模式不调用该修复。
 
 ## 模块维护约束
 

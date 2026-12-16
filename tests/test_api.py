@@ -1,4 +1,5 @@
 
+from qsmith import PROJECT_REPOSITORY
 from qsmith.runtime.ai_timeouts import DOCUMENT_AI_TIMEOUT_SECONDS
 import base64
 import os
@@ -1170,7 +1171,7 @@ def test_version_and_update_check_api(client, monkeypatch):
     data_ver = res_ver.json()
     assert "current_version" in data_ver
     assert data_ver["repo"] == "example/physics-bank"
-    assert data_ver["upstream_repo"] == "JudgePeach/math-question-bank"
+    assert data_ver["project_repo"] == PROJECT_REPOSITORY
     assert data_ver["update_enabled"] is True
     assert data_ver["server_instance_id"] == SERVER_INSTANCE_ID
 

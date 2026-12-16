@@ -4,25 +4,15 @@
 
 本包只负责“把已确定的题目与卷结构生成输出”，以及生成前对源文/图片/符号的安全预处理。它不选题、不校验 AP/国内物理卷结构、不提供 HTTP API、不写数据库。
 
-B9 迁移的 canonical 模块：
-
-| 模块 | canonical | 原路径 shim |
-| --- | --- | --- |
-| `export_preflight` | `qsmith.rendering.export_preflight` | `qsmith.export_preflight` |
-| `latex_diagnostics` | `qsmith.rendering.latex_diagnostics` | `qsmith.latex_diagnostics` |
-| `paper_helper` | `qsmith.rendering.paper_helper` | `qsmith.paper_helper` |
-| `tex_helper` | `qsmith.rendering.tex_helper` | `qsmith.tex_helper` |
-| `word_export_helper` | `qsmith.rendering.word_export_helper` | `qsmith.word_export_helper` |
-| `word_lists` | `qsmith.rendering.word_lists` | `qsmith.word_lists` |
-| `word_math` | `qsmith.rendering.word_math` | `qsmith.word_math` |
-
-B1 起已有的 `geometry_symbols`、`image_layout`、`markdown_helper`、`markdown_tables`、`math_markdown` 继续属于本包，不是 B9 新移动目标。`tex_helper` / `markdown_helper` 是输出前的源文预处理工具，不改变“rendering 不负责选题/卷结构”的边界。
+`tex_helper` 和 `markdown_helper` 负责输出前的源文预处理。
 
 ## 输出契约
 
 - 图片排版的 `image_layouts[path]` 保留 `align`、`size`，可选 `width_cm` 为 1–18 的有限数值，保留两位小数。自定义宽度优先于尺寸档位，保持原图比例，实际输出受页面或表格可用范围约束；不能输入任意 CSS/TeX。题末图含自定义宽度时保留正文锚点，不再被题末图组的统一尺寸覆盖。网页、Word 和 LaTeX 共用此含义；专项为 `tests/test_image_layout.py`。
 
 ### LaTeX / PDF
+
+正文和答案页脚共用试卷学科标签。自定义空标签只显示页码。AP 试卷和练习使用英文页码，其他卷型使用中文页码。
 
 - `build_latex_document` 生成 exam-zh 兼容文档源；题型、分值、卷头、页数/题数/总分/时长来自调用方传入的卷结构，不在本包重新判定。
 - 选择题末尾空括号清洗、题末/正文图片锚点、表格、公式编号、`\fillin`、特殊符号只在导出副本中处理；数据库原文不被本包改写。
@@ -61,23 +51,15 @@ rendering -> 数据库初始化/写入、正式上传目录写入、付费模型
 rendering -> 选题或卷结构判定（这些属于 papers）
 ```
 
-`papers` 不导入 `rendering`；本包对 `papers.paper_layout` 的依赖是单向边，因此 papers 与 rendering 之间无环。`questions` 对 `math_markdown` / `tex_helper` 的既有只读依赖保持不变，不在本批扩展为新的双向业务边界。
-
-## 兼容 shim
-
-B9 为 7 个旧平铺路径生成显式 shim：文档字符串 + 一条 `from qsmith.rendering.<module> import (...)` + 字符串 `__all__`。每个 shim 导出的对象与 canonical 模块是同一对象，不复制实现。12 个 B9 shim 共导出 495 个名字，逐模块导出、迁移前调用方和退出条件见 `.工作区/项目治理/B9/registry/shims.json`。
-
-**退出条件**：B10 最终验收后由主 Agent 裁定删除；删除前必须全仓搜索旧导入并按批次单独执行，不得在本批提前删除或改写为隐式动态导入。
+`papers` 不导入 `rendering`；本包对 `papers.paper_layout` 的依赖是单向边，因此 papers 与 rendering 之间无环。`questions` 对 `math_markdown` / `tex_helper` 的既有只读依赖保持不变。
 
 ## 非目标
 
 - 不在本包决定“选哪些题”或“是否满足 42+4 / 各 50%”等卷结构规则。
 - 不把 XeLaTeX、Pandoc、Word 的安装或真实服务可用性写成已保证；隔离测试只在具备工具时做真实编译，否则明确记录跳过。
-- 不改变版本号、数据库 schema、API 路径、题目原文或 B7/B8 已验收模块。
+- 渲染过程不得改写题目原文或数据库结构。
 
-## S5 迁移契约（原 AGENTS.md）
-
-以下条款按原 `AGENTS.md` 行号迁移，一条只落在这里；参数和命令仍以代码或资源源为准。
+## 契约
 
 <!-- S5 id=23 source=AGENTS.md L31 owner=rendering action=迁 type=契约 -->
 ### L31 · 契约
@@ -87,7 +69,7 @@ B9 为 7 个旧平铺路径生成显式 shim：文档字符串 + 一条 `from qs
 <!-- S5 id=44 source=AGENTS.md L86 owner=rendering action=迁 type=契约 -->
 ### L86 · 契约
 
-  - **插图锚点与预览同步**：题末单图或连续图片簇继续由 `figure_align` 控制题干右侧、下方居左、下方居中或下方居右排版；必须逐段区分正文锚定图片和位于完整题干末尾的连续图片组，不得因前面已有正文图片而禁用题末图片组。图片后仍有正文、表格闭合结构、标题或说明时，该图片保留原始正文锚点；未闭合的表格或选项环境也不得抽取其图片。Python 共用 `qsmith.image_layout.split_image_anchors`，前端共用 `ImageLayoutTools.split`。`tabular`、`tabular*`、`tabularx`、`longtable`、`tblr`、`longtblr`、`talltblr` 单元格内图片不得抽取到题末，多图复杂题的网页与 PDF 顺序必须和题库详情一致。
+  - **插图锚点与预览同步**：题末单图或连续图片簇继续由 `figure_align` 控制题干右侧、下方居左、下方居中或下方居右排版；必须逐段区分正文锚定图片和位于完整题干末尾的连续图片组，不得因前面已有正文图片而禁用题末图片组。图片后仍有正文、表格闭合结构、标题或说明时，该图片保留原始正文锚点；未闭合的表格或选项环境也不得抽取其图片。Python 共用 `qsmith.rendering.image_layout.split_image_anchors`，前端共用 `ImageLayoutTools.split`。`tabular`、`tabular*`、`tabularx`、`longtable`、`tblr`、`longtblr`、`talltblr` 单元格内图片不得抽取到题末，多图复杂题的网页与 PDF 顺序必须和题库详情一致。
 
 <!-- S5 id=52 source=AGENTS.md L94 owner=rendering action=迁 type=契约 -->
 ### L94 · 契约
@@ -117,7 +99,7 @@ B9 为 7 个旧平铺路径生成显式 shim：文档字符串 + 一条 `from qs
 <!-- S5 id=116 source=AGENTS.md L159 owner=rendering action=迁 type=契约 -->
 ### L159 · 契约
 
-- **TikZ 点名避线**：绘图和纠错提示对照实线、虚线、曲线、坐标轴和延长线。`qsmith.tikz_label_layout` 在单页 XeLaTeX PDF 中对可定位的单字母大写点名检查字形内部框和实绘路径。AI 生成图可对末尾独立、常规样式的同名点标注试移一次，仅改文字偏移；第二次编译消除冲突后同时采用新图和源码，清理弃用预览。手工源码编译仅提示冲突。单题 OCR 明确检测到冲突且试移失败时沿用原图回退。复杂文字和无法关联的点名继续使用现有人工或视觉复核。真实 PDF 验收检查压线识别、试移结果、几何坐标及弃用预览清理。
+- **TikZ 点名避线**：绘图和纠错提示对照实线、虚线、曲线、坐标轴和延长线。`qsmith.ai.tikz_label_layout` 在单页 XeLaTeX PDF 中对可定位的单字母大写点名检查字形内部框和实绘路径。AI 生成图可对末尾独立、常规样式的同名点标注试移一次，仅改文字偏移；第二次编译消除冲突后同时采用新图和源码，清理弃用预览。手工源码编译仅提示冲突。单题 OCR 明确检测到冲突且试移失败时沿用原图回退。复杂文字和无法关联的点名继续使用现有人工或视觉复核。真实 PDF 验收检查压线识别、试移结果、几何坐标及弃用预览清理。
 
 <!-- S5 id=344 source=AGENTS.md L405 owner=rendering action=迁 type=契约 -->
 ### L405 · 契约
@@ -172,7 +154,7 @@ B9 为 7 个旧平铺路径生成显式 shim：文档字符串 + 一条 `from qs
 <!-- S5 id=365 source=AGENTS.md L427 owner=rendering action=迁 type=契约 -->
 ### L427 · 契约
 
-- **解耦与原生 OMML**：`qsmith.word_export_helper` 使用 python-docx 生成试卷结构，公式批量由 Pandoc 转为 Word 原生 OMML (`m:oMath`)，导出默认返回包含试卷正文与含答案解析两份文档的 `.zip` 打包。 `tests/test_omml_structural_compatibility.py` 的 XML/本地预览兼容检查始终运行；真实 Word 分式往返例沿用现有原生 Word 测试的 Pandoc 可用性入口，未安装时明确跳过，安装后保留原生公式数、分式/变量及零提取疑点的全部断言。此跳过不代表原生往返验收通过，也不改变生产导出的兼容降级行为。
+- **解耦与原生 OMML**：`qsmith.rendering.word_export_helper` 使用 python-docx 生成试卷结构，公式批量由 Pandoc 转为 Word 原生 OMML (`m:oMath`)，导出默认返回包含试卷正文与含答案解析两份文档的 `.zip` 打包。 `tests/test_omml_structural_compatibility.py` 的 XML/本地预览兼容检查始终运行；真实 Word 分式往返例沿用现有原生 Word 测试的 Pandoc 可用性入口，未安装时明确跳过，安装后保留原生公式数、分式/变量及零提取疑点的全部断言。此跳过不代表原生往返验收通过，也不改变生产导出的兼容降级行为。
 
 <!-- S5 id=366 source=AGENTS.md L428 owner=rendering action=迁 type=契约 -->
 ### L428 · 契约
@@ -211,4 +193,4 @@ B9 为 7 个旧平铺路径生成显式 shim：文档字符串 + 一条 `from qs
 
 ## 模块维护约束
 
-- **Pandoc 按需运行组件**：Word 导出前先复用通过启动校验的用户指定、QSmith Studio 管理或系统 Pandoc；缺失时须由用户一次确认后，由 `qsmith.runtime_components` 按 Windows x64 / macOS arm64 / macOS x86_64 下载固定版本。下载顺序为 Pandoc 官方 GitHub Release 后 SourceForge 备用镜像，两者必须通过同一份固定 SHA-256、大小、安全解压、`pandoc --version` 与真实 OMML DOCX smoke 后才能原子安装到 `.system_generated/runtime/pandoc/`；安装完成后必须自动续接原 Word 导出，不得要求用户选路径、配 PATH 或重启服务。
+- **Pandoc 按需运行组件**：Word 导出前先复用通过启动校验的用户指定、QSmith Studio 管理或系统 Pandoc；缺失时须由用户一次确认后，由 `qsmith.runtime.runtime_components` 按 Windows x64 / macOS arm64 / macOS x86_64 下载固定版本。下载顺序为 Pandoc 官方 GitHub Release 后 SourceForge 备用镜像，两者必须通过同一份固定 SHA-256、大小、安全解压、`pandoc --version` 与真实 OMML DOCX smoke 后才能原子安装到 `.system_generated/runtime/pandoc/`；安装完成后必须自动续接原 Word 导出，不得要求用户选路径、配 PATH 或重启服务。

@@ -20,6 +20,8 @@ def _paper_subject(payload: dict, course: dict) -> str:
     label = metadata.get('subject_label') if isinstance(metadata, dict) else None
     if isinstance(label, str) and len(label) <= 40:
         return label.strip()
+    if payload.get('paper_type') in {'ap_exam', 'ap_practice'}:
+        return 'Physics'
     return '数学' if course['subject'] == 'math' else '物理'
 
 

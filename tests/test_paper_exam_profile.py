@@ -169,6 +169,18 @@ def test_ap_practice_topic_paper_saves_without_full_exam_structure(
     assert len(detail["questions"]) == 3
 
 
+@pytest.mark.parametrize("course_id, paper_type, expected", [
+    ("cn_hs_math", "exam", "数学"),
+    ("cn_hs_physics", "physics_exam", "物理"),
+    ("ap_physics_c_mechanics", "ap_exam", "Physics"),
+    ("ap_physics_c_em", "ap_practice", "Physics"),
+])
+def test_default_export_subject(course_id, paper_type, expected):
+    from qsmith.app.routes.rendering import _paper_subject
+
+    assert _paper_subject({"paper_type": paper_type}, get_course(course_id)) == expected
+
+
 def test_ap_practice_export_uses_subject_label(client, db_session):
     question = Question(
         content="AP 专题导出题",
@@ -198,8 +210,18 @@ def test_ap_practice_export_uses_subject_label(client, db_session):
         ]
     for tex in tex_outputs:
         assert r"\subject{AP Physics C: E\&M}" in tex
+        assert r"\newcommand{\qsmithPaperSubject}{AP Physics C: E\&M}" in tex
+        assert r"page/foot-content={\qsmithPaperSubject\quad Page ; of ;}" in tex
         assert "Section I: Multiple Choice" not in tex
         assert "Section II: Free Response" not in tex
+
+
+@pytest.mark.parametrize("label", ["数学", "物理", "力学;电磁学", ""])
+def test_paper_footer_preserves_subject_and_page_fields(label):
+    source = build_latex_document("测试", "", "quiz", [], subject=label)
+    assert rf"\newcommand{{\qsmithPaperSubject}}{{{label}}}" in source
+    prefix = r"\qsmithPaperSubject\quad " if label else ""
+    assert rf"page/foot-content={{{prefix}第;页（共;页）}}" in source
 
 
 def test_subject_label_roundtrip_and_validation(client, db_session):

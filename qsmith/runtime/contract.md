@@ -7,7 +7,7 @@
 - 任意 runtime 模块都不得导入 `main`、`uvicorn`、API 路由或 `qsmith.storage` 的具体实现；唯一例外是 `health.py` 读取 `LATEST_SCHEMA_VERSION` 这个纯常量。
 - import 时不启动后台线程、不下载 Pandoc、不访问网络、不创建运行时目录，也不打开数据库会话。
 - `ai_timeouts` 的配置在首次读取时冻结；同一进程后续 import 不重新读取环境变量。
-- `update_source` 只在调用 `get_update_source` 时读取 `QSMITH_UPDATE_REPO`；旧名 `MATHBANK_UPDATE_REPO` 仅作兼容回退，缺省或格式非法时返回禁用状态，不猜测上游仓库。
+- `update_source` 只在调用 `get_update_source` 时读取 `QSMITH_UPDATE_REPO`；旧名 `MATHBANK_UPDATE_REPO` 仅作兼容回退，缺省或格式非法时返回禁用状态。
 
 ## 任务与锁
 
@@ -16,21 +16,13 @@
 - `windows_file_lock` 只提供平台锁原语，不负责重试和业务锁名；调用方必须保证同一路径使用同一把锁。
 - 锁的获取与释放必须成对出现，释放失败不能静默吞掉，否则启动器可能重复占用同一实例。
 
-## 导出与兼容 shim
-
-runtime 的公开导出以各模块的 `__all__` 和 `README.md` 的 shim 表为准。旧顶层路径在 B10 前只做 re-export：
-
-- 导出符号、调用方和退出条件逐项登记在 `README.md` 的 “B2 兼容 shim 登记”；
-- shim 不复制常量、不包装函数、不在导入时执行原模块未执行的副作用；
-- B10 验收后，由主 Agent 根据调用方归零和发布边界裁定是否删除旧路径。
-
 ## 验证边界
 
 在独立源码副本运行测试，不能在工作树根 import `main`。测试至少覆盖：环境变量解析与非法值回退、就绪报告只读、任务取消与队列满、更新源缺省禁用、锁释放后可重新获取。
 
 ## 模块维护约束
 
-- `UPSTREAM_REPO` 仅记录上游归属；fork 的更新源由 `qsmith.update_source.get_update_source` 校验显式 `MATHBANK_UPDATE_REPO=owner/repo`。缺省或非法配置时 `update_enabled=false`，不请求 GitHub、不回退到上游附件、不伪造演示 Release。启动器以本项目实例与健康状态识别现代服务，不以更新仓库识别运行实例。版本号、Tag 与 Release 的原授权边界保持。
+- `/api/version` 的 `project_repo` 和关于页项目主页均取自 `qsmith.PROJECT_REPOSITORY`。`repo` 表示配置的更新仓库。启动器通过项目实例和健康状态识别当前服务。
 
 - **启动器设计优先级（Windows 与 macOS 统一适用）**：本项目是本地轻量工具，启动器以简单、可靠、让用户正常使用为首要目标。检查范围以 Python 版本、必需运行组件和 Python 依赖包是否齐全可用为主；缺失时尽量自动补齐，失败时显示具体原因。只保留直接服务于正常运行的端口冲突提示、重复启动协调和网页就绪等待。禁止因假设性的攻击风险重新引入 PID/进程身份、历史状态、Release 清单或文件哈希等日常启动门槛；辅助记录缺失、损坏或过时不得阻止可用环境启动。此原则不取消应用自身的数据库一致性、备份恢复保护及发布构建检查。
 

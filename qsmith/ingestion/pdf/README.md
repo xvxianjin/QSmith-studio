@@ -1,6 +1,6 @@
 # qsmith.ingestion.pdf
 
-PDF 导入领域包。B8 把原来位于 `qsmith/` 顶层的 54 个 PDF 模块迁到这里；旧路径保留显式 re-export shim，实现对象不变。
+本包负责 PDF 提取、转录、拆题和来源核验。
 
 本包覆盖 PDF 三策略分流（`native_preferred`、`layout_aware`、`force_ocr`）、页面转录、拆题与题卡、图像提取/复核、来源核验、工程持久化、断点续跑、取消与有界重试。模块导入时不启动服务、不初始化数据库、不读取正式上传目录，也不调用付费模型。
 
@@ -23,7 +23,7 @@ PDF 导入领域包。B8 把原来位于 `qsmith/` 顶层的 54 个 PDF 模块�
 - **原生符号编码检查**：`pdf_inspector_helper` 同时检查原页字体与原始字符。Symbol 字体含私用编码或缺失字形时，即使归一化文本已变成可读的 `q`、`m` 等普通字母，也不能判为可靠原生页；该页进入现有视觉识别流程，本地结构修复不能绕过此检查。正常 Unicode 希腊字母和普通字体不因此转入视觉。此策略增加风险页的识图请求，不按题意全局替换字母。专项为 `tests/test_pdf_native_quality.py`。
 - **断点与恢复**：`pdf_task_resume`、`pdf_partial`、`pdf_ocr_protocol_recovery`、`pdf_split_parallel`、`pdf_blank_pages` 保留可续跑边界、部分页恢复、空页判定和同任务拆题重试。
 - **MinerU 适配**：`mineru_api`、`pdf_mineru_source` 只在显式启用时调用 MinerU 精度接口，并校验来源绑定。
-- **兼容桥**：`content_locks.py` 不是 B8 迁移目标，只把字节冻结的 `pdf_inspector_helper` 所需 `_next_math_span` 指向 B2 实现。
+- `content_locks.py` 为 `pdf_inspector_helper` 转出共享函数 `_next_math_span`。
 
 ## 入口
 
@@ -46,15 +46,11 @@ PDF 导入领域包。B8 把原来位于 `qsmith/` 顶层的 54 个 PDF 模块�
 | `pdf_vision_request` | `request_pdf_vision` | 有界视觉 HTTP 重试 |
 | `mineru_api` | `request_mineru_pdf_figures` | 可选 MinerU 图提议 |
 
-完整 54 个模块的导出、调用方和退出条件见 `.工作区/项目治理/B8/registry/shims.json` 与 `shims.md`。
-
 ## 依赖
 
 - 允许依赖 `qsmith.ai`、`qsmith.storage`、`qsmith.questions`、`qsmith.paths`、`qsmith.runtime`、`qsmith.ingestion` 共享层及本包其他模块。
-- 不导入 `main`、`qsmith.agent_api`、`scripts`，也不在 import 时执行数据库初始化或服务启动。
-- 非冻结模块的跨包相对导入已改为 `mathbank.*` 绝对导入；包内兄弟模块继续使用相对导入。
-- 六个上游字节冻结模块（`pdf_figures`、`pdf_inspector_helper`、`pdf_page_vision`、`pdf_region_vision`、`pdf_source_verify`、`pdf_vision_request`）原样迁入，未改一个字节。它们内部仍有 15 条 B6 时代旧 AI 路径导入和 20 处旧 PDF 路径引用，作为已登记例外保留，不冒充已清理。
-- `content_locks.py` 是冻结模块相对导入的兼容桥，只转出 `_next_math_span`，不复制实现。
+- 不导入 `main`、`qsmith.app.agent_api`、`scripts`，也不在 import 时执行数据库初始化或服务启动。
+- 跨包导入使用 `qsmith.*` 绝对路径，包内模块可使用相对导入。
 
 ## 验证
 
@@ -69,7 +65,7 @@ python -m scripts.governance.check all
 python -m scripts.governance.check boundaries --strict
 ```
 
-重点核对三策略分流、页面/区域转录、拆题与图框、来源核验、断点/重试/取消/预算边界，以及 54 个 shim 的模块身份。完整基线对照、隔离冒烟、未验证项和证据哈希见 `.工作区/项目治理/B8/`。
+重点核对三种策略的分流、页面和区域转录、拆题与图框、来源核验，以及断点、重试、取消和预算边界。
 
 公式与题组的专项测试不调用模型：
 
@@ -81,22 +77,12 @@ python -m pytest tests/test_pdf_formula_structure.py tests/test_pdf_formula_revi
 
 `tests/test_pdf_formula_structure.py` 用固定回执检查「没有横线不能成分式」「题号不能当分子」「可见 √ 必须对应 `\sqrt`」「OCR 页只做自洽检查」；`tests/test_pdf_option_formulas.py` 用合成 A-E 五选一页面检查叠层分式的分子分母、上下标、Symbol 字体 ω、同一行五个选项的边界，以及 0/o、O/0、I/l、v/ν、θ/0、ω/w 不会被当成同形字放过；`tests/test_pdf_question_groups.py`、`tests/test_pdf_group_integration.py`、`tests/test_pdf_extraction_e2e.py` 用合成试卷检查范围小标题识别、逐题补齐、公式编号不重复、共用图各复制一份，以及「模型只把材料写进第一个子题」时的补齐结果。`tests/test_pdf_fidelity.py` 还覆盖缩进表格选项的题号归属和拆题后的表格选项规范化。诊断入口为 `diagnostics["pdf_formula_ocr_audit"]`、`diagnostics["pdf_question_groups"]` 与 `diagnostics["pdf_tabular_choice_options"]`。
 
-## B8 兼容 shim
-
-54 个旧顶层路径全部保留显式 re-export shim，带 docstring、唯一一条显式导入和字符串 `__all__`；导出符号与 canonical 同名对象相同。旧路径在 B10 验收前只供外部兼容，生产代码、`main.py`、`scripts/` 已优先使用 `qsmith.ingestion.pdf.*`；六个字节冻结模块内部的旧路径引用是上一节列出的登记例外。
-
-测试通常也使用 canonical 路径；但字节冻结模块内部仍按旧路径延迟导入依赖，相关测试必须显式 monkeypatch 旧 shim（如 `qsmith.pdf_raster_guard`、`qsmith.pdf_native_math`），否则替换 canonical 模块不会影响冻结模块已绑定的旧模块对象。这是 B8 的已知兼容边界，不是第二份实现。
-
-退出条件统一为：B10 最终验收后由主 Agent 裁定删除；删除前全仓搜索旧导入并按批次单独执行。
-
-## S5 迁移：历史备注（原 AGENTS.md）
-
-以下条款按原 `AGENTS.md` 行号迁移，一条只落在这里；参数和命令仍以代码或资源源为准。
+## 历史备注
 
 <!-- S5 id=121 source=AGENTS.md L165 owner=ingestion/pdf action=证 type=历史证据 -->
 ### L165 · 历史证据
 
-- **单题配图返回前的视觉核验**：复用 PDF 的原图与实际候选图片对照、图框/资源上限、不可变来源与资产哈希绑定原则；普通截图没有 PDF 原生候选、文字框或矢量端点证据，不得伪造这类证据或盲目扩框。首次识图仅提议图框；核对输入必须说明原图与裁片的像素宽高、原图像素框及全图 0–1000 坐标的换算。逐图附带有边界映射和 SHA-256 的局部原图上下文；短边不超过 256px 且宽高比不小于 4 的横向长条图保留完整短轴作为上下文，辅助模型看清完整轮廓与邻文，不能将上下文图当作交付裁片。`qsmith.ocr_raster_layout` 在有界灰度图上计算 8 邻接墨迹连通块，只提供唯一、局部兼容的图形边界提示，不冒充 PDF 原生证据、不自动授予通过。随后使用当前已解析的 OCR 视觉供应商独立核对原截图与实际裁片，严格绑定服务器图位 ID、图号、来源/裁片 SHA-256，并逐项确认图形、标注、边界完整性、无题文/邻图混入及原位归属。模型只允许判定或提出命名坐标修正，不得重写题文、路径、图位或 TikZ 源码；修框须经本地坐标、资源、原框相对扩张及邻图约束；每轴修正上限取原框跨度 35% 与原图 24px 中的较大者，单轴尺寸增长不得超过 1.5 倍、面积不超过 2.2 倍，避免统一归一化余量在短条图上过小，也不能大范围跨图移动。随后重新裁图和核验实际新 PNG，不能把修正建议直接视为通过。裁图核验最多两次批量 POST，禁用 TikZ 时也必须执行；无图不增加请求。开启 TikZ 后另以一批请求核对生成的预览，不通过或不可用时退回已核验的原图裁片。核验响应必须正常结束，被采用的逐图记录须 ID/图号/哈希完整对应且必要检查均为真；缺失记录、截断、失败、来源变化或仍不确定时保留原位手动补图入口并明确提示，不输出未通过的自动裁图。复核调用不自动重发超时请求；前端仅依据真实 `review` / `preview_review` 字段显示已核对状态。接口返回逐图核验记录和 `illustration_review` 汇总，失败记录须区分网络/超时、HTTP 状态、响应截断、协议无效及图框被拒绝等安全原因码；日志仅记录核对阶段与判定计数，不输出原始题文、模型响应、凭据或请求头。专项为 `tests/test_ocr_raster_layout.py`、`tests/test_single_ocr_figure_review.py` 及单题 OCR API/浏览器回归。
+- **单题配图返回前的视觉核验**：复用 PDF 的原图与实际候选图片对照、图框/资源上限、不可变来源与资产哈希绑定原则；普通截图没有 PDF 原生候选、文字框或矢量端点证据，不得伪造这类证据或盲目扩框。首次识图仅提议图框；核对输入必须说明原图与裁片的像素宽高、原图像素框及全图 0–1000 坐标的换算。逐图附带有边界映射和 SHA-256 的局部原图上下文；短边不超过 256px 且宽高比不小于 4 的横向长条图保留完整短轴作为上下文，辅助模型看清完整轮廓与邻文，不能将上下文图当作交付裁片。`qsmith.ingestion.image.ocr_raster_layout` 在有界灰度图上计算 8 邻接墨迹连通块，只提供唯一、局部兼容的图形边界提示，不冒充 PDF 原生证据、不自动授予通过。随后使用当前已解析的 OCR 视觉供应商独立核对原截图与实际裁片，严格绑定服务器图位 ID、图号、来源/裁片 SHA-256，并逐项确认图形、标注、边界完整性、无题文/邻图混入及原位归属。模型只允许判定或提出命名坐标修正，不得重写题文、路径、图位或 TikZ 源码；修框须经本地坐标、资源、原框相对扩张及邻图约束；每轴修正上限取原框跨度 35% 与原图 24px 中的较大者，单轴尺寸增长不得超过 1.5 倍、面积不超过 2.2 倍，避免统一归一化余量在短条图上过小，也不能大范围跨图移动。随后重新裁图和核验实际新 PNG，不能把修正建议直接视为通过。裁图核验最多两次批量 POST，禁用 TikZ 时也必须执行；无图不增加请求。开启 TikZ 后另以一批请求核对生成的预览，不通过或不可用时退回已核验的原图裁片。核验响应必须正常结束，被采用的逐图记录须 ID/图号/哈希完整对应且必要检查均为真；缺失记录、截断、失败、来源变化或仍不确定时保留原位手动补图入口并明确提示，不输出未通过的自动裁图。复核调用不自动重发超时请求；前端仅依据真实 `review` / `preview_review` 字段显示已核对状态。接口返回逐图核验记录和 `illustration_review` 汇总，失败记录须区分网络/超时、HTTP 状态、响应截断、协议无效及图框被拒绝等安全原因码；日志仅记录核对阶段与判定计数，不输出原始题文、模型响应、凭据或请求头。专项为 `tests/test_ocr_raster_layout.py`、`tests/test_single_ocr_figure_review.py` 及单题 OCR API/浏览器回归。
 
 <!-- S5 id=194 source=AGENTS.md L248 owner=ingestion/pdf action=证 type=历史证据 -->
 ### L248 · 历史证据
@@ -121,12 +107,12 @@ python -m pytest tests/test_pdf_formula_structure.py tests/test_pdf_formula_revi
 <!-- S5 id=227 source=AGENTS.md L281 owner=ingestion/pdf action=证 type=历史证据 -->
 ### L281 · 历史证据
 
-- **原生提取质量门**：`native_text_quality_reasons` 在逐页、旧 API 与 PyMuPDF 兜底路径统一检测私用/缺字符号、数学上下文的字体乱码，以及有题号错序/小问混排/长正文碎片证据的伪宽表。`qsmith.pdf_native_math_quality` 补查明确的数学空运算项、题号前漂浮分子、无基底上标和分母跨正文脱离；幂次拆成正文数字仅在原页小字号上浮 span 与保留文本不足共同证实时拒绝，单独 `L 2` 不成立。检查只拒绝不完整的原生依据，不猜数字、补公式或改原始 Markdown；代码、URL、链接目标、HTML元数据、合法裸数学及正常英文须有反例保护。普通独立重音字母不能仅因同一行存在数学表达式而判乱码，仍检测已知乱码序列及成对包围数学项的乱码字形。分段括号须有局部完整组件或原页同位置上下邻接证据；不同题段的独立符号不得按整页字符集合合并，原页位置不可得或字符对应不完整时保留核对。坏页保留原始 Markdown 和 `quality_reasons`，转原有局部/整页 OCR 后再进入图位锚定；不得把错排表格交给拆题模型猜恢复，也不得将已乱码的公式当作保真基线。旧工程按当前质量门复核未修改的原生页，归档旧缓存后只补识新发现坏页，成功OCR页与真实人工页稿继续复用；识图未全部完成不得采纳混合的新prepared。宽度/稀疏本身不构成拒绝真实表格的理由，正常统计表、外语重音和货币符号须有反例保护。专项 `tests/test_pdf_native_quality.py`、`tests/test_pdf_native_math_quality.py` 与 `tests/test_pdf_project_repair_flow.py`。
+- **原生提取质量门**：`native_text_quality_reasons` 在逐页、旧 API 与 PyMuPDF 兜底路径统一检测私用/缺字符号、数学上下文的字体乱码，以及有题号错序/小问混排/长正文碎片证据的伪宽表。`qsmith.ingestion.pdf.pdf_native_math_quality` 补查明确的数学空运算项、题号前漂浮分子、无基底上标和分母跨正文脱离；幂次拆成正文数字仅在原页小字号上浮 span 与保留文本不足共同证实时拒绝，单独 `L 2` 不成立。检查只拒绝不完整的原生依据，不猜数字、补公式或改原始 Markdown；代码、URL、链接目标、HTML元数据、合法裸数学及正常英文须有反例保护。普通独立重音字母不能仅因同一行存在数学表达式而判乱码，仍检测已知乱码序列及成对包围数学项的乱码字形。分段括号须有局部完整组件或原页同位置上下邻接证据；不同题段的独立符号不得按整页字符集合合并，原页位置不可得或字符对应不完整时保留核对。坏页保留原始 Markdown 和 `quality_reasons`，转原有局部/整页 OCR 后再进入图位锚定；不得把错排表格交给拆题模型猜恢复，也不得将已乱码的公式当作保真基线。旧工程按当前质量门复核未修改的原生页，归档旧缓存后只补识新发现坏页，成功OCR页与真实人工页稿继续复用；识图未全部完成不得采纳混合的新prepared。宽度/稀疏本身不构成拒绝真实表格的理由，正常统计表、外语重音和货币符号须有反例保护。专项 `tests/test_pdf_native_quality.py`、`tests/test_pdf_native_math_quality.py` 与 `tests/test_pdf_project_repair_flow.py`。
 
 <!-- S5 id=231 source=AGENTS.md L285 owner=ingestion/pdf action=证 type=历史证据 -->
 ### L285 · 历史证据
 
-  - **整页导航与高清精读视图**：智能图文中仍需整页联合识图的页面由 `qsmith.pdf_vision_details` 在原任务线程从原PDF重新渲染最多2张重叠详情，竖页上下、横页左右各56%且中间重叠12%；原150DPI整页图始终保留为唯一题序、slot及0–1000图框坐标基准，正文只转录一次，详情不参加原生文字替换或跨区域拼接。详情目标300DPI，单图2400px边长/400万像素/10MiB、单页800万像素/20MiB、全任务80MiB；限幅后不高于150DPI或本地准备失败则在POST前完整回退整页，不开新付费链。页号与真实page.number、任务文件名、PNG尺寸/哈希及登记资产须绑定；取消传播，失败只回滚自身新文件；回滚必须核对写入所得的文件身份、大小、mtime/ctime及内容哈希快照，避免inode复用或原地改写后误删替换内容，无法确认归属时保留文件。Windows 下同一文件经 descriptor 与路径取得的 `ctime_ns` 允许跨接口微小差异，但 dev、inode、size、mtime 与内容哈希仍须一致；非 Windows 继续严格比较 ctime。所有PDF对象本地串行：`pdf_request_pipeline` 只在任务线程推进/关闭逐页准备生成器，一页详情准备好即启动HTTP，后续渲染与在途识图重叠，默认最多4页在途，`PDF_OCR_CONCURRENCY` 可在1至12之间调整，所有文档任务共享同一个总名额；单题OCR、独立图位及原页核验的辅助lane仍最多4路且计入总数，逐页重试预算不变；取消或准备失败关闭生成器、停止排队并拒收迟到响应，worker只接路径/字典，同一原请求最多3图且总PNG不超过24MiB，重试复用相同附件。可靠原生页、已有替代转录区域及显式全页识图不新增辅助图；详情不进入题目image_paths，按任务资产生命周期保留/回收。`pdf_detail_views`只记准备/成功输入与实际像素DPI，不冒充独立核验、区域转录页数或节费证据；原自动核验开关语义保持。专项 `tests/test_pdf_vision_details.py`、`tests/test_pdf_detail_flow.py`、`tests/test_pdf_page_vision.py`。
+  - **整页导航与高清精读视图**：智能图文中仍需整页联合识图的页面由 `qsmith.ingestion.pdf.pdf_vision_details` 在原任务线程从原PDF重新渲染最多2张重叠详情，竖页上下、横页左右各56%且中间重叠12%；原150DPI整页图始终保留为唯一题序、slot及0–1000图框坐标基准，正文只转录一次，详情不参加原生文字替换或跨区域拼接。详情目标300DPI，单图2400px边长/400万像素/10MiB、单页800万像素/20MiB、全任务80MiB；限幅后不高于150DPI或本地准备失败则在POST前完整回退整页，不开新付费链。页号与真实page.number、任务文件名、PNG尺寸/哈希及登记资产须绑定；取消传播，失败只回滚自身新文件；回滚必须核对写入所得的文件身份、大小、mtime/ctime及内容哈希快照，避免inode复用或原地改写后误删替换内容，无法确认归属时保留文件。Windows 下同一文件经 descriptor 与路径取得的 `ctime_ns` 允许跨接口微小差异，但 dev、inode、size、mtime 与内容哈希仍须一致；非 Windows 继续严格比较 ctime。所有PDF对象本地串行：`pdf_request_pipeline` 只在任务线程推进/关闭逐页准备生成器，一页详情准备好即启动HTTP，后续渲染与在途识图重叠，默认最多4页在途，`PDF_OCR_CONCURRENCY` 可在1至12之间调整，所有文档任务共享同一个总名额；单题OCR、独立图位及原页核验的辅助lane仍最多4路且计入总数，逐页重试预算不变；取消或准备失败关闭生成器、停止排队并拒收迟到响应，worker只接路径/字典，同一原请求最多3图且总PNG不超过24MiB，重试复用相同附件。可靠原生页、已有替代转录区域及显式全页识图不新增辅助图；详情不进入题目image_paths，按任务资产生命周期保留/回收。`pdf_detail_views`只记准备/成功输入与实际像素DPI，不冒充独立核验、区域转录页数或节费证据；原自动核验开关语义保持。专项 `tests/test_pdf_vision_details.py`、`tests/test_pdf_detail_flow.py`、`tests/test_pdf_page_vision.py`。
 
 <!-- S5 id=241 source=AGENTS.md L295 owner=ingestion/pdf action=证 type=历史证据 -->
 ### L295 · 历史证据
@@ -138,12 +124,12 @@ python -m pytest tests/test_pdf_formula_structure.py tests/test_pdf_formula_revi
 <!-- S5 id=243 source=AGENTS.md L297 owner=ingestion/pdf action=证 type=历史证据 -->
 ### L297 · 历史证据
 
-- **视觉调用与报告**：智能图文复用统一供应商解析、思考参数及 HTTP 层，受现有 OCR 全局并发上限约束；PDF逐页整页联合识别、局部识别、独立配图定位及普通OCR统一由 `qsmith.pdf_vision_request` 使用 `qsmith.document_requests.DOCUMENT_AI_TIMEOUT_SECONDS` 的1800秒单次HTTP超时、最多2次实际POST（失败重试1次），禁用底层连接重试、自动HTTP重定向与PDF跨供应商fallback，避免预算叠加。仅重试瞬态网络/408/425/429/5xx与无效或截断输出；取消、未配置、无视觉能力及除408/425/429外的永久4xx错误不重试；429/503若提供Retry-After，至多等待30秒，重试前及等待间检查取消。1800秒是HTTP超时设置，不是整个任务的墙钟上限。已有可用正文仅图位协议不完整时保留正文/占位，不新增付费回退，最终截断响应不得采用。`diagnostics.pdf_vision`记录各页各阶段尝试、实际调用/重试数、可得用量及完整性，不把未知用量当0；结构化失败只附加回复/候选字符数与SHA256、固定结构类型和JSON错误代码/行列位置，不保存回复正文或片段、不伪造已解析结果；失败先收集已发页面结果并保留成功页正文（合计500000字符以内）、原页与失败页证据；仅上文“PDF 局部失败与本页补做”的受控路径可交付局部题稿，其余失败保持任务error，缺页不继续整卷拆题。失败资产由任务现有保留/回收流程处理，不立即删除；逐页有界重试与下述PDF整卷拆题重试各自独立，不扩展到最终疑点核验或其他AI任务。专项 `tests/test_pdf_vision_request.py`、`tests/test_pdf_page_vision.py`、`tests/test_pdf_region_vision.py`、`tests/test_pdf_figures.py`、`tests/test_pdf_inspector_flow.py`。`diagnostics.pdf_layout.joint_visual_calls` 与 `visual_calls` 分别记录联合识图和单独配图核对，`pdf_joint_usage` 只汇总实际可得的完整用量字段，缺失不能伪报为 0。核对报告通过 `pdf_review_items` 列出具体原题号/页码/原因并可跳转题卡；清单缺失或不全时从当前题卡的 `source_review.required` 补齐，只有唯一 `source_matches` 或显式来源元数据才可补原题号，未知或冲突时显示题卡序号，不凭数组次序虚构原题号。局部对照 `affected_questions` / `scope` 区分确定题、可能涉及多题和尚未确定题号的页面。内部候选 ID、覆盖百分比留在诊断数据，不直接代替教师可理解的说明。专项为 `tests/test_pdf_layout.py`、`tests/test_pdf_figures.py`、`tests/test_pdf_layout_frontend.py`。
+- **视觉调用与报告**：智能图文复用统一供应商解析、思考参数及 HTTP 层，受现有 OCR 全局并发上限约束；PDF逐页整页联合识别、局部识别、独立配图定位及普通OCR统一由 `qsmith.ingestion.pdf.pdf_vision_request` 使用 `qsmith.ingestion.document_requests.DOCUMENT_AI_TIMEOUT_SECONDS` 的1800秒单次HTTP超时、最多2次实际POST（失败重试1次），禁用底层连接重试、自动HTTP重定向与PDF跨供应商fallback，避免预算叠加。仅重试瞬态网络/408/425/429/5xx与无效或截断输出；取消、未配置、无视觉能力及除408/425/429外的永久4xx错误不重试；429/503若提供Retry-After，至多等待30秒，重试前及等待间检查取消。1800秒是HTTP超时设置，不是整个任务的墙钟上限。已有可用正文仅图位协议不完整时保留正文/占位，不新增付费回退，最终截断响应不得采用。`diagnostics.pdf_vision`记录各页各阶段尝试、实际调用/重试数、可得用量及完整性，不把未知用量当0；结构化失败只附加回复/候选字符数与SHA256、固定结构类型和JSON错误代码/行列位置，不保存回复正文或片段、不伪造已解析结果；失败先收集已发页面结果并保留成功页正文（合计500000字符以内）、原页与失败页证据；仅上文“PDF 局部失败与本页补做”的受控路径可交付局部题稿，其余失败保持任务error，缺页不继续整卷拆题。失败资产由任务现有保留/回收流程处理，不立即删除；逐页有界重试与下述PDF整卷拆题重试各自独立，不扩展到最终疑点核验或其他AI任务。专项 `tests/test_pdf_vision_request.py`、`tests/test_pdf_page_vision.py`、`tests/test_pdf_region_vision.py`、`tests/test_pdf_figures.py`、`tests/test_pdf_inspector_flow.py`。`diagnostics.pdf_layout.joint_visual_calls` 与 `visual_calls` 分别记录联合识图和单独配图核对，`pdf_joint_usage` 只汇总实际可得的完整用量字段，缺失不能伪报为 0。核对报告通过 `pdf_review_items` 列出具体原题号/页码/原因并可跳转题卡；清单缺失或不全时从当前题卡的 `source_review.required` 补齐，只有唯一 `source_matches` 或显式来源元数据才可补原题号，未知或冲突时显示题卡序号，不凭数组次序虚构原题号。局部对照 `affected_questions` / `scope` 区分确定题、可能涉及多题和尚未确定题号的页面。内部候选 ID、覆盖百分比留在诊断数据，不直接代替教师可理解的说明。专项为 `tests/test_pdf_layout.py`、`tests/test_pdf_figures.py`、`tests/test_pdf_layout_frontend.py`。
 
 <!-- S5 id=246 source=AGENTS.md L300 owner=ingestion/pdf action=证 type=历史证据 -->
 ### L300 · 历史证据
 
-- **默认原页疑点核验**：智能图文默认开启“自动核对疑点”，网页、上传 API 及内部任务的 `pdf_verify_suspicions` 缺省均为 `true`，显式关闭仍有效，文字优先和全页识图保持原流程。最终后处理完成后，来源唯一且原页完整的题干及原版答案公式差异、文字位置疑点先交 `qsmith.pdf_source_verify` 对照原 PDF 页面；提取 Markdown 仅作索引，不能要求公式文字已经相同才允许视觉检查。原版答案须有独立精确来源范围及完整页图；来源冲突、未知公式编号、残留缺失占位、图量变化及裁剪风险继续保留说明。候选图片证据完整且来源唯一时，同图量的路径/位置疑点可交模型逐图对照。每批最多8题/4页、单题源文与结果合计8000字符、每批24000字符及4096输出token，每份最多8批；每题首次核验最多进入一批、不重试失败请求。新本地题稿传 `allow_repair=False`，明确差异保留给用户就地校对，不能自动改写首次稿；下述有界修正仅保留给已允许修正的历史兼容路径。失败不丢弃题卡，不伪造通过；未核验原因须可查看。
+- **默认原页疑点核验**：智能图文默认开启“自动核对疑点”，网页、上传 API 及内部任务的 `pdf_verify_suspicions` 缺省均为 `true`，显式关闭仍有效，文字优先和全页识图保持原流程。最终后处理完成后，来源唯一且原页完整的题干及原版答案公式差异、文字位置疑点先交 `qsmith.ingestion.pdf.pdf_source_verify` 对照原 PDF 页面；提取 Markdown 仅作索引，不能要求公式文字已经相同才允许视觉检查。原版答案须有独立精确来源范围及完整页图；来源冲突、未知公式编号、残留缺失占位、图量变化及裁剪风险继续保留说明。候选图片证据完整且来源唯一时，同图量的路径/位置疑点可交模型逐图对照。每批最多8题/4页、单题源文与结果合计8000字符、每批24000字符及4096输出token，每份最多8批；每题首次核验最多进入一批、不重试失败请求。新本地题稿传 `allow_repair=False`，明确差异保留给用户就地校对，不能自动改写首次稿；下述有界修正仅保留给已允许修正的历史兼容路径。失败不丢弃题卡，不伪造通过；未核验原因须可查看。
 
 <!-- S5 id=249 source=AGENTS.md L303 owner=ingestion/pdf action=证 type=历史证据 -->
 ### L303 · 历史证据
@@ -160,9 +146,7 @@ python -m pytest tests/test_pdf_formula_structure.py tests/test_pdf_formula_revi
 
 - **历史混合/全文并发协议与共享名额**：新本地题稿分类复用 `pdf_split_request_slot` 的全局及同供应商最多2个文字请求名额，但不启用题文重生成。旧 `pdf_hybrid_plan` / `pdf_split_parallel` 保留完整题干、原答案及跨页/跨题/共图闭包证明，最多32组；只有至少2个已认证闭包、待拆正文不少于256字符的混合计划才启用两路，最多2次首请求及全卷共享1次修补，开始并发后无额外全文付费回退。`pdf_full_context_split` 的历史完整上下文路径要求明确正文分区、唯一答案分区及1..N原题号证据，每次仍发送完整来源，只限制返回题号；不等于本地正文复用，也不能称为token减量。成功范围可缓存，最终按原源位置排序，`completed_groups`包含`reused_groups`；取消、来源/教材/私证/资产变化停止采纳。以上保留协议不得因新题稿本地边界或分类失败而自动启用。Word共用 `source_hybrid_request` 保持原预算与保真规则。实际usage须区分首次识图、分类及历史题文生成，不按字符估算节省。专项保留 `tests/test_pdf_source_scopes.py`、`tests/test_pdf_hybrid_plan.py`、`tests/test_pdf_transcription_scopes.py`、`tests/test_pdf_hybrid_safety.py`、`tests/test_pdf_split_parallel.py`、`tests/test_pdf_full_context_split.py`，并回归Word混合链路。
 
-## S5 迁移：验证与执行约束（原 AGENTS.md）
-
-以下条款按原 `AGENTS.md` 行号迁移，一条只落在这里；参数和命令仍以代码或资源源为准。
+## 验证与执行约束
 
 <!-- S5 id=166 source=AGENTS.md L217 owner=ingestion/pdf action=检 type=脚本化 -->
 ### L217 · 脚本化
@@ -212,7 +196,7 @@ python -m pytest tests/test_pdf_formula_structure.py tests/test_pdf_formula_revi
 <!-- S5 id=205 source=AGENTS.md L259 owner=ingestion/pdf action=检 type=脚本化 -->
 ### L259 · 脚本化
 
-- **PDF 局部失败与本页补做（2026-10-25）**：普通成功主路由与4路并发不变；全部选页识别失败时保持`error`并记录失败页，不拆题、不追加请求，不能冒充局部成功。`qsmith.pdf_partial`只在确有成功页且部分页识别失败时提取同一成功页内、前后题号及现有严格结构解析能封闭的内部原文题块；页首尾、图片依赖、共享题干/跨题引用、结构不闭合及其他歧义留在逐页原文隔离范围，不跨缺页拼题、不猜答案或知识点。题稿保留原文与源范围SHA，`source_review`为advisory并明确尚未视觉核验；题型/难度/教材位置未确定时须正常选择后入库。检查点仅留在当前进程任务内存，绑定原文件、选页、设置与教材目录，不写工程或PDF持久草稿；公共状态隐藏私有检查点。`can_resume`仅对有失败页的真实检查点放行同任务显式补做，复用成功页面并验证转录哈希，不自动重发未知请求；取消、源/目录变化及重复运行继续拒绝。补做后沿用原完整拆题与来源核对，累计机器稿以稳定源卡ID合并，重复/歧义题号隔离；前端按同任务ID保留人工编辑、勾选与已导入回执，仅追加新卡，合并前等待保存完成并阻止过期回包。此窄路径不重新启用停用工程/本地组题模式，不提供跨刷新或重启恢复。专项为`tests/test_pdf_partial_recovery.py`及原版PDF/云会话、任务取消与隔离浏览器回归；原版AST与本次明确增量采用固定已审阅快照，不动态生成期望。
+- **PDF 局部失败与本页补做（2026-10-25）**：普通成功主路由与4路并发不变；全部选页识别失败时保持`error`并记录失败页，不拆题、不追加请求，不能冒充局部成功。`qsmith.ingestion.pdf.pdf_partial`只在确有成功页且部分页识别失败时提取同一成功页内、前后题号及现有严格结构解析能封闭的内部原文题块；页首尾、图片依赖、共享题干/跨题引用、结构不闭合及其他歧义留在逐页原文隔离范围，不跨缺页拼题、不猜答案或知识点。题稿保留原文与源范围SHA，`source_review`为advisory并明确尚未视觉核验；题型/难度/教材位置未确定时须正常选择后入库。检查点仅留在当前进程任务内存，绑定原文件、选页、设置与教材目录，不写工程或PDF持久草稿；公共状态隐藏私有检查点。`can_resume`仅对有失败页的真实检查点放行同任务显式补做，复用成功页面并验证转录哈希，不自动重发未知请求；取消、源/目录变化及重复运行继续拒绝。补做后沿用原完整拆题与来源核对，累计机器稿以稳定源卡ID合并，重复/歧义题号隔离；前端按同任务ID保留人工编辑、勾选与已导入回执，仅追加新卡，合并前等待保存完成并阻止过期回包。此窄路径不重新启用停用工程/本地组题模式，不提供跨刷新或重启恢复。专项为`tests/test_pdf_partial_recovery.py`及原版PDF/云会话、任务取消与隔离浏览器回归；原版AST与本次明确增量采用固定已审阅快照，不动态生成期望。
 
 <!-- S5 id=206 source=AGENTS.md L260 owner=ingestion/pdf action=检 type=脚本化 -->
 ### L260 · 脚本化
@@ -227,7 +211,7 @@ python -m pytest tests/test_pdf_formula_structure.py tests/test_pdf_formula_revi
 <!-- S5 id=209 source=AGENTS.md L263 owner=ingestion/pdf action=检 type=脚本化 -->
 ### L263 · 脚本化
 
-- **PDF 原生行级跨栏融合质量门**：`qsmith.pdf_inspector_helper` 在原生 Markdown 上增加行级跨栏检查，直接使用原页水平文本行的几何位置。两类证据会进入 `needs_full_vision`：同一水平行上左右分离的物理文本行被合并进同一条 Markdown；单条物理行中间出现靠近页面中线的栏间大空隙，且两侧都包含实质文字。只有同一条 Markdown 行确实同时包含两侧文字时才判定，题号或题组标题是强证据，纯正文证据至少需要两组独立配对。页眉页脚、页码、填空横线拆出的标点碎片以及 `find_tables(use_layout=False)` 识别到的真实表格不参与判定。命中后跳过区域补丁，直接整页识图；本地公式修复也不能清除该路由。专项为 `tests/test_pdf_native_quality.py`，覆盖双栏融合、单栏填空碎片、真实表格和正常单栏页。
+- **PDF 原生行级跨栏融合质量门**：`qsmith.ingestion.pdf.pdf_inspector_helper` 在原生 Markdown 上增加行级跨栏检查，直接使用原页水平文本行的几何位置。两类证据会进入 `needs_full_vision`：同一水平行上左右分离的物理文本行被合并进同一条 Markdown；单条物理行中间出现靠近页面中线的栏间大空隙，且两侧都包含实质文字。只有同一条 Markdown 行确实同时包含两侧文字时才判定，题号或题组标题是强证据，纯正文证据至少需要两组独立配对。页眉页脚、页码、填空横线拆出的标点碎片以及 `find_tables(use_layout=False)` 识别到的真实表格不参与判定。命中后跳过区域补丁，直接整页识图；本地公式修复也不能清除该路由。专项为 `tests/test_pdf_native_quality.py`，覆盖双栏融合、单栏填空碎片、真实表格和正常单栏页。
 
 <!-- S5 id=212 source=AGENTS.md L266 owner=ingestion/pdf action=检 type=脚本化 -->
 ### L266 · 脚本化
@@ -267,12 +251,12 @@ python -m pytest tests/test_pdf_formula_structure.py tests/test_pdf_formula_revi
 <!-- S5 id=224 source=AGENTS.md L278 owner=ingestion/pdf action=检 type=脚本化 -->
 ### L278 · 脚本化
 
-- **旧来源块工具与OCR质量门**：`document_project_pipeline` / `pdf_local_request` / `pdf_local_structure` 的来源块协议v2继续作为兼容工具和历史诊断读取路径，不作为正式工程默认拆题器；旧 `page_issues` / `blocked_scopes` 不能覆盖当前原算法或并发题组诊断。工具保留原题界与完整嵌套表格、跨页续文及原文，失败不按答案倒造题干。`qsmith.pdf_transcript_quality`只将明确的重复未闭合choices/空选项等列为识图质量失败；单一页末跨页choices只提示。质量错误在原先最多2次POST预算内重试，最终仍为完整stop/严格页协议而仅内容质量不合格时保留原包作人工页，attempts仍记录失败，不冒称OCR成功；截断、非法JSON、未知路径/身份或图位错误不得用这一分支采纳。
+- **旧来源块工具与OCR质量门**：`document_project_pipeline` / `pdf_local_request` / `pdf_local_structure` 的来源块协议v2继续作为兼容工具和历史诊断读取路径，不作为正式工程默认拆题器；旧 `page_issues` / `blocked_scopes` 不能覆盖当前原算法或并发题组诊断。工具保留原题界与完整嵌套表格、跨页续文及原文，失败不按答案倒造题干。`qsmith.ingestion.pdf.pdf_transcript_quality`只将明确的重复未闭合choices/空选项等列为识图质量失败；单一页末跨页choices只提示。质量错误在原先最多2次POST预算内重试，最终仍为完整stop/严格页协议而仅内容质量不合格时保留原包作人工页，attempts仍记录失败，不冒称OCR成功；截断、非法JSON、未知路径/身份或图位错误不得用这一分支采纳。
 
 <!-- S5 id=225 source=AGENTS.md L279 owner=ingestion/pdf action=检 type=脚本化 -->
 ### L279 · 脚本化
 
-- **坏页识图缓存恢复与旧拆题协议迁移**：`qsmith.pdf_transcript_recovery`只对明确坏页生成独立工作副本，优先当前好页和真实人工编辑；可读取同PDF SHA、同物理页及相同原页PNG哈希的历史工程/仍在TTL内的运行任务，封存checkpoint与所引用题图字节均须校验。旧预览已删除时，仅能用字节哈希相同的当前原页图作见证，恢复布局及后续任务重绑均指向当前导航，不能忽略缺失/已变题图。恢复清单仅登记实际题图，不得将档案中的历史导航URL全部当成当前必需资产；缺失且不在封存回执中的旧页面/详情缓存可重新渲染，已封存资产和题图仍须严格校验。恢复稿及来源回执另存，首次prepared原文不改写、不冒称原PDF已核验；本机已有逐页稿与处理前原稿完全相同不算人工编辑；须在补识图前冻结这个比较基线，不能拿新识图结果反向将未改旧稿判成人工覆盖。旧公式锁拆题输入只有在原文逐字相同、旧模型输入及哈希可由原namespace完整重建时，才允许先归档旧输入及accepted结果，再迁移至当前工程的公式锁输入；历史来源引用缓存继续保留核对，不作为新拆题的默认输入。其他差异继续明确报错并保留工程。专项增加 `tests/test_pdf_transcript_quality.py`、`tests/test_pdf_transcript_recovery.py`、`tests/test_pdf_split_protocol_upgrade.py`、`tests/test_pdf_project_repair_flow.py` 及真实轮询/人工保存/零题入口的隔离浏览器回归。
+- **坏页识图缓存恢复与旧拆题协议迁移**：`qsmith.ingestion.pdf.pdf_transcript_recovery`只对明确坏页生成独立工作副本，优先当前好页和真实人工编辑；可读取同PDF SHA、同物理页及相同原页PNG哈希的历史工程/仍在TTL内的运行任务，封存checkpoint与所引用题图字节均须校验。旧预览已删除时，仅能用字节哈希相同的当前原页图作见证，恢复布局及后续任务重绑均指向当前导航，不能忽略缺失/已变题图。恢复清单仅登记实际题图，不得将档案中的历史导航URL全部当成当前必需资产；缺失且不在封存回执中的旧页面/详情缓存可重新渲染，已封存资产和题图仍须严格校验。恢复稿及来源回执另存，首次prepared原文不改写、不冒称原PDF已核验；本机已有逐页稿与处理前原稿完全相同不算人工编辑；须在补识图前冻结这个比较基线，不能拿新识图结果反向将未改旧稿判成人工覆盖。旧公式锁拆题输入只有在原文逐字相同、旧模型输入及哈希可由原namespace完整重建时，才允许先归档旧输入及accepted结果，再迁移至当前工程的公式锁输入；历史来源引用缓存继续保留核对，不作为新拆题的默认输入。其他差异继续明确报错并保留工程。专项增加 `tests/test_pdf_transcript_quality.py`、`tests/test_pdf_transcript_recovery.py`、`tests/test_pdf_split_protocol_upgrade.py`、`tests/test_pdf_project_repair_flow.py` 及真实轮询/人工保存/零题入口的隔离浏览器回归。
 
 <!-- S5 id=226 source=AGENTS.md L280 owner=ingestion/pdf action=检 type=脚本化 -->
 ### L280 · 脚本化
@@ -292,17 +276,17 @@ python -m pytest tests/test_pdf_formula_structure.py tests/test_pdf_formula_revi
 <!-- S5 id=232 source=AGENTS.md L286 owner=ingestion/pdf action=检 type=脚本化 -->
 ### L286 · 脚本化
 
-- **局部请求与归位**：`qsmith.pdf_region_vision` 一页多个裁片只发一次现有模型请求，可靠原文在本地按固定顺序拼回；文字优先仅请求转录，智能图文同时请求图位。结果须完整且唯一覆盖全部区域，未知/重复/缺失区域及截断明确失败，不自动追加整页付费重试。裁片坐标先还原为原页坐标，再复用全页图框验证和原生位图完整边界；配图占位按最终拼接偏移重新分配，跨区域同名图号不能串图。区域规划与失败保护专项为 `tests/test_pdf_native_regions.py`、`tests/test_pdf_region_vision.py`、`tests/test_pdf_regional_flow.py`。
+- **局部请求与归位**：`qsmith.ingestion.pdf.pdf_region_vision` 一页多个裁片只发一次现有模型请求，可靠原文在本地按固定顺序拼回；文字优先仅请求转录，智能图文同时请求图位。结果须完整且唯一覆盖全部区域，未知/重复/缺失区域及截断明确失败，不自动追加整页付费重试。裁片坐标先还原为原页坐标，再复用全页图框验证和原生位图完整边界；配图占位按最终拼接偏移重新分配，跨区域同名图号不能串图。区域规划与失败保护专项为 `tests/test_pdf_native_regions.py`、`tests/test_pdf_region_vision.py`、`tests/test_pdf_regional_flow.py`。
 
 <!-- S5 id=233 source=AGENTS.md L287 owner=ingestion/pdf action=检 type=脚本化 -->
 ### L287 · 脚本化
 
-- **智能图文与版面证据**：`qsmith.pdf_layout` 收集原生位图显示位置、矢量聚类及文字块，统一为旋转后可见页的 0–1000 坐标；CropBox 与旋转必须通过真实 PDF 测试。可靠原生页继续保留其文字，仅在含图/疑似图时由 `qsmith.pdf_figures` 调用视觉定位。需要 OCR 的页由 `qsmith.pdf_page_vision.request_pdf_page` 在同一次请求中返回转录、占位与配图清单，后续裁图复用该布局，不得再逐页重复调用布局模型；`native_preferred`/`force_ocr` 兼容路径保持独立。联合模式仍复用现有识图模型、思考策略、HTTP 层和并发上限，不引入完整 MinerU。正文/JSON/截断无效时按逐页有界重试规则处理，最终仍无效则明确失败；仅图位协议无效时保留可用正文与待补占位，提示局部核对，不自动追加整页付费回退。任务保留 `qsmith.pdf-layout.v1`、原页号、图 ID、坐标、来源、原页预览与核对原因，不能以数量或模型自报置信度证明归属准确。
+- **智能图文与版面证据**：`qsmith.ingestion.pdf.pdf_layout` 收集原生位图显示位置、矢量聚类及文字块，统一为旋转后可见页的 0–1000 坐标；CropBox 与旋转必须通过真实 PDF 测试。可靠原生页继续保留其文字，仅在含图/疑似图时由 `qsmith.ingestion.pdf.pdf_figures` 调用视觉定位。需要 OCR 的页由 `qsmith.ingestion.pdf.pdf_page_vision.request_pdf_page` 在同一次请求中返回转录、占位与配图清单，后续裁图复用该布局，不得再逐页重复调用布局模型；`native_preferred`/`force_ocr` 兼容路径保持独立。联合模式仍复用现有识图模型、思考策略、HTTP 层和并发上限，不引入完整 MinerU。正文/JSON/截断无效时按逐页有界重试规则处理，最终仍无效则明确失败；仅图位协议无效时保留可用正文与待补占位，提示局部核对，不自动追加整页付费回退。任务保留 `qsmith.pdf-layout.v1`、原页号、图 ID、坐标、来源、原页预览与核对原因，不能以数量或模型自报置信度证明归属准确。
 
 <!-- S5 id=234 source=AGENTS.md L288 owner=ingestion/pdf action=检 type=脚本化 -->
 ### L288 · 脚本化
 
-- **首次PDF识图并发与输入预算**：`qsmith.pdf_ocr_capacity` 从进程环境读取 `PDF_OCR_CONCURRENCY`（默认4，1至12，非法值回退4），启动时创建唯一 `PdfOcrCapacity`。所有首次整页/局部/强制OCR在读取和编码图片前申请page lane；既有 `PDF_OCR_SEMAPHORE` 是同一对象的auxiliary facade，兼容acquire/release/with，辅助识图仍最多4路且占用同一总数，不能两卷各自再开一套总容量。并发页输入权重预算为96MiB，普通整页按导航和详情PNG实际大小，区域重编码保守至少预留24MiB且不超过预算；这是调度权重，不是总RAM硬上限，不改变单请求原图/像素校验。排队每250ms检查取消，退出和异常必须释放名额及权重；准备器仍在任务线程串行处理PyMuPDF，只把有界路径/字典交给请求线程。`pdf_ocr_capacity` 明确记录进程容量/活跃/历史峰值，不得把历史峰值当本轮HTTP实测；本轮 `pdf_request_pipeline` 记录实际worker与窗口，缓存命中不从旧结果覆盖这两项。本地修改后须用全新上传验证首次OCR，而非只测识图缓存；记录实际调用/重试/429/耗时和题卡完整性，不按排队波次推算固定倍数。专项为 `tests/test_pdf_ocr_capacity.py`、`tests/test_pdf_request_pipeline.py` 与 `tests/test_pdf_ocr_concurrency_flow.py`。
+- **首次PDF识图并发与输入预算**：`qsmith.ingestion.pdf.pdf_ocr_capacity` 从进程环境读取 `PDF_OCR_CONCURRENCY`（默认4，1至12，非法值回退4），启动时创建唯一 `PdfOcrCapacity`。所有首次整页/局部/强制OCR在读取和编码图片前申请page lane；既有 `PDF_OCR_SEMAPHORE` 是同一对象的auxiliary facade，兼容acquire/release/with，辅助识图仍最多4路且占用同一总数，不能两卷各自再开一套总容量。并发页输入权重预算为96MiB，普通整页按导航和详情PNG实际大小，区域重编码保守至少预留24MiB且不超过预算；这是调度权重，不是总RAM硬上限，不改变单请求原图/像素校验。排队每250ms检查取消，退出和异常必须释放名额及权重；准备器仍在任务线程串行处理PyMuPDF，只把有界路径/字典交给请求线程。`pdf_ocr_capacity` 明确记录进程容量/活跃/历史峰值，不得把历史峰值当本轮HTTP实测；本轮 `pdf_request_pipeline` 记录实际worker与窗口，缓存命中不从旧结果覆盖这两项。本地修改后须用全新上传验证首次OCR，而非只测识图缓存；记录实际调用/重试/429/耗时和题卡完整性，不按排队波次推算固定倍数。专项为 `tests/test_pdf_ocr_capacity.py`、`tests/test_pdf_request_pipeline.py` 与 `tests/test_pdf_ocr_concurrency_flow.py`。
 
 <!-- S5 id=235 source=AGENTS.md L289 owner=ingestion/pdf action=检 type=脚本化 -->
 ### L289 · 脚本化
@@ -327,7 +311,7 @@ python -m pytest tests/test_pdf_formula_structure.py tests/test_pdf_formula_revi
 <!-- S5 id=240 source=AGENTS.md L294 owner=ingestion/pdf action=检 type=脚本化 -->
 ### L294 · 脚本化
 
-  - **原生公式结构复核与整页路由**：`qsmith.pdf_formula_review` 只在未走视觉转录的原生页检测可由字形几何或矢量线条证明的公式块，同页最多一次请求转录局部公式；每个块必须有唯一正文区间，字母覆盖、命令、括号、环境和区间不重叠均通过后才替换，无法确认时保留 `[公式待核对]`；原文已有可定位文本时仍保留为 `$...$` 数学片段，供导入页继续接受、修改或截图识别，不猜补缺失内容。原生页出现题号交错、正文散落在多个表格单元格或至少3个公式块无法唯一定位时，视为阅读顺序/转录结构失败，路由整页视觉识别并跳过区域局部修补，不能用局部公式补丁保留错序正文。选择题的选项公式即使没有数学字体、没有数字也要单独成为候选：同一页至少两个不同选项标号时，按标号边界切分选项槽（同一行的 A-E 也算），符号字体按 Adobe Symbol 码位还原 ω/θ，叠层分式按横线锚点取上下操作数。单个分式块的字形不超过 14 个时，回执的分子、分母必须与横线上下的可见字形逐字一致，上下颠倒、分母少字母、系数换边都会被拒绝并保留原文加 `[公式待核对]`；唯一例外是上下恰好互换的回执，按横线两侧的可见字形直接交换操作数后重新校验，通过才写回并记入 `diagnostics["pdf_formula_refinement"]["repairs"]`。操作数允许括号与正负号，横线横向容差只留 0.15 字高，紧贴分式的系数（`½Iω²` 的 `I`）不会被并进分母。题号在左页边只差千分之几磅，横向距离按整磅取整后才用“块上方最近”定位，避免浮点噪声把 Q21 的选项记到 Q20。整格都是正文以外字体排版的纯字母选项（`Fr`）同样进候选，普通文字选项保持排除。根号没有字符证据可核时状态为 `uncertain`：回执照常采用，但不打 `[公式待核对]`，只记入诊断。根号上盖的横线不再当作分式横线，否则相邻选项的字形会被并进上一个槽；同题同字母的矢量块与选项槽去重。题干锚点原来只取汉字，英文卷上所有几何守卫都是空匹配，现按拉丁字母回退，且无边框两列选项也能按列名还原成「列名: 值；列名: 值」，与有框表格同一形态。视觉转录页同样按「题号+选项字母」用几何证据改写 `\begin{choices}` 的对应项，未通过的回执保留模型原文且不插标记。`(A)` 括号式标号与 `A.` 同等作为选项边界；视觉转译把两列格抄成 `tabular` 时，按列定义之后的实参取格子，列定义里的 `@{}`、再套一层的 `@{\hspace{2em}}` 都不会混进内容。五个选项都改写后，只重复列名的独立标题行（`tabular` 块或 `##` 行）一并删除，`\begin{center}` 包住的标题表连环境一起删除，同一张表不会在选项外再显示一次；该还原只依赖原页几何与选项标号，因此文字优先与版面优先两条路由结果一致。公式复核会按整块重写选项，可能把已还原的两列选项再压平；合并最终页文本前会按同一份几何再还原一次，只处理按列名还原的选项，不重复插入带框表格的裁图。原生内容流顺序错乱时，运算符会紧贴等号而没有左操作数（`24 vt - = x Bt²`），这类页同样整页路由视觉识别，不靠事后猜公式顺序。专项 `tests/test_pdf_formula_review.py`、`tests/test_pdf_option_formulas.py`、`tests/test_pdf_native_quality.py`、`tests/test_pdf_inspector_flow.py` 与 `tests/test_pdf_original_cloud_flow.py`。
+  - **原生公式结构复核与整页路由**：`qsmith.ingestion.pdf.pdf_formula_review` 只在未走视觉转录的原生页检测可由字形几何或矢量线条证明的公式块，同页最多一次请求转录局部公式；每个块必须有唯一正文区间，字母覆盖、命令、括号、环境和区间不重叠均通过后才替换，无法确认时保留 `[公式待核对]`；原文已有可定位文本时仍保留为 `$...$` 数学片段，供导入页继续接受、修改或截图识别，不猜补缺失内容。原生页出现题号交错、正文散落在多个表格单元格或至少3个公式块无法唯一定位时，视为阅读顺序/转录结构失败，路由整页视觉识别并跳过区域局部修补，不能用局部公式补丁保留错序正文。选择题的选项公式即使没有数学字体、没有数字也要单独成为候选：同一页至少两个不同选项标号时，按标号边界切分选项槽（同一行的 A-E 也算），符号字体按 Adobe Symbol 码位还原 ω/θ，叠层分式按横线锚点取上下操作数。单个分式块的字形不超过 14 个时，回执的分子、分母必须与横线上下的可见字形逐字一致，上下颠倒、分母少字母、系数换边都会被拒绝并保留原文加 `[公式待核对]`；唯一例外是上下恰好互换的回执，按横线两侧的可见字形直接交换操作数后重新校验，通过才写回并记入 `diagnostics["pdf_formula_refinement"]["repairs"]`。操作数允许括号与正负号，横线横向容差只留 0.15 字高，紧贴分式的系数（`½Iω²` 的 `I`）不会被并进分母。题号在左页边只差千分之几磅，横向距离按整磅取整后才用“块上方最近”定位，避免浮点噪声把 Q21 的选项记到 Q20。整格都是正文以外字体排版的纯字母选项（`Fr`）同样进候选，普通文字选项保持排除。根号没有字符证据可核时状态为 `uncertain`：回执照常采用，但不打 `[公式待核对]`，只记入诊断。根号上盖的横线不再当作分式横线，否则相邻选项的字形会被并进上一个槽；同题同字母的矢量块与选项槽去重。题干锚点原来只取汉字，英文卷上所有几何守卫都是空匹配，现按拉丁字母回退，且无边框两列选项也能按列名还原成「列名: 值；列名: 值」，与有框表格同一形态。视觉转录页同样按「题号+选项字母」用几何证据改写 `\begin{choices}` 的对应项，未通过的回执保留模型原文且不插标记。`(A)` 括号式标号与 `A.` 同等作为选项边界；视觉转译把两列格抄成 `tabular` 时，按列定义之后的实参取格子，列定义里的 `@{}`、再套一层的 `@{\hspace{2em}}` 都不会混进内容。五个选项都改写后，只重复列名的独立标题行（`tabular` 块或 `##` 行）一并删除，`\begin{center}` 包住的标题表连环境一起删除，同一张表不会在选项外再显示一次；该还原只依赖原页几何与选项标号，因此文字优先与版面优先两条路由结果一致。公式复核会按整块重写选项，可能把已还原的两列选项再压平；合并最终页文本前会按同一份几何再还原一次，只处理按列名还原的选项，不重复插入带框表格的裁图。原生内容流顺序错乱时，运算符会紧贴等号而没有左操作数（`24 vt - = x Bt²`），这类页同样整页路由视觉识别，不靠事后猜公式顺序。专项 `tests/test_pdf_formula_review.py`、`tests/test_pdf_option_formulas.py`、`tests/test_pdf_native_quality.py`、`tests/test_pdf_inspector_flow.py` 与 `tests/test_pdf_original_cloud_flow.py`。
 
 <!-- S5 id=244 source=AGENTS.md L298 owner=ingestion/pdf action=检 type=脚本化 -->
 ### L298 · 脚本化
@@ -337,7 +321,7 @@ python -m pytest tests/test_pdf_formula_structure.py tests/test_pdf_formula_revi
 <!-- S5 id=247 source=AGENTS.md L301 owner=ingestion/pdf action=检 type=脚本化 -->
 ### L301 · 脚本化
 
-- **首轮识图符号风险**：`qsmith.pdf_symbol_risks` 在最终PDF题干副本中保守标出圆弧语境里的裸双点符号、几何点名大小写冲突；只是可能需要看原图，不能凭词义补弧、命名惯例改字母或改答案。代码/URL/TikZ/锁协议及语境共用已有保护规则，风险绑定当前字段SHA、精确公式范围和现有唯一来源匹配快照；编辑或修正后旧提示失效。即使提取源与候选逐字相同，仍须按原页像素核看具体记号；继续使用原核验/修正预算，关闭开关不新增请求。没有唯一完整来源/原页证据时仅保留具体advisory，不造source_matches、摘录或原题号，不清其他疑点，不设强制确认。题卡后处理与图片独立复制后通过 `refresh_pdf_review_items` 只刷新说明，不能重新附图覆盖副本。专项 `tests/test_pdf_symbol_risks.py`、`tests/test_pdf_detail_flow.py`。
+- **首轮识图符号风险**：`qsmith.ingestion.pdf.pdf_symbol_risks` 在最终PDF题干副本中保守标出圆弧语境里的裸双点符号、几何点名大小写冲突；只是可能需要看原图，不能凭词义补弧、命名惯例改字母或改答案。代码/URL/TikZ/锁协议及语境共用已有保护规则，风险绑定当前字段SHA、精确公式范围和现有唯一来源匹配快照；编辑或修正后旧提示失效。即使提取源与候选逐字相同，仍须按原页像素核看具体记号；继续使用原核验/修正预算，关闭开关不新增请求。没有唯一完整来源/原页证据时仅保留具体advisory，不造source_matches、摘录或原题号，不清其他疑点，不设强制确认。题卡后处理与图片独立复制后通过 `refresh_pdf_review_items` 只刷新说明，不能重新附图覆盖副本。专项 `tests/test_pdf_symbol_risks.py`、`tests/test_pdf_detail_flow.py`。
 
 <!-- S5 id=248 source=AGENTS.md L302 owner=ingestion/pdf action=检 type=脚本化 -->
 ### L302 · 脚本化
@@ -359,12 +343,12 @@ python -m pytest tests/test_pdf_formula_structure.py tests/test_pdf_formula_revi
 <!-- S5 id=255 source=AGENTS.md L310 owner=ingestion/pdf action=检 type=脚本化 -->
 ### L310 · 脚本化
 
-- **图框坐标与扫描边界验证**：模型新输出使用 `bbox={left,top,right,bottom}` 命名坐标，明确left/right为水平X、top/bottom为垂直Y、均为0–1000；兼容旧XYXY数组，但纯数值规范化不得自行猜测XY/YX。保存 `model_bbox_raw`、坐标空间及规范原页框以便审计。扫描底图缺少原生局部框时，由 `qsmith.pdf_raster_guard` 使用本地Pillow有界连通线图与短标注证据复核：仅唯一独立线图、原框覆盖不足、交换框完整覆盖且无正文冲突等条件共同成立，才纠正横纵交换；正常框只有限补边。本地算法无适用线图证据时记 `not_applicable`，资源限制未执行时记 `unavailable`，仅保留折叠处理说明，不得把“无法判断”当成裁图错误或宣称检查通过；空白裁框、可见图块截断、多图歧义、正文冲突等具体异常继续阻断。不得清除模型已提出的疑点或其他既有警告，也不得让模型自报 `review_required=false` 掩盖本地发现。校正后再查重复覆盖，问题仅绑定对应配图与题目。该检查不新增模型调用、不重新绘图、不改原PDF。专项 `tests/test_pdf_raster_guard.py`、`tests/test_pdf_raster_flow.py`。
+- **图框坐标与扫描边界验证**：模型新输出使用 `bbox={left,top,right,bottom}` 命名坐标，明确left/right为水平X、top/bottom为垂直Y、均为0–1000；兼容旧XYXY数组，但纯数值规范化不得自行猜测XY/YX。保存 `model_bbox_raw`、坐标空间及规范原页框以便审计。扫描底图缺少原生局部框时，由 `qsmith.ingestion.pdf.pdf_raster_guard` 使用本地Pillow有界连通线图与短标注证据复核：仅唯一独立线图、原框覆盖不足、交换框完整覆盖且无正文冲突等条件共同成立，才纠正横纵交换；正常框只有限补边。本地算法无适用线图证据时记 `not_applicable`，资源限制未执行时记 `unavailable`，仅保留折叠处理说明，不得把“无法判断”当成裁图错误或宣称检查通过；空白裁框、可见图块截断、多图歧义、正文冲突等具体异常继续阻断。不得清除模型已提出的疑点或其他既有警告，也不得让模型自报 `review_required=false` 掩盖本地发现。校正后再查重复覆盖，问题仅绑定对应配图与题目。该检查不新增模型调用、不重新绘图、不改原PDF。专项 `tests/test_pdf_raster_guard.py`、`tests/test_pdf_raster_flow.py`。
 
 <!-- S5 id=260 source=AGENTS.md L316 owner=ingestion/pdf action=检 type=脚本化 -->
 ### L316 · 脚本化
 
-- **保留整卷上下文的题号范围并发**：原混合计划无法认证边界时，`qsmith.pdf_full_context_split` 仅在明确首个试题题型节、唯一全卷答案标题，以及数学/代码/选项/表格保护后的原题号普查严格为连续唯一 `1..N`（10–80题、原文至少8000字符）时启用两路原全文拆题。两路逐字携带同一完整公式锁原文，只以系统提示限定各自返回的原题号；不裁原文、不按页切题、不用块引用拼正文、不新增模型规划请求，也不宣称首次OCR已被原PDF核验。可按本地原文字数估算均衡分配题号，估算只影响调度，不作为来源证明或token实测。每路继续使用原完整卡片解析器、1800秒/单次请求、正常stop与流式DONE验证；返回题号必须为对应范围的唯一整数全集。系统JSON示例也须显式包含整数source_number。完整回包仅漏此元数据时，`qsmith.pdf_source_numbers`可在一次性副本上调用原内容来源匹配器；只有唯一题干位置位于已普查试题范围、原题号/位置无重复且覆盖整个请求范围时才补缺号，不按数组位置、不把字符串/布尔值强转整数、不改已有冲突号，不回写题文、原答或核对结论。旧回包仍按其真实旧提示/payload哈希读取，不能冒充新提示响应；重新做本地校验不重发已取得的正文。采用相同全局/供应商2并发与首两路加共享一次失败范围修补的总3POST预算，成功范围即时缓存，续跑仅补未完成范围。原文/模型/教材/提示/资产绑定、原答案与公式保护、配图审查和最终核验均保留，最终按原题号合并；任何范围未完成须明确partial并展示缺失题号，不能冒充整卷成功。无上述普查依据时沿用原整卷单路预算。专项 `tests/test_pdf_full_context_split.py`、`tests/test_pdf_source_numbers.py`、`tests/test_pdf_provider_snapshot.py` 与 `tests/test_pdf_project_repair_flow.py` 的隔离主路由验证。
+- **保留整卷上下文的题号范围并发**：原混合计划无法认证边界时，`qsmith.ingestion.pdf.pdf_full_context_split` 仅在明确首个试题题型节、唯一全卷答案标题，以及数学/代码/选项/表格保护后的原题号普查严格为连续唯一 `1..N`（10–80题、原文至少8000字符）时启用两路原全文拆题。两路逐字携带同一完整公式锁原文，只以系统提示限定各自返回的原题号；不裁原文、不按页切题、不用块引用拼正文、不新增模型规划请求，也不宣称首次OCR已被原PDF核验。可按本地原文字数估算均衡分配题号，估算只影响调度，不作为来源证明或token实测。每路继续使用原完整卡片解析器、1800秒/单次请求、正常stop与流式DONE验证；返回题号必须为对应范围的唯一整数全集。系统JSON示例也须显式包含整数source_number。完整回包仅漏此元数据时，`qsmith.ingestion.pdf.pdf_source_numbers`可在一次性副本上调用原内容来源匹配器；只有唯一题干位置位于已普查试题范围、原题号/位置无重复且覆盖整个请求范围时才补缺号，不按数组位置、不把字符串/布尔值强转整数、不改已有冲突号，不回写题文、原答或核对结论。旧回包仍按其真实旧提示/payload哈希读取，不能冒充新提示响应；重新做本地校验不重发已取得的正文。采用相同全局/供应商2并发与首两路加共享一次失败范围修补的总3POST预算，成功范围即时缓存，续跑仅补未完成范围。原文/模型/教材/提示/资产绑定、原答案与公式保护、配图审查和最终核验均保留，最终按原题号合并；任何范围未完成须明确partial并展示缺失题号，不能冒充整卷成功。无上述普查依据时沿用原整卷单路预算。专项 `tests/test_pdf_full_context_split.py`、`tests/test_pdf_source_numbers.py`、`tests/test_pdf_provider_snapshot.py` 与 `tests/test_pdf_project_repair_flow.py` 的隔离主路由验证。
 
 <!-- S5 id=261 source=AGENTS.md L317 owner=ingestion/pdf action=检 type=脚本化 -->
 ### L317 · 脚本化

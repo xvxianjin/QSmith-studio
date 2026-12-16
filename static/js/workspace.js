@@ -1,7 +1,7 @@
 (function () {
     'use strict';
 
-    const workspaceIds = ['dashboard', 'bank', 'import', 'paper', 'records', 'qa'];
+    const workspaceIds = ['dashboard', 'bank', 'import', 'paper', 'records'];
 
     function closeWorkspaceDropdown() {
         const menu = document.getElementById('workspaceDropdownMenu');
@@ -50,7 +50,7 @@
     }
 
     window.selectWorkspace = function (workspaceId, workspaceName) {
-        if (workspaceId === 'qa' && window.__qaEnabled === false) return;
+        if (!workspaceIds.includes(workspaceId)) return;
 
         document.documentElement.classList.remove('init-ws-dashboard', 'init-ws-paper');
         const previousWorkspace = document.body.dataset.workspace || 'dashboard';
@@ -75,16 +75,15 @@
             // Navigation also works when the browser blocks local storage.
         }
 
-        const target = workspaceIds.includes(workspaceId) ? workspaceId : 'bank';
-        if (target === 'bank') {
+        if (workspaceId === 'bank') {
             window.closeBankDetail?.();
             window.refreshBankBasket?.();
         }
         for (const id of workspaceIds) {
-            document.getElementById(`${id}WorkspaceSection`)?.classList.toggle('hidden', id !== target);
+            document.getElementById(`${id}WorkspaceSection`)?.classList.toggle('hidden', id !== workspaceId);
         }
-        if (target === 'dashboard' && (!window.QSmithCourse || window.QSmithCourse.active)) window.loadDashboardData?.();
-        if (target === 'paper') window.renderPaperWorkspace?.();
+        if (workspaceId === 'dashboard' && (!window.QSmithCourse || window.QSmithCourse.active)) window.loadDashboardData?.();
+        if (workspaceId === 'paper') window.renderPaperWorkspace?.();
     };
 
     const navSizeToggle = document.getElementById('navSizeToggle');

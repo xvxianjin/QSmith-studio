@@ -1,6 +1,6 @@
 # qsmith.questions
 
-题目域的读取、查重、引用、搜索、公式锁与来源复核实现。B4 把原来位于 `qsmith/` 顶层的 12 个题目模块迁到这里；旧路径继续提供显式 re-export shim。包内已有的 `fillin`、`fillin_placeholders`、`formula_notices`、`fraction_style`、`question_ordering`、`question_types` 和 `source_comments` 是前序批次迁入的题目辅助模块，不属于 B4 的 12 个移动项。
+题目域的读取、查重、引用、搜索、公式锁与来源复核实现。
 
 ## 职责
 
@@ -40,16 +40,16 @@
 
 ## 依赖
 
-- 读取层依赖 `qsmith.database`/`qsmith.storage.database` 的 ORM 与调用方 Session；本包不在 import 时创建数据库、迁移、播种目录或启动服务。
+- 读取层依赖 `qsmith.storage.database` 的 ORM 与调用方 Session；本包不在 import 时创建数据库、迁移、播种目录或启动服务。
 - `question_duplicates`、`content_locks` 和 `question_search` 的纯计算入口不依赖 `main`；`question_search` 只在函数内部按需导入 `Question`，并由 `storage.database` 注册 SQLite UDF。
-- `content_locks` 仅在知识点证据恢复分支内延迟导入 `qsmith.ai_knowledge_points`，不把该应用层模块带进包 import。
-- `agent_reads` 只打开现有 SQLite 文件，不通过应用初始化；`qsmith.agent_api` 是后续批次的应用层 HTTP 适配器，不是本包的只读实现。
-- 来源核验模块可依赖 `qsmith.prompts`、`qsmith.ai_providers`、`qsmith.document_requests` 和 `qsmith.task_manager`；不在 import 时发起 AI 请求。
+- `content_locks` 仅在知识点证据恢复分支内延迟导入 `qsmith.ai.ai_knowledge_points`，不把该应用层模块带进包 import。
+- `agent_reads` 只打开现有 SQLite 文件，不通过应用初始化；`qsmith.app.agent_api` 是应用层 HTTP 适配器，不是本包的只读实现。
+- 来源核验模块可依赖 `qsmith.ai.prompts_business`、`qsmith.ai.ai_providers`、`qsmith.ingestion.document_requests` 和 `qsmith.runtime.task_manager`；不在 import 时发起 AI 请求。
 - 依赖方向保持 `app/脚本 → questions → storage/curriculum/rendering/paths`；本包不反向导入 `main`。
 
 ## 验证
 
-本批测试仍按仓库现状平铺在 `tests/`，没有新建 `tests/questions/`；`文件归属.json` 的 `tests/questions` 只是登记归属。迁移后在独立源码副本运行：
+在独立源码副本中运行以下测试。
 
 ```text
 python -m pytest tests/test_agent_reads.py tests/test_agent_read_api.py \
@@ -74,47 +74,24 @@ python -m pytest --noconftest tests/test_question_annotations.py tests/test_anno
 python -m pytest --noconftest tests/test_annotation_schema.py::test_v19_full_backup_restore_keeps_both_annotation_tables -q
 ```
 
-重点核对题目 CRUD、查重、关联、统计、引用同步、课程过滤和旧 shim 的模块身份。完整基线对照、隔离冒烟、flaky 分类和证据哈希记录在 `.工作区/项目治理/B4/`。
+重点核对题目 CRUD、查重、关联、统计、引用同步、课程过滤。
 
-## B4 兼容 shim 登记
-
-旧路径是显式 re-export，不是第二份实现。12 个 shim 均带 `__all__`，导出符号与 `qsmith.questions.*` 是同一批对象；B4 后生产代码、脚本和测试已改为 canonical 导入，只有两个字节锁定的上游 PDF 模块保留 6 处旧路径导入（登记在 B4 registry），其余旧路径只供外部兼容，逐文件清单保存在 `.工作区/项目治理/B4/registry/shims.md`。
-
-| 旧路径 | 新实现 | 导出符号 | 迁移前调用方 | 退出条件 |
-| --- | --- | --- | --- | --- |
-| `qsmith/agent_reads.py` | `qsmith/questions/agent_reads.py` | 28 | 3 个文件（测试 1 个） | B10 验收后由主 Agent 裁定删除 |
-| `qsmith/content_locks.py` | `qsmith/questions/content_locks.py` | 80 | 53 个文件（测试 32 个） | 同上 |
-| `qsmith/question_duplicate_service.py` | `qsmith/questions/question_duplicate_service.py` | 58 | 7 个文件（测试 5 个） | 同上 |
-| `qsmith/question_duplicates.py` | `qsmith/questions/question_duplicates.py` | 91 | 8 个文件（测试 6 个） | 同上 |
-| `qsmith/question_queries.py` | `qsmith/questions/question_queries.py` | 15 | 2 个文件（测试 1 个） | 同上 |
-| `qsmith/question_reads.py` | `qsmith/questions/question_reads.py` | 10 | 2 个文件（测试 1 个） | 同上 |
-| `qsmith/question_references.py` | `qsmith/questions/question_references.py` | 52 | 13 个文件（测试 9 个） | 同上 |
-| `qsmith/question_search.py` | `qsmith/questions/question_search.py` | 20 | 4 个文件（测试 2 个） | 同上 |
-| `qsmith/source_review_focus.py` | `qsmith/questions/source_review_focus.py` | 18 | 1 个文件（测试 0 个） | 同上 |
-| `qsmith/source_review_images.py` | `qsmith/questions/source_review_images.py` | 44 | 3 个文件（测试 1 个） | 同上 |
-| `qsmith/source_review_repair.py` | `qsmith/questions/source_review_repair.py` | 21 | 2 个文件（测试 0 个） | 同上 |
-| `qsmith/source_review_results.py` | `qsmith/questions/source_review_results.py` | 3 | 10 个文件（测试 3 个） | 同上 |
-
-退出条件统一为：B10 最终验收后由主 Agent 裁定删除；删除前全仓搜索旧导入，并按批次单独执行，不把 shim 删除混入普通功能改动。
-
-## S5 迁移：历史备注（原 AGENTS.md）
-
-以下条款按原 `AGENTS.md` 行号迁移，一条只落在这里；参数和命令仍以代码或资源源为准。
+## 历史备注
 
 <!-- S5 id=59 source=AGENTS.md L101 owner=questions action=证 type=历史证据 -->
 ### L101 · 历史证据
 
-  - **填空题 \fillin 宏规范**：下划线统一生成与清洗规范化为 `\fillin` 宏。 后端共用 `normalize_fillin_macro` 将明确的裸连续下划线、连续转义下划线（如 `\_\_\_\_`）以及赋值/填写语境中的短转义空线规范化；只清洗内容为空白的 `\underline{...}`，保留显式 `\fillin` 的参数与闭合结构、非空数学下划线、变量下标、代码、URL、图片路径及 TeX 字面内容。新建、更新与入库查重使用同一函数，不自动迁移历史题。OCR、拆卷/源码导入及解答提示共用 `FILLIN_STYLE_RULE`，要求新生成的填空宏使用正文态（如 `$x=$\fillin`），普通公式和锁定公式仍保留各自完整定界符。`qsmith.fillin.normalize_fillin_math_wrappers` 仅去除完整 `$...$`、`$$...$$`、`\(...\)`、`\[...\]` 内只含一个或连续多个完整填空宏的外壳，保留空白、星号及至多两个完整可选参数；花括号数学组、额外参数、混合公式（如 `$x=\fillin$`）、错配或残缺结构不猜测改写。去壳可能与后继字母拼成新控制词，或吞入后继 `[` / `*`、越过 `%` 注释时保留原文；代码、URL、图片、TikZ、HTML 属性及公式锁保持原样。普通入库/OCR 后处理和 PDF/LaTeX 导出副本共用此清洗，可靠原文路径继续保真，不批量重写历史数据；当前捆绑 exam-zh 实测支持混合数学式内的宏，不据此重定义原宏。专项为 `tests/test_fillin_math_wrappers.py`、`tests/test_fillin_prompts.py`、`tests/test_fillin_normalizer_api.py`；原生 PDF 验证使用 `MATHBANK_TEST_FILLIN_NATIVE=1 python3 -m pytest --noconftest tests/test_fillin_math_wrappers.py`。前端负责数学环境感知与句末标点位置自愈；预览先保护完整的 `$...$`、`$$...$$`、`\(...\)`、`\[...\]` 边界，正文填空使用独立数学定界符，不能吞掉相邻公式的结束符或把后续比较符号、正文及表格并入公式。代码、URL和转义宏保持原样，原文与导出不因预览改写。
+  - **填空题 \fillin 宏规范**：下划线统一生成与清洗规范化为 `\fillin` 宏。 后端共用 `normalize_fillin_macro` 将明确的裸连续下划线、连续转义下划线（如 `\_\_\_\_`）以及赋值/填写语境中的短转义空线规范化；只清洗内容为空白的 `\underline{...}`，保留显式 `\fillin` 的参数与闭合结构、非空数学下划线、变量下标、代码、URL、图片路径及 TeX 字面内容。新建、更新与入库查重使用同一函数，不自动迁移历史题。OCR、拆卷/源码导入及解答提示共用 `FILLIN_STYLE_RULE`，要求新生成的填空宏使用正文态（如 `$x=$\fillin`），普通公式和锁定公式仍保留各自完整定界符。`qsmith.questions.fillin.normalize_fillin_math_wrappers` 仅去除完整 `$...$`、`$$...$$`、`\(...\)`、`\[...\]` 内只含一个或连续多个完整填空宏的外壳，保留空白、星号及至多两个完整可选参数；花括号数学组、额外参数、混合公式（如 `$x=\fillin$`）、错配或残缺结构不猜测改写。去壳可能与后继字母拼成新控制词，或吞入后继 `[` / `*`、越过 `%` 注释时保留原文；代码、URL、图片、TikZ、HTML 属性及公式锁保持原样。普通入库/OCR 后处理和 PDF/LaTeX 导出副本共用此清洗，可靠原文路径继续保真，不批量重写历史数据；当前捆绑 exam-zh 实测支持混合数学式内的宏，不据此重定义原宏。专项为 `tests/test_fillin_math_wrappers.py`、`tests/test_fillin_prompts.py`、`tests/test_fillin_normalizer_api.py`；原生 PDF 验证使用 `MATHBANK_TEST_FILLIN_NATIVE=1 python3 -m pytest --noconftest tests/test_fillin_math_wrappers.py`。前端负责数学环境感知与句末标点位置自愈；预览先保护完整的 `$...$`、`$$...$$`、`\(...\)`、`\[...\]` 边界，正文填空使用独立数学定界符，不能吞掉相邻公式的结束符或把后续比较符号、正文及表格并入公式。代码、URL和转义宏保持原样，原文与导出不因预览改写。
 
 <!-- S5 id=60 source=AGENTS.md L102 owner=questions action=证 type=历史证据 -->
 ### L102 · 历史证据
 
-  - **Word 分段三角填空占位**：正文顶层的完整 `\fillin\underline{▲}\fillin`（允许空白和两侧连续裸宏）由 `qsmith.fillin_placeholders` 合并为单个 `\fillin`，保留最后宏已有的后继分隔；单独的 `▲` / `\underline{▲}`、其他三角形、带参数或星号的宏、数学环境、花括号分组、代码、URL、HTML、图片、TikZ、公式锁及残缺结构不参与。`fillin_placeholder_edits` 返回原文有序非重叠编辑，供用户授权的本机盘点/迁移精确绑定原值和证据；无命中时不写正式库。普通入库/OCR、可靠 Word 来源后处理及 PDF/Word 导出副本共用清洗；原始提取、冻结来源和核验记录保留，来源比较仅在副本中将这一完整占位簇视为排版差异，不清除既有图片或内容待核对诊断。专项为 `tests/test_fillin_placeholders.py`、`tests/test_fillin_placeholder_integration.py`、`tests/test_fillin_normalizer_api.py`、`tests/test_word_collection_source_rules.py` 及原生填空 PDF 验证。
+  - **Word 分段三角填空占位**：正文顶层的完整 `\fillin\underline{▲}\fillin`（允许空白和两侧连续裸宏）由 `qsmith.questions.fillin_placeholders` 合并为单个 `\fillin`，保留最后宏已有的后继分隔；单独的 `▲` / `\underline{▲}`、其他三角形、带参数或星号的宏、数学环境、花括号分组、代码、URL、HTML、图片、TikZ、公式锁及残缺结构不参与。`fillin_placeholder_edits` 返回原文有序非重叠编辑，供用户授权的本机盘点/迁移精确绑定原值和证据；无命中时不写正式库。普通入库/OCR、可靠 Word 来源后处理及 PDF/Word 导出副本共用清洗；原始提取、冻结来源和核验记录保留，来源比较仅在副本中将这一完整占位簇视为排版差异，不清除既有图片或内容待核对诊断。专项为 `tests/test_fillin_placeholders.py`、`tests/test_fillin_placeholder_integration.py`、`tests/test_fillin_normalizer_api.py`、`tests/test_word_collection_source_rules.py` 及原生填空 PDF 验证。
 
 <!-- S5 id=91 source=AGENTS.md L133 owner=questions action=证 type=历史证据 -->
 ### L133 · 历史证据
 
-  - 题库卡片与 Toast 交互统一展示连续 `seq_num`（1 ~ N）。schema v15 备份优先新增可空正整数 `questions.display_order`，由 `qsmith.question_ordering` 共用 `COALESCE(display_order,id),id` 计算序号；未指定排序时兼容旧 ID 顺序。题目稳定 `id`、试卷及交叉引用身份不因整理顺序改变。明确整理过顺序的库，列表正/倒序采用同一独立排序；未整理的库沿用创建时间与 ID 的原列表排序。按序号查找、关联候选、分享预览、动态原书引用和同步 JSON/Markdown 使用一致序号；已整理库的新题未指定排序值时由正常写入流程按最大有效排序值追加，旧库继续兼容 ID 顺序，删除后动态重新连续编号。完整备份保留排序字段，题库分享包不把来源库的全局排序值强加给接收库。专项 `tests/test_question_ordering.py`、迁移、分享、关联和原书引用回归只在隔离库验证。
+  - 题库卡片与 Toast 交互统一展示连续 `seq_num`（1 ~ N）。schema v15 备份优先新增可空正整数 `questions.display_order`，由 `qsmith.questions.question_ordering` 共用 `COALESCE(display_order,id),id` 计算序号；未指定排序时兼容旧 ID 顺序。题目稳定 `id`、试卷及交叉引用身份不因整理顺序改变。明确整理过顺序的库，列表正/倒序采用同一独立排序；未整理的库沿用创建时间与 ID 的原列表排序。按序号查找、关联候选、分享预览、动态原书引用和同步 JSON/Markdown 使用一致序号；已整理库的新题未指定排序值时由正常写入流程按最大有效排序值追加，旧库继续兼容 ID 顺序，删除后动态重新连续编号。完整备份保留排序字段，题库分享包不把来源库的全局排序值强加给接收库。专项 `tests/test_question_ordering.py`、迁移、分享、关联和原书引用回归只在隔离库验证。
 
 <!-- S5 id=98 source=AGENTS.md L140 owner=questions action=证 type=历史证据 -->
 ### L140 · 历史证据
@@ -124,21 +101,19 @@ python -m pytest --noconftest tests/test_annotation_schema.py::test_v19_full_bac
 <!-- S5 id=100 source=AGENTS.md L142 owner=questions action=证 type=历史证据 -->
 ### L142 · 历史证据
 
-- **搜索读取性能与无新增迁移兼容**：`qsmith.question_queries` 在单次列表请求中建立真实 SQLite 读快照，并在教材设置锁内固定其生效版本；锁只覆盖快照建立，不覆盖完整搜索。排序状态仅在本请求内有效：全空 `display_order` 保留日期列表与 ID 序号，全非空时复用既有 `display_order` 索引，混合空值仍按 `COALESCE(display_order,id),id`；不得将有洞或重复的排序值当连续题号。分页先取 ID 后按原紧凑加载选项补载当前页，关键词页在 SQLite 3.35 及以上复用 MATERIALIZED ID CTE 同时计算总数和校正页码；能力不足使用原计数与 ID 分页路径，零命中跳过第二次读取，超大整数先收敛再绑定。题号与引用仅可在绑定 Session、真实事务、Connection、写入计数及 schema 的有效读取上下文中复用，普通外部编号字典仍不受信。此优化不新增主库表、列、索引、触发器、schema 版本或跨请求缓存，旧库仍走既有备份优先迁移；无分页完整证据、搜索转义、图片目标排除、数字与 `#序号` 规则保持。主搜索统一300ms防抖并保护中文组合输入，新输入立即作废旧请求；清空、回车、筛选、翻页及草稿切换取消待执行计时器并即时更新。专项为 `tests/test_question_queries.py`、`tests/test_question_query_compatibility.py`、`tests/test_sidebar_search_frontend.py`，完整页面使用 `MATHBANK_TEST_BROWSER=1 python3 -B -m pytest --noconftest tests/test_sidebar_search_browser.py`；并回归搜索、引用、紧凑读取与旧包覆盖升级，不得以热缓存或合成页面结果代替 Windows 原生升级验收。
+- **搜索读取性能与无新增迁移兼容**：`qsmith.questions.question_queries` 在单次列表请求中建立真实 SQLite 读快照，并在教材设置锁内固定其生效版本；锁只覆盖快照建立，不覆盖完整搜索。排序状态仅在本请求内有效：全空 `display_order` 保留日期列表与 ID 序号，全非空时复用既有 `display_order` 索引，混合空值仍按 `COALESCE(display_order,id),id`；不得将有洞或重复的排序值当连续题号。分页先取 ID 后按原紧凑加载选项补载当前页，关键词页在 SQLite 3.35 及以上复用 MATERIALIZED ID CTE 同时计算总数和校正页码；能力不足使用原计数与 ID 分页路径，零命中跳过第二次读取，超大整数先收敛再绑定。题号与引用仅可在绑定 Session、真实事务、Connection、写入计数及 schema 的有效读取上下文中复用，普通外部编号字典仍不受信。此优化不新增主库表、列、索引、触发器、schema 版本或跨请求缓存，旧库仍走既有备份优先迁移；无分页完整证据、搜索转义、图片目标排除、数字与 `#序号` 规则保持。主搜索统一300ms防抖并保护中文组合输入，新输入立即作废旧请求；清空、回车、筛选、翻页及草稿切换取消待执行计时器并即时更新。专项为 `tests/test_question_queries.py`、`tests/test_question_query_compatibility.py`、`tests/test_sidebar_search_frontend.py`，完整页面使用 `MATHBANK_TEST_BROWSER=1 python3 -B -m pytest --noconftest tests/test_sidebar_search_browser.py`；并回归搜索、引用、紧凑读取与旧包覆盖升级，不得以热缓存或合成页面结果代替 Windows 原生升级验收。
 
 <!-- S5 id=159 source=AGENTS.md L208 owner=questions action=证 type=历史证据 -->
 ### L208 · 历史证据
 
 - 本机历史回填先生成绑定全部目标题行、图片、来源账本及精确提案哈希的清单；应用须持有运行锁、完成完整备份及一致性复验，在单事务内只写两张新表，保留旧业务全表摘要、前后引用和可复验回滚记录。专项包括 `tests/test_question_references.py`、`tests/test_question_references_api.py`、引用迁移/回填/导出测试，以及 `MATHBANK_TEST_BROWSER=1 python3 -B -m pytest --noconftest tests/test_question_references_browser.py` 的隔离真实浏览器验收。
 
-## S5 迁移：验证与执行约束（原 AGENTS.md）
-
-以下条款按原 `AGENTS.md` 行号迁移，一条只落在这里；参数和命令仍以代码或资源源为准。
+## 验证与执行约束
 
 <!-- S5 id=40 source=AGENTS.md L82 owner=questions action=检 type=脚本化 -->
 ### L82 · 脚本化
 
-  - 历史题干仍兼容精确首块 `<!-- MathBank source attribution:\n来源文字\n-->\n\n`，网页、PDF/LaTeX 与 Word 在副本入口忽略它。`qsmith.source_comments` 的严格识别器只处理这一完整首块，普通注释、正文、代码、残缺块和非规定分隔均保留。公共注释的移除只在用户授权的精确批次中迁移：冻结当前原值和资产、生成清单与回滚值、隔离演练、完整备份、持运行锁单事务写入，并核对题文余部及全部关系不变；正常查重语义应一致，只更新实际变化的持久字段，不机械刷新未变化的指纹或时间戳。旧 JSON/备份仍可保留原始注释，不在普通读取或启动时自动清理历史题目。专项为 `tests/test_content_sources.py`、`tests/test_source_comments.py` 与备份、分享包、同步和试卷导出测试。
+  - 历史题干仍兼容精确首块 `<!-- MathBank source attribution:\n来源文字\n-->\n\n`，网页、PDF/LaTeX 与 Word 在副本入口忽略它。`qsmith.questions.source_comments` 的严格识别器只处理这一完整首块，普通注释、正文、代码、残缺块和非规定分隔均保留。公共注释的移除只在用户授权的精确批次中迁移：冻结当前原值和资产、生成清单与回滚值、隔离演练、完整备份、持运行锁单事务写入，并核对题文余部及全部关系不变；正常查重语义应一致，只更新实际变化的持久字段，不机械刷新未变化的指纹或时间戳。旧 JSON/备份仍可保留原始注释，不在普通读取或启动时自动清理历史题目。专项为 `tests/test_content_sources.py`、`tests/test_source_comments.py` 与备份、分享包、同步和试卷导出测试。
 
 <!-- S5 id=46 source=AGENTS.md L88 owner=questions action=检 type=脚本化 -->
 ### L88 · 脚本化
@@ -163,7 +138,7 @@ python -m pytest --noconftest tests/test_annotation_schema.py::test_v19_full_bac
 <!-- S5 id=92 source=AGENTS.md L134 owner=questions action=检 type=脚本化 -->
 ### L134 · 脚本化
 
-  - **题库与组卷文字搜索**：`GET /api/questions` 共用 `qsmith.question_search`，仅在搜索副本中遮蔽题干、解析和评析里完整 Markdown／HTML／TeX 图片引用的目标地址；保留可见替代文字、正文、公式和字面代码，来源与标签继续参与搜索。不改数据库或图片引用；SQLite 查询内转换搜索副本，不把全库 ORM 题目加载到 Python。`#正整数` 严格按全库动态显示题号定位，不存在时返回空结果；纯数字仍兼容题号与文字的 OR 匹配，`%`／`_` 按字面搜索，原有筛选与分页继续生效。关联候选、分享包和 Agent CLI 的独立检索不因本入口调整自动改变。专项 `tests/test_question_search.py`，接口验证仅在隔离源码副本执行。
+  - **题库与组卷文字搜索**：`GET /api/questions` 共用 `qsmith.questions.question_search`，仅在搜索副本中遮蔽题干、解析和评析里完整 Markdown／HTML／TeX 图片引用的目标地址；保留可见替代文字、正文、公式和字面代码，来源与标签继续参与搜索。不改数据库或图片引用；SQLite 查询内转换搜索副本，不把全库 ORM 题目加载到 Python。`#正整数` 严格按全库动态显示题号定位，不存在时返回空结果；纯数字仍兼容题号与文字的 OR 匹配，`%`／`_` 按字面搜索，原有筛选与分页继续生效。关联候选、分享包和 Agent CLI 的独立检索不因本入口调整自动改变。专项 `tests/test_question_search.py`，接口验证仅在隔离源码副本执行。
 
 <!-- S5 id=101 source=AGENTS.md L143 owner=questions action=检 type=脚本化 -->
 ### L143 · 脚本化
@@ -173,7 +148,7 @@ python -m pytest --noconftest tests/test_annotation_schema.py::test_v19_full_bac
 <!-- S5 id=119 source=AGENTS.md L162 owner=questions action=检 type=脚本化 -->
 ### L162 · 脚本化
 
-- **可计算的立体 TikZ 构造**：题文或绘图要求明确识别到长方体、正方体、棱柱、棱锥或四面体时，新绘图提示提供 `mathbank_geometry:2`。`qsmith.tikz_spatial` 支持单个凸立体及附加线段，使用原文立体名称核对类型、底面点数和矩形、正多边形、直棱等固有条件。先验证实际三维坐标、底面边界顺序、共面与非退化、棱柱上下底平移和引用题文的线线、线面、面面条件，再选平行投影视角。结构化方案可用 length_ratio 直接核对线段长度比，用 dihedral 核对指定棱两侧半平面的真实夹角，保留锐角与钝角差异。程序按面生成所有棱，对每条线段计算被前景面遮挡的区间，自动分段输出虚实线并给点名避让，所有图元使用同一坐标。参考图可给最多 24 条本体棱线虚实、少量左右点序和最多 6 条实际绘制线段的纸面水平或竖直提示 `reference_alignment`，辅助虚线也可指定方向。优先匹配棱线虚实和左右点序，再选择能保留参考方向且使非关联点与线段分开的视向。候选视角可由已画线段的空间方向计算，也可翻转纸面左右方向。可选 `reference_points` 接收最多 12 个原图线端或交会处的同尺度纸面坐标（图片长边为 1000），用于拟合全图共用的平行投影。至少四个采样点且空间构造非共面。拟合须保住已指明的水平、竖直、左右顺序、棱线虚实及角标可辨认性；病态、形变过大、点线近重合或匹配改善不足时沿用常规视角。原图点位只参与投影，不能当成空间条件。视角变化统一作用于全部点、线、角标与遮挡计算，空间坐标与原断言不变。提示不能同时满足时保留几何构造并在源码提示核对；视觉一致性仍须看实际渲染图。无明确题文的纯参考图、超出形体范围、复杂注记、曲面或已有源码局部修改保留常规 TikZ 输出。专项 `tests/test_tikz_spatial.py` 覆盖歪斜正方体、异面直线、遗漏线段、错误顶点顺序、部分遮挡与正常工作台接口，真实验收检查编译后锚点、虚实线与点名。
+- **可计算的立体 TikZ 构造**：题文或绘图要求明确识别到长方体、正方体、棱柱、棱锥或四面体时，新绘图提示提供 `mathbank_geometry:2`。`qsmith.ai.tikz_spatial` 支持单个凸立体及附加线段，使用原文立体名称核对类型、底面点数和矩形、正多边形、直棱等固有条件。先验证实际三维坐标、底面边界顺序、共面与非退化、棱柱上下底平移和引用题文的线线、线面、面面条件，再选平行投影视角。结构化方案可用 length_ratio 直接核对线段长度比，用 dihedral 核对指定棱两侧半平面的真实夹角，保留锐角与钝角差异。程序按面生成所有棱，对每条线段计算被前景面遮挡的区间，自动分段输出虚实线并给点名避让，所有图元使用同一坐标。参考图可给最多 24 条本体棱线虚实、少量左右点序和最多 6 条实际绘制线段的纸面水平或竖直提示 `reference_alignment`，辅助虚线也可指定方向。优先匹配棱线虚实和左右点序，再选择能保留参考方向且使非关联点与线段分开的视向。候选视角可由已画线段的空间方向计算，也可翻转纸面左右方向。可选 `reference_points` 接收最多 12 个原图线端或交会处的同尺度纸面坐标（图片长边为 1000），用于拟合全图共用的平行投影。至少四个采样点且空间构造非共面。拟合须保住已指明的水平、竖直、左右顺序、棱线虚实及角标可辨认性；病态、形变过大、点线近重合或匹配改善不足时沿用常规视角。原图点位只参与投影，不能当成空间条件。视角变化统一作用于全部点、线、角标与遮挡计算，空间坐标与原断言不变。提示不能同时满足时保留几何构造并在源码提示核对；视觉一致性仍须看实际渲染图。无明确题文的纯参考图、超出形体范围、复杂注记、曲面或已有源码局部修改保留常规 TikZ 输出。专项 `tests/test_tikz_spatial.py` 覆盖歪斜正方体、异面直线、遗漏线段、错误顶点顺序、部分遮挡与正常工作台接口，真实验收检查编译后锚点、虚实线与点名。
 
 <!-- S5 id=151 source=AGENTS.md L199 owner=questions action=检 type=脚本化 -->
 ### L199 · 脚本化

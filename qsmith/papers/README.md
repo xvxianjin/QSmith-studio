@@ -1,6 +1,6 @@
 # qsmith.papers
 
-组卷领域包。B9 把原来位于 `qsmith/` 顶层的 5 个组卷模块迁到这里，与既有的 `paper_layout` 共同组成选题、课标对齐和卷结构校验层；旧路径保留显式 re-export shim，模块对象不变。完整导出、迁移前调用方和 shim 退出条件见 `.工作区/项目治理/B9/registry/shims.json` 与 `shims.md`。
+本包负责选题、课标对齐和试卷结构校验。
 
 本包只处理“选什么题、卷面结构是否合法、课标依据是否可追溯”。它不生成 LaTeX/PDF/Word，不编译文档，不提供 HTTP 路由，也不在导入时启动服务或初始化数据库。
 
@@ -25,11 +25,11 @@
 
 ## 依赖
 
-- 允许依赖 `qsmith.curriculum`、`qsmith.database` 的只读查询、`qsmith.questions` 的来源/知识点辅助、`qsmith.ai` 的供应商能力判断，以及 `qsmith.ingestion.pdf.pdf_vision_request` 的单条 completion 提取辅助。
+- 允许依赖 `qsmith.curriculum`、`qsmith.storage.database` 的只读查询、`qsmith.questions` 的来源/知识点辅助、`qsmith.ai` 的供应商能力判断，以及 `qsmith.ingestion.pdf.pdf_vision_request` 的单条 completion 提取辅助。
 - `paper_selection_ai` 依赖 `qsmith.storage` 的安全图片规范化与 `qsmith.paths.UPLOADS_DIR`，但只读校验，不写上传目录。
 - 本包不导入 `qsmith.rendering`。反方向允许 `rendering.paper_helper` 使用 `papers.paper_layout` 的共享留白常量，因此 papers 与 rendering 之间是单向依赖，不存在 `papers ↔ rendering` 环。
 - 导入本包不启动 FastAPI、不初始化数据库、不读取正式数据库、不调用付费模型，也不写题目/试卷。
-- `qsmith/resources/paper_curriculum_standards.json` 是课标选摘资源，B9 不移动、不改写；物理资源路径不变。
+- 课标选摘资源位于 `qsmith/resources/paper_curriculum_standards.json`。
 
 ## 验证
 
@@ -39,25 +39,19 @@
 python -B -m pytest -p no:cacheprovider -q tests/test_paper_exam_profile.py tests/test_paper.py tests/test_paper_selection.py tests/test_paper_selection_api.py tests/test_paper_selection_full_reading.py tests/test_paper_standards.py tests/test_paper_standards_api.py tests/test_paper_solution_space.py
 ```
 
-B9 的隔离副本实际命令、通过/失败计数、与同 HEAD 基线的对照和 flaky 重复证据记录在 `.工作区/项目治理/B9/evidence.md`；不以本 README 的文字代替实际测试结果。
-
-## S5 迁移：历史备注（原 AGENTS.md）
-
-以下条款按原 `AGENTS.md` 行号迁移，一条只落在这里；参数和命令仍以代码或资源源为准。
+## 历史备注
 
 <!-- S5 id=6 source=AGENTS.md L8 owner=papers action=证 type=历史证据 -->
 ### L8 · 历史证据
 
-- schema 17 已为 `questions.subject` / `questions.course_id`、`question_curriculums.course_id` 与 `knowledge_point_curriculums.course_id` 持久化课程归属，旧库迁移备份优先并把全部历史行回填为 `math` / `cn_hs_math`；题目创建、更新、列表、详情、统计、分类、查重、组卷与导入均按 `course_id` 校验和过滤，缺省仍是数学；未知课程返回 400，未开放 `planned` 课程返回 409。JSON 交换、完整备份与分享包保留课程归属；分享包只允许 `available` 课程，拒绝 planned 课程或跨课程不一致的教材映射和知识点路径。课程视图切换不得借用全库数学教材重分类，图片、引用与知识点仍按题目所属课程读取。物理卷结构由 `qsmith.paper_exam_profile` 校验：国内物理禁止 19 题数学模板，AP 2027 仿真卷必须为 42 道选择题 + 4 道自由作答题且两部分各占 50%，AP 专题练习不套用该整卷结构；保存与 tex/bundle/pdf/word 导出共用同一校验。专项 `tests/test_courses.py`、`tests/test_course_persistence.py`、`tests/test_library_transfer.py`、`tests/test_paper_exam_profile.py`、`tests/test_physics_engineering_sample.py`；实际主应用接线在隔离源码副本运行 `tests/test_api.py`。
+- schema 17 已为 `questions.subject` / `questions.course_id`、`question_curriculums.course_id` 与 `knowledge_point_curriculums.course_id` 持久化课程归属，旧库迁移备份优先并把全部历史行回填为 `math` / `cn_hs_math`；题目创建、更新、列表、详情、统计、分类、查重、组卷与导入均按 `course_id` 校验和过滤，缺省仍是数学；未知课程返回 400，未开放 `planned` 课程返回 409。JSON 交换、完整备份与分享包保留课程归属；分享包只允许 `available` 课程，拒绝 planned 课程或跨课程不一致的教材映射和知识点路径。课程视图切换不得借用全库数学教材重分类，图片、引用与知识点仍按题目所属课程读取。物理卷结构由 `qsmith.papers.paper_exam_profile` 校验：国内物理禁止 19 题数学模板，AP 2027 仿真卷必须为 42 道选择题 + 4 道自由作答题且两部分各占 50%，AP 专题练习不套用该整卷结构；保存与 tex/bundle/pdf/word 导出共用同一校验。专项 `tests/test_courses.py`、`tests/test_course_persistence.py`、`tests/test_library_transfer.py`、`tests/test_paper_exam_profile.py`、`tests/test_physics_engineering_sample.py`；实际主应用接线在隔离源码副本运行 `tests/test_api.py`。
 
 <!-- S5 id=324 source=AGENTS.md L383 owner=papers action=证 type=历史证据 -->
 ### L383 · 历史证据
 
-- **AI组卷课标依据（2026-10-25）**：`qsmith.paper_standards`从捆绑的`qsmith/resources/paper_curriculum_standards.json`读取必要原文选摘，路径遵守`qsmith.paths`，运行时不依赖桌面资料目录。来源为用户提供的《普通高中数学课程标准日常修订版（2017年版2025年修订）》PDF转录语料，保留来源快照、文档、条目和书内/PDF页码，不称已核验的最新官方正式版本。每次请求按教师明确要求、教材筛选和适用主知识点生成一次有界`standard_context`，通用命题要求与当前主题的内容/学业要求共同参与；同一冻结上下文贯穿初筛和必要的整题精读，不新增表单、模型请求或第三阶段。高考参考必修与选择性必修，学考参考必修；普通专题以指定范围和已学进度为准，未学内容、否定条件与明确拓展目标保留，不由题干中的指令改变教师要求或扩大硬筛选。难度标签、核心素养水平和学业质量水平分别处理，不自动给原题写素养等级、不声称学生已达标或难度/用时已经实测。`qsmith.paper_standard_alignment`校验可选的`standards_alignment`：只采用本次已由AI完整阅读且最终选定的题、当前上下文真实引用ID及逐字题文证据，引用页码由程序生成；模型自造引用、跨题证据、失效题及本地补选不能冒充课标契合度已评估。结果返回`standard_context`与已校验`standards_alignment`，选题管理说明展示依据与未核对项，不进入A4正文、不改题文或已有标注。资源缺失、无合适条目或依据校验失败时明确提示，保留原有筛选/选题降级边界。专项为`tests/test_paper_standards.py`、`tests/test_paper_standards_api.py`和既有组卷浏览器用例；仅使用合成题库和模拟模型检查主题/课型/否定、出处、预算、跨平台读取、两阶段同源及调用次数，不写正式题库或调用付费AI。
+- **AI组卷课标依据（2026-10-25）**：`qsmith.papers.paper_standards`从捆绑的`qsmith/resources/paper_curriculum_standards.json`读取必要原文选摘，路径遵守`qsmith.paths`，运行时不依赖桌面资料目录。来源为用户提供的《普通高中数学课程标准日常修订版（2017年版2025年修订）》PDF转录语料，保留来源快照、文档、条目和书内/PDF页码，不称已核验的最新官方正式版本。每次请求按教师明确要求、教材筛选和适用主知识点生成一次有界`standard_context`，通用命题要求与当前主题的内容/学业要求共同参与；同一冻结上下文贯穿初筛和必要的整题精读，不新增表单、模型请求或第三阶段。高考参考必修与选择性必修，学考参考必修；普通专题以指定范围和已学进度为准，未学内容、否定条件与明确拓展目标保留，不由题干中的指令改变教师要求或扩大硬筛选。难度标签、核心素养水平和学业质量水平分别处理，不自动给原题写素养等级、不声称学生已达标或难度/用时已经实测。`qsmith.papers.paper_standard_alignment`校验可选的`standards_alignment`：只采用本次已由AI完整阅读且最终选定的题、当前上下文真实引用ID及逐字题文证据，引用页码由程序生成；模型自造引用、跨题证据、失效题及本地补选不能冒充课标契合度已评估。结果返回`standard_context`与已校验`standards_alignment`，选题管理说明展示依据与未核对项，不进入A4正文、不改题文或已有标注。资源缺失、无合适条目或依据校验失败时明确提示，保留原有筛选/选题降级边界。专项为`tests/test_paper_standards.py`、`tests/test_paper_standards_api.py`和既有组卷浏览器用例；仅使用合成题库和模拟模型检查主题/课型/否定、出处、预算、跨平台读取、两阶段同源及调用次数，不写正式题库或调用付费AI。
 
-## S5 迁移：验证与执行约束（原 AGENTS.md）
-
-以下条款按原 `AGENTS.md` 行号迁移，一条只落在这里；参数和命令仍以代码或资源源为准。
+## 验证与执行约束
 
 <!-- S5 id=322 source=AGENTS.md L381 owner=papers action=检 type=脚本化 -->
 ### L381 · 脚本化
@@ -67,7 +61,7 @@ B9 的隔离副本实际命令、通过/失败计数、与同 HEAD 基线的对�
 <!-- S5 id=325 source=AGENTS.md L384 owner=papers action=检 type=脚本化 -->
 ### L384 · 脚本化
 
-- **留白输入与跨页**：普通卷单题及全卷留白支持直接输入和原增减按钮，统一接受有限的0–30cm值并保留一位小数；`qsmith.paper_layout` 负责导出副本的同一边界，显式0优先于旧题默认。非法/非有限数值不得进入CSS或TeX。超过当前页剩余空间的纯留白由网页拆为续页区域、PDF的可分页小空盒及Word的可分页精确行高段落承接，不能用巨大不可分页空盒挤坏题目；下方插图保持完整并计入首段留白。保存/重载/导出保留该值，切换 `exam_19` 仍按既有规则恢复紧凑默认。输入及增减后的焦点、原控件视口锚点与其他栏滚动不跳动。专项为 `tests/test_paper_solution_space.py`、`MATHBANK_TEST_BROWSER=1 python3 -m pytest --noconftest tests/test_paper_solution_space_browser.py`，原生编译通过 `MATHBANK_TEST_SPACING_NATIVE=1` 开启该文件中的PDF实物用例。
+- **留白输入与跨页**：普通卷单题及全卷留白支持直接输入和原增减按钮，统一接受有限的0–30cm值并保留一位小数；`qsmith.papers.paper_layout` 负责导出副本的同一边界，显式0优先于旧题默认。非法/非有限数值不得进入CSS或TeX。超过当前页剩余空间的纯留白由网页拆为续页区域、PDF的可分页小空盒及Word的可分页精确行高段落承接，不能用巨大不可分页空盒挤坏题目；下方插图保持完整并计入首段留白。保存/重载/导出保留该值，切换 `exam_19` 仍按既有规则恢复紧凑默认。输入及增减后的焦点、原控件视口锚点与其他栏滚动不跳动。专项为 `tests/test_paper_solution_space.py`、`MATHBANK_TEST_BROWSER=1 python3 -m pytest --noconftest tests/test_paper_solution_space_browser.py`，原生编译通过 `MATHBANK_TEST_SPACING_NATIVE=1` 开启该文件中的PDF实物用例。
 
 <!-- S5 id=326 source=AGENTS.md L385 owner=papers action=检 type=脚本化 -->
 ### L385 · 脚本化

@@ -1,10 +1,8 @@
 # 快速开始与依赖
 
-QSmith Studio 有便携包和源码两种运行方式。只想尽快打开题库，用便携包；要改代码、跑测试或参与开发，用源码。
+当前版本提供源码运行方式，正式便携包尚未发布。
 
 ## 源码运行
-
-当前仓库尚未发布 QSmith Studio 正式便携包。不要从上游 Release 下载文件冒充本项目安装包；便携包流程待本项目正式发布后再补充。
 
 要求 Python 3.10 及以上。
 
@@ -70,8 +68,7 @@ V3.0.3 起的启动器默认使用 `8000`，并优先复用本目录已经运行
 
 | 键 | 作用 | 默认 |
 |---|---|---|
-| `QSMITH_UPDATE_REPO` | 更新检查的上游仓库 `owner/repo`；留空不检查 | 空 |
-| `QSMITH_QA_ENABLED` | 是否显示“常见问题”工作区 | `1` |
+| `QSMITH_UPDATE_REPO` | 更新检查仓库 `owner/repo`；留空不检查 | 空 |
 | `QSMITH_MAX_NORMALIZED_IMAGE_MIB` | 图片规范化后的上限 | `20` MiB |
 | `QSMITH_MAX_TEXT_SOURCE_MIB` | TeX/Markdown 文本源上限 | `5` MiB |
 | `QSMITH_CLASSIFY_MAX_IMAGES` | 单次分类最多图片数 | `4` |

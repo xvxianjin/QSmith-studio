@@ -21,9 +21,9 @@
 
 ## 退出条件
 
-B10 验收后，只有同时满足以下条件才可调整本目录：
+调整路由时核对以下兼容要求。
 
 1. 路由表路径/方法 diff 无净删除，关键端点请求/响应契约不变；
 2. 隔离副本全量 pytest 无候选独有确定性失败，结构守卫/发布/隐私检查通过；
 3. `boundaries --strict` 无新增 high，`check all` 无 error；
-4. 主 Agent 确认 `main.py` 兼容壳、lifespan、middleware、`IS_TESTING` 与静态服务语义不变。
+4. 确认 `main.py` 兼容壳、lifespan、middleware、`IS_TESTING` 与静态服务语义不变。

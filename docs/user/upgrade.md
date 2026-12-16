@@ -4,11 +4,11 @@
 
 ## 版本与更新检查
 
-当前源码版本是 **3.1.0**。本仓库尚未发布 QSmith Studio 正式便携包；上游项目的 Release 不属于本项目发行物。
+当前源码版本是 **3.1.0**，正式便携包尚未发布。
 
 3.1.0 增加了 PDF 拆题恢复、可选 MinerU 配图定位、TikZ 几何验算、包含/排除关键词筛选和 ZIP 重复导入确认，并改进了 Word 公式与列表导出。
 
-网页右上角**设置 → 版本更新**只有在显式配置项目 Release 仓库后才会查询正式 Release。更新检查默认停用；只有配置 `QSMITH_UPDATE_REPO=owner/repo` 才会查询该仓库，旧名 `MATHBANK_UPDATE_REPO` 仅作兼容回退，未配置时不会回退到上游包，详见[支持的课程与范围](courses.md#识图与更新边界)。
+默认关闭更新检查。配置 [更新仓库](courses.md#识图与更新边界) 后，可在网页右上角的**设置 → 版本更新**中查询正式版本。
 
 ## 源码更新与便携包覆盖
 
@@ -21,7 +21,7 @@ git pull
 
 重启后程序会按需迁移数据库结构，再核对页面版本与更新后的代码是否一致。备份与关闭顺序以[覆盖升级说明.txt](../../覆盖升级说明.txt)为准。
 
-数据库（`*.db` 及旁置 WAL/SHM）、API 密钥 `.env`、自定义配置 `data_backup/` 和插图 `static/uploads/` 都由 Git 忽略。个人收录批次的来源与处理记录保存在本机 `.system_generated/content_sources.local.json`，不进入 Git 或便携包；公开资源只保留上游的通用来源与许可，本机备份、题库分享和试卷导出仍会附带本机来源声明。
+数据库（`*.db` 及旁置 WAL/SHM）、API 密钥 `.env`、自定义配置 `data_backup/` 和插图 `static/uploads/` 都由 Git 忽略。个人收录批次的来源与处理记录保存在本机 `.system_generated/content_sources.local.json`，不进入 Git 或便携包；公开资源只保留通用来源与许可，本机备份、题库分享和试卷导出仍会附带本机来源声明。
 
 便携包覆盖升级时，启动器会保护根目录数据库及 WAL/SHM、`.env`、`data_backup/`、`static/uploads/`、`.system_generated/` 和 `venv/`。不要删除原项目目录；完整步骤和 Windows/macOS 的差异见[覆盖升级说明.txt](../../覆盖升级说明.txt)。
 

@@ -90,12 +90,6 @@
                 <i data-icon="history"></i>
                 <span>试卷记录</span>
             </button>
-            <!-- QA_START -->
-            <button type="button" id="appNavQa" class="app-nav-item" data-app-nav-target="qa" onclick="selectWorkspace('qa', 'QA · 常见问题')">
-                <i data-icon="help"></i>
-                <span>常见问题</span>
-            </button>
-            <!-- QA_END -->
         </nav>
 
         <div class="app-nav-spacer hills" aria-hidden="true"></div>
@@ -151,12 +145,6 @@
                         <span>组卷排版工作台</span>
                         <i class="fa-solid fa-check text-[10px] text-brand-600 dark:text-brand-500 hidden" id="ws-check-paper"></i>
                     </button>
-                    <!-- QA_START -->
-                    <button type="button" onclick="selectWorkspace('qa', 'QA · 常见问题')" class="glass-dropdown-item w-full px-3.5 py-2.5 text-xs text-left flex items-center justify-between rounded-xl" id="ws-btn-qa">
-                        <span>QA · 常见问题</span>
-                        <i class="fa-solid fa-check text-[10px] text-brand-600 dark:text-brand-500 hidden" id="ws-check-qa"></i>
-                    </button>
-                    <!-- QA_END -->
                 </div>
             </div>
 
@@ -1484,34 +1472,6 @@
         </section>
         <!-- End of Saved Paper Records Workspace -->
 
-        <!-- QA_START -->
-        <section id="qaWorkspaceSection" class="qa-workspace hidden w-full h-full" aria-labelledby="qaWorkspaceTitle">
-            <div class="qa-workspace-content">
-                <div class="qa-heading">
-                    <h2 id="qaWorkspaceTitle">QA · 常见问题</h2>
-                    <p>QSmith Studio 使用问答</p>
-                    <p id="qaSourceNote" class="qa-source-note"></p>
-                </div>
-                <div class="qa-search-row">
-                    <label for="qaSearchInput" class="sr-only">搜索常见问题</label>
-                    <div class="qa-search-box">
-                        <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
-                        <input type="search" id="qaSearchInput" placeholder="搜索问题、关键词，例如：API、导入、备份" autocomplete="off">
-                    </div>
-                    <button type="button" id="qaResetFilters" class="qa-reset">重置</button>
-                </div>
-                <div id="qaCategories" class="qa-categories" role="group" aria-label="按主题筛选问答"></div>
-                <p id="qaResultCount" class="qa-result-count" role="status" aria-live="polite"></p>
-                <div id="qaQuestionList" class="qa-question-list"></div>
-                <div id="qaEmptyState" class="qa-empty-state" hidden>
-                    <span class="qa-empty-icon" aria-hidden="true"><i class="fa-regular fa-circle-question"></i></span>
-                    <h3>没有匹配的问题</h3>
-                    <p>试试更短的关键词，或重置筛选查看全部问答。</p>
-                </div>
-                <noscript><p>请启用 JavaScript 以查看常见问题。</p></noscript>
-            </div>
-        </section>
-        <!-- QA_END -->
 
     </main>
     </div>
@@ -1675,7 +1635,7 @@
                             <div class="space-y-1">
                                 <label class="block text-xs font-medium text-slate-500 flex items-center justify-between">
                                     <span>SiliconFlow API Key (硅基流动云端)</span>
-                                    <a href="https://cloud.siliconflow.cn/i/hkgjSWrg" target="_blank" class="hover:underline text-xs">获取 API Key</a>
+                                    <a href="https://cloud.siliconflow.cn/" target="_blank" rel="noopener noreferrer" class="hover:underline text-xs">获取 API Key</a>
                                 </label>
                                 <input type="password" id="settingsSiliconflowKey" placeholder="输入您的 SILICONFLOW_API_KEY"
                                        class="glass-input ui-input w-full px-3 text-xs font-mono">
@@ -2046,17 +2006,17 @@
 
                     <!-- Links & Environmental Details -->
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                        <a href="https://github.com/JudgePeach/math-question-bank" target="_blank" class="p-3 rounded-lg border border-slate-200/70 dark:border-slate-700/70 hover:border-brand-500/50 hover:bg-slate-50/50 dark:hover:bg-slate-800 transition-colors flex items-center justify-between group">
+                        <a id="aboutProjectLink" href="https://github.com/{{PROJECT_REPOSITORY}}" target="_blank" rel="noopener noreferrer" class="p-3 rounded-lg border border-slate-200/70 dark:border-slate-700/70 hover:border-brand-500/50 hover:bg-slate-50/50 dark:hover:bg-slate-800 transition-colors flex items-center justify-between group">
                             <div class="flex items-center space-x-2 text-slate-700 dark:text-slate-300">
                                 <i class="fa-brands fa-github text-base"></i>
-                                <span class="font-medium">上游数学版开源主页</span>
+                                <span class="font-medium">QSmith Studio 项目主页</span>
                             </div>
                             <i class="fa-solid fa-arrow-up-right-from-square text-xs text-slate-400 group-hover:text-brand-500"></i>
                         </a>
                         <a id="aboutReleaseLink" aria-disabled="true" tabindex="-1" target="_blank" rel="noopener noreferrer" class="opacity-50 pointer-events-none p-3 rounded-lg border border-slate-200/70 dark:border-slate-700/70 hover:border-brand-500/50 hover:bg-slate-50/50 dark:hover:bg-slate-800 transition-colors flex items-center justify-between group">
                             <div class="flex items-center space-x-2 text-slate-700 dark:text-slate-300">
                                 <i class="fa-solid fa-tags text-base text-brand-500"></i>
-                                <span class="font-medium">本 fork 发布页面</span>
+                                <span class="font-medium">版本下载</span>
                             </div>
                             <i class="fa-solid fa-arrow-up-right-from-square text-xs text-slate-400 group-hover:text-brand-500"></i>
                         </a>
@@ -2781,10 +2741,6 @@
     <script src="/static/js/dashboard.js"></script>
     <script src="/static/js/workspace.js"></script>
     <script src="/static/js/command-palette.js"></script>
-    <!-- QA_START -->
-    <script src="/static/js/qa-data.js"></script>
-    <script src="/static/js/qa.js"></script>
-    <!-- QA_END -->
     <script src="/static/js/dev-hot-reload.js"></script>
 
     <!-- On-demand multimodal TikZ workbench -->

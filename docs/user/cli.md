@@ -40,7 +40,7 @@ python3 -m scripts.search_questions --ids 123,456 --assets --format json
 
 `--profile teaching/evidence` 读取完整题干、评析和按需依据；`--assets` 返回图片用途、状态和可读路径。查询全程使用只读快照，不修改题库，也不自动调用模型。服务运行时也可以调用只读 `/api/agent/` HTTP 接口。
 
-完整说明见 [Agent 只读取题指南](https://github.com/JudgePeach/math-question-bank/blob/main/docs/AI_DATABASE_GUIDE.md)，文档入口见[用户文档总览](index.md)。
+完整说明见 [Agent 只读取题指南](../AI_DATABASE_GUIDE.md)，文档入口见[用户文档总览](index.md)。
 
 ## 数据清洗与构建
 

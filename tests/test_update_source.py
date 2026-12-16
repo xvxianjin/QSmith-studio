@@ -7,15 +7,14 @@ import subprocess
 
 import pytest
 
-from qsmith import GITHUB_REPO, UPSTREAM_REPO
+from qsmith import GITHUB_REPO, PROJECT_REPOSITORY
 from qsmith.runtime.update_source import get_update_source
 
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_unconfigured_fork_keeps_attribution_without_updates(monkeypatch):
-    assert UPSTREAM_REPO == "JudgePeach/math-question-bank"
+def test_update_checks_require_configuration(monkeypatch):
     assert GITHUB_REPO == ""
     monkeypatch.setenv("MATHBANK_UPDATE_REPO", "explicit/fork")
     assert get_update_source({})["enabled"] is False
@@ -52,7 +51,7 @@ def test_explicit_valid_source(value):
     }
 
 
-@pytest.mark.parametrize("repo", ["", "explicit/fork", UPSTREAM_REPO])
+@pytest.mark.parametrize("repo", ["", "explicit/release-source", PROJECT_REPOSITORY])
 def test_launcher_modern_identity_does_not_depend_on_release_repo(repo):
     source = (ROOT / "scripts/local_launcher.py").read_text(encoding="utf-8")
     function = next(node for node in ast.parse(source).body
@@ -63,7 +62,7 @@ def test_launcher_modern_identity_does_not_depend_on_release_repo(repo):
     health = {**version, "ready": True}
     namespace = {
         "read_json": lambda route: version if route == "/api/version" else health,
-        "REPOSITORY": UPSTREAM_REPO, "ACTIVE_ROOT": ROOT,
+        "REPOSITORY": PROJECT_REPOSITORY, "ACTIVE_ROOT": ROOT,
         "project_instance_id": lambda root: "a" * 64,
         "UNVERIFIED_PORTS": set(), "PORT": 8000, "re": re,
     }
@@ -156,4 +155,4 @@ def test_html_release_links_are_inert_before_configuration():
         assert 'href' not in links[0]
         assert links[0]['aria-disabled'] == 'true'
         assert links[0]['tabindex'] == '-1'
-    assert not any('JudgePeach/math-question-bank/releases' in item.get('href', '') for item in parser.items)
+    assert not any('JudgePeach/math-question-bank' in item.get('href', '') for item in parser.items)

@@ -116,6 +116,6 @@ When reporting an issue, include your version, startup method, and steps to repr
 
 ## Credits and license
 
-QSmith Studio is an independently maintained fork of [JudgePeach/math-question-bank](https://github.com/JudgePeach/math-question-bank), licensed under the [GNU AGPLv3](LICENSE). It retains upstream copyright and attribution notices. See [NOTICE](NOTICE) for changes to course support, the interface, code organization, and documentation. QSmith Studio does not represent the upstream project. Upstream packages are not QSmith Studio distributions.
+QSmith Studio is licensed under the [GNU AGPLv3](LICENSE). See [NOTICE](NOTICE) for project origins, copyright notices, and major changes.
 
 Questions and figures shown in screenshots remain the property of their respective rights holders. The software license does not cover this teaching content.

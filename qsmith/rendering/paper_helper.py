@@ -1019,8 +1019,15 @@ def build_latex_document(
     # clean_content_for_latex emits the adjustbox-provided `max width` key for
     # Markdown images.  `export` makes that key available to \includegraphics.
     lines.append(r"\usepackage[export]{adjustbox}")
+    subject_label = _escape_paper_type_label(subject)
+    # exam-zh splits foot-content on semicolons. Keep the label in a macro
+    # so punctuation in a teacher's label cannot change the page fields.
+    lines.append(rf"\newcommand{{\qsmithPaperSubject}}{{{subject_label}}}")
+    footer_label = r"\qsmithPaperSubject\quad " if subject_label else ""
+    page_format = "Page ; of ;" if paper_type in {"ap_exam", "ap_practice"} else "第;页（共;页）"
     lines.append(r"\examsetup{")
     lines.append(r"  page/size=a4paper,")
+    lines.append(rf"  page/foot-content={{{footer_label}{page_format}}},")
     lines.append(r"  paren/show-paren=true,")
     if include_answers:
         lines.append(r"  paren/show-answer=true,")
@@ -1047,7 +1054,7 @@ def build_latex_document(
     lines.append(r"\everymath{\displaystyle}")
     lines.append("")
     lines.append(f"\\title{{{paper_title}}}")
-    lines.append(rf"\subject{{{_escape_paper_type_label(subject)}}}")
+    lines.append(rf"\subject{{{subject_label}}}")
     lines.append("")
     lines.append(r"\begin{document}")
     lines.append(r"\raggedbottom")

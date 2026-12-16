@@ -10,15 +10,13 @@
 
 ## 依赖
 
-依赖项目 Python 环境与 `mathbank` 包；本机批处理工具按 `.gitignore` 精确路径保留，不随公开仓库或便携包分发。
+依赖项目 Python 环境与 `qsmith` 包；本机批处理工具按 `.gitignore` 精确路径保留，不随公开仓库或便携包分发。
 
 ## 验证
 
 治理检查命令与退出码见 `docs/architecture/governance.md`；发布与隐私边界见 `docs/architecture/release-privacy.md`。本文件不维护第二份命令清单。
 
-## S5 迁移：验证与执行约束（原 AGENTS.md）
-
-以下条款按原 `AGENTS.md` 行号迁移，一条只落在这里；参数和命令仍以代码或资源源为准。
+## 验证与执行约束
 
 <!-- S5 id=9 source=AGENTS.md L11 owner=scripts:release action=检 type=脚本化 -->
 ### L11 · 脚本化

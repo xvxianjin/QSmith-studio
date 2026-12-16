@@ -1,6 +1,6 @@
 # qsmith.ingestion.image
 
-图像/OCR 领域：单题 OCR 图位、有限裁图、栅格证据和有界视觉复核。B7 把原来位于 `qsmith/` 顶层的 3 个 OCR 模块迁到这里；旧路径继续提供显式 re-export shim。
+图像/OCR 领域：单题 OCR 图位、有限裁图、栅格证据和有界视觉复核。
 
 本包不解析 DOCX，不读取 Word 关系或 OMML，也不把模型给出的坐标直接当作可接受图框。路径、来源偏移和文件选择仍由调用方决定。
 
@@ -20,8 +20,8 @@
 
 ## 依赖
 
-- 允许导入 `qsmith.ai` 的传输/JSON/供应商/TikZ 标签辅助、`qsmith.asset_security` 的路径/内容校验、`qsmith.ingestion.pdf.pdf_vision_request` 的视觉请求边界、`qsmith.math_markdown`、`qsmith.question_assets`、`qsmith.questions.content_locks`、`qsmith.ai.prompts_business` 等只读/业务边界。
-- 不导入 `qsmith.ingestion.word` 或 Word 旧顶层 shim，不导入 `main`、`agent_api`、`scripts`；不导入旧 B7 shim。
+- 允许导入 `qsmith.ai` 的传输/JSON/供应商/TikZ 标签辅助、`qsmith.storage.asset_security` 的路径/内容校验、`qsmith.ingestion.pdf.pdf_vision_request` 的视觉请求边界、`qsmith.rendering.math_markdown`、`qsmith.storage.question_assets`、`qsmith.questions.content_locks`、`qsmith.ai.prompts_business` 等只读/业务边界。
+- 不导入 `qsmith.ingestion.word`，不导入 `main`、`agent_api`、`scripts`。
 - 不启动 OCR/视觉服务、不读取正式上传、不写数据库；不在 import 时打开图片或创建线程。
 
 ## 验证
@@ -35,8 +35,4 @@ python -m pytest tests/test_ocr_raster_layout.py tests/test_single_ocr_figure_re
 python -m scripts.governance.check all
 ```
 
-重点核对 OCR 图位/占位符、裁图边界、栅格墨迹证据、视觉复核的路径/源文隔离和失败保守性；完整基线对照、隔离冒烟、未验证项与证据哈希见 `.工作区/项目治理/B7/`。
-
-## B7 兼容 shim
-
-三个旧顶层路径均保留显式 re-export shim，带 docstring、唯一显式导入和字符串 `__all__`；完整清单见 `.工作区/项目治理/B7/registry/shims.md`。旧路径在 B10 验收前只供外部兼容，生产代码、`main.py`、`scripts/` 与测试已优先使用 canonical 路径。
+重点核对 OCR 图位/占位符、裁图边界、栅格墨迹证据、视觉复核的路径/源文隔离和失败保守性。

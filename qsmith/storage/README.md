@@ -1,6 +1,6 @@
 # qsmith.storage
 
-数据库、迁移、备份、资产持久化与外置存储的实现。B2 把这些模块从 `qsmith/` 顶层迁入本包，旧路径继续提供 re-export shim。
+数据库、迁移、备份、资产持久化与外置存储的实现。
 
 ## 职责
 
@@ -31,7 +31,7 @@
 
 - 标准库、SQLAlchemy、Pillow 等运行依赖。
 - 路径一律来自 `qsmith.paths`，不读取当前工作目录。
-- `database` 复用 `qsmith.questions.question_types`、`qsmith.questions.question_ordering` 和 `qsmith.image_layout`；`asset_security` 复用 `qsmith.runtime.processing_limits`；`db_migrations` 通过 `qsmith.storage.database` 获取连接。
+- `database` 复用 `qsmith.questions.question_types`、`qsmith.questions.question_ordering` 和 `qsmith.rendering.image_layout`；`asset_security` 复用 `qsmith.runtime.processing_limits`；`db_migrations` 通过 `qsmith.storage.database` 获取连接。
 - 本包不导入 `main`，也不在模块 import 时创建正式数据库文件。`init_db`、迁移、备份和恢复都需要显式调用。
 - 依赖方向是 `app → storage → runtime/paths`；存储实现不反向导入 API 路由。
 
@@ -55,24 +55,7 @@ python -m pytest --noconftest tests/test_annotation_schema.py tests/test_questio
 
 重点核对迁移前备份、备份清单哈希、符号链接拒绝、资产路径不发生越界，以及外置存储停用后的 restore-local 可逆性。
 
-## B2 兼容 shim 登记
-
-旧路径是显式 re-export，不是第二份实现。导出符号与 `qsmith.storage.<module>` 是同一批对象；调用方计数来自 B2 迁移前的静态扫描，逐文件清单保存在 `.工作区/项目治理/B2/registry/shims.md`。
-
-| 旧路径 | 新实现 | 导出符号 | 调用方 | 退出条件 |
-| --- | --- | --- | --- | --- |
-| `qsmith/asset_lifecycle.py` | `qsmith/storage/asset_lifecycle.py` | 16 个：`ASSET_LIFECYCLE_LOCK`, `AssetLifecycleError`, `RetainedUploadStaticFiles`, `_SAFE_COMPONENT`, `_STORES`, `_contained`, `_digest`, `_exclusive_move`, `_reject_links_below`, `_store_paths`, `_sync_directory`, `_write_metadata`, `quarantine_asset`, `register_asset_store`, `restore_asset`, `serialize_asset_lifecycle` | 10 个文件（其中测试 7 个） | B10 验收后由主 Agent 裁定删除 |
-| `qsmith/asset_security.py` | `qsmith/storage/asset_security.py` | 30 个：`AssetSecurityError`, `InvalidImageError`, `MAX_IMAGE_PIXELS`, `MAX_NORMALIZED_IMAGE_BYTES`, `MAX_OCR_IMAGE_BYTES`, `MAX_PDF_BYTES`, `MAX_SINGLE_IMAGE_BYTES`, `NormalizedImage`, `SAFE_IMAGE_EXTENSIONS`, `UploadTooLargeError`, `_ImageOutputTooLargeError`, `_SAFE_ASSET_COMPONENT`, `_TIKZ_ASSET_ID`, `_URI_SCHEME`, `_normalize_raster_image`, `_normalize_tikz_assets`, `_reference_parts`, `fsync_writable_file`, `harden_private_path`, `normalize_answer_tikz_assets`, `normalize_content_tikz_assets`, `normalize_optional_upload_asset_reference`, `normalize_raster_image`, `normalize_upload_asset_reference`, `normalize_upload_asset_references`, `read_stream_limited`, `replace_file_atomic`, `resolve_upload_asset`, `validate_raster_image`, `write_private_text_atomic` | 18 个文件（其中测试 5 个） | B10 验收后由主 Agent 裁定删除 |
-| `qsmith/backup.py` | `qsmith/storage/backup.py` | 53 个：`BACKUP_BUSY_RETRY_SECONDS`, `BACKUP_BUSY_TIMEOUT_SECONDS`, `BACKUP_FORMAT_VERSION`, `BACKUP_PAGES_PER_STEP`, `BackupBusyError`, `DEFAULT_RETENTION`, `MAX_BACKUP_MEMBERS`, `MAX_BACKUP_UNCOMPRESSED_BYTES`, `MAX_CONTENT_SOURCE_BYTES`, `MAX_MANIFEST_BYTES`, `MAX_MEMBER_NAME_BYTES`, `MISSING_UPLOAD_BACKUP_FORMAT_VERSION`, `RuntimeLock`, `RuntimeLockError`, `SUPPORTED_BACKUP_FORMAT_VERSIONS`, `_CONTENT_SOURCE_MEMBERS`, `_SAFE_UPLOAD_COMPONENT`, `_SQLITE_BUSY_CODES`, `_UPLOAD_URL_PATTERN`, `_absolute_path`, `_asset_warnings_from_manifest`, `_automatic_backup_lock`, `_backup_count_tables`, `_check_database_can_be_replaced`, `_copy_all_files`, `_copy_referenced_uploads`, `_create_raw_recovery_archive`, `_database_upload_references`, `_fsync_directory`, `_hash_archive_member`, `_lock_runtime_file`, `_manifest_files`, `_prune_backups`, `_read_member_limited`, `_remove_restore_path`, `_restore_full_backup_unlocked`, `_safe_extract`, `_sha256_file`, `_snapshot_database`, `_unlock_runtime_file`, `_upload_archive_name`, `_validate_member_name`, `_validate_restore_target`, `_validated_archive_files`, `_validated_manifest`, `_validated_missing_uploads`, `_write_zip_atomic`, `acquire_runtime_lock`, `backup_asset_warnings`, `create_full_backup`, `create_full_backup_if_due`, `restore_full_backup`, `verify_full_backup` | 14 个文件（其中测试 10 个） | B10 验收后由主 Agent 裁定删除 |
-| `qsmith/database.py` | `qsmith/storage/database.py` | 26 个：`Base`, `DocumentImportReceipt`, `FIGURE_ALIGN_VALUES`, `FIGURE_SIZE_VALUES`, `KnowledgePoint`, `KnowledgePointCurriculum`, `LibraryImportReceipt`, `Paper`, `PaperQuestion`, `Question`, `QuestionCurriculum`, `QuestionFingerprint`, `QuestionKnowledgePoint`, `QuestionReference`, `QuestionSourceLabel`, `QuestionSubKnowledge`, `SQLALCHEMY_DATABASE_URL`, `SessionLocal`, `_append_question_to_display_order`, `_configure_sqlite_connection`, `_utcnow_naive`, `configure_sqlite_wal`, `engine`, `get_db`, `init_db`, `normalize_figure_size` | 67 个文件（其中测试 52 个） | B10 验收后由主 Agent 裁定删除 |
-| `qsmith/db_migrations.py` | `qsmith/storage/db_migrations.py` | 42 个：`COURSE_COLUMNS`, `KNOWLEDGE_POINT_TABLES`, `LATEST_SCHEMA_VERSION`, `LEGACY_REQUIRED_TABLES`, `QUESTION_FINGERPRINT_COLUMNS`, `QUESTION_FINGERPRINT_INDEXES`, `QUESTION_REFERENCE_TABLES`, `QUESTION_SORT_INDEX_NAME`, `REQUIRED_TABLES`, `V6_QUESTION_FINGERPRINT_COLUMNS`, `V6_QUESTION_FINGERPRINT_INDEXES`, `V7_QUESTION_FINGERPRINT_COLUMNS`, `V7_QUESTION_FINGERPRINT_INDEXES`, `_database_path`, `_ensure_course_columns`, `_ensure_document_import_receipts`, `_ensure_figure_layout_columns`, `_ensure_knowledge_point_tables`, `_ensure_library_import_receipts`, `_ensure_question_fingerprint_table`, `_ensure_question_order_schema`, `_ensure_question_reference_tables`, `_ensure_sub_knowledge_columns`, `_ensure_tikz_asset_columns`, `_question_sort_index_name`, `_rebuild_relationship_tables`, `_sha256`, `_upgrade_derived_schema`, `_upgrade_v6_or_v7_fingerprint_schema`, `_validate_course_schema`, `_validate_document_import_receipts`, `_validate_figure_layout_schema`, `_validate_knowledge_point_schema`, `_validate_library_import_receipts`, `_validate_question_fingerprint_schema`, `_validate_question_order_schema`, `_validate_question_reference_schema`, `_validate_sub_knowledge_schema`, `create_pre_migration_backup`, `ensure_question_sort_index`, `migrate_database`, `schema_version` | 14 个文件（其中测试 14 个） | B10 验收后由主 Agent 裁定删除 |
-| `qsmith/question_assets.py` | `qsmith/storage/question_assets.py` | 19 个：`_HTML_IMAGE_ATTRIBUTE`, `_HTML_IMAGE_TAG`, `_IMAGE`, `_LITERAL_START`, `_LOCAL`, `_brace_end`, `_escaped`, `_markdown_masked_image_source`, `_mask_literals`, `embedded_question_assets`, `image_reference_spans`, `image_search_spans`, `markdown_literal_ranges`, `rewrite_image_layout_paths`, `rewrite_question_asset_paths`, `rewrite_structured_asset_paths`, `structured_question_assets`, `unsupported_markdown_image_references`, `without_review_only_assets` | 32 个文件（其中测试 6 个） | B10 验收后由主 Agent 裁定删除 |
-| `qsmith/storage_access.py` | `qsmith/storage/storage_access.py` | 6 个：`StorageAccessError`, `_retry_file_operation`, `check_database_write_access`, `check_directory_access`, `check_file_write_access`, `check_startup_storage` | 10 个文件（其中测试 4 个） | B10 验收后由主 Agent 裁定删除 |
-| `qsmith/tiered_storage.py` | `qsmith/storage/tiered_storage.py` | 21 个：`StorageActivityMiddleware`, `TieredStorage`, `TieredStorageError`, `_CONFIG_CHECKED`, `_STORAGE`, `_STORAGE_ERROR`, `_fingerprint`, `_hash`, `_identity`, `_mkdir_on_volume`, `_regular`, `_safe_path`, `_sync`, `document_workers_busy`, `forget`, `get_storage`, `hydrate`, `initialize`, `mounted_volume`, `readable_path`, `storage_status` | 10 个文件（其中测试 1 个） | B10 验收后由主 Agent 裁定删除 |
-
-## S5 迁移：历史备注（原 AGENTS.md）
-
-以下条款按原 `AGENTS.md` 行号迁移，一条只落在这里；参数和命令仍以代码或资源源为准。
+## 历史备注
 
 <!-- S5 id=75 source=AGENTS.md L117 owner=storage action=证 type=历史证据 -->
 ### L117 · 历史证据
@@ -94,14 +77,12 @@ python -m pytest --noconftest tests/test_annotation_schema.py tests/test_questio
 
 - **查重指纹与判定边界**：`question_fingerprints` 是 schema v6 引入、schema v7 将分桶索引扩展为 `(fingerprint_version, bandN, token_count)` 的可重建派生索引，指纹算法必须带 `fingerprint_version`。精确层使用保守规范化后的 SHA-256 普通索引（严禁 `UNIQUE`）；近似层使用 128-bit SimHash 拆成 8 个 16-bit 分桶索引召回有界候选，再对少量候选精排，不得全库逐题比较。schema v8 新增 8 个 `(fingerprint_version, text_bandN, token_count)` 文字片段索引：仅在精确/SimHash 候选精排后仍无需复核结果时启用，以 literal 与数字骨架 token 4-gram OPH 召回“多处小改+增删句子”题目；两阶段昂贵精排候选共享同一上限。规范化必须保留数字、变量、正负号、关系符、量词、定义域、区间开闭、选项及小问顺序；这些关键数学 token 不同时最高只能提示“可能是变式题”。数字骨架只能扩大候选召回，严禁影响 exact/critical 最终裁定。答案、解析、分类、难度、标签和来源不参与主指纹；答案差异只作为人工复核理由。可见配图按解码像素哈希提供证据，TikZ 按保守源码哈希提供证据；缺图、图不同或指纹不可用时必须标记配图待核对。
 
-## S5 迁移：验证与执行约束（原 AGENTS.md）
-
-以下条款按原 `AGENTS.md` 行号迁移，一条只落在这里；参数和命令仍以代码或资源源为准。
+## 验证与执行约束
 
 <!-- S5 id=32 source=AGENTS.md L63 owner=storage action=检 type=脚本化 -->
 ### L63 · 脚本化
 
-> **可选外置资料与内盘缓存（2026-11-04）**：`qsmith.tiered_storage` 按 UUID 发现 macOS 数据盘；配置及独立 SQLite catalog 位于 `paths.TIERED_STORAGE_DIR`，主库/锁/状态不外置。显式初始化冻结既有文件基线，新正式图片、持久化原文档与独立 received_documents 原件先原子写本机，后台稳定两分钟后复制至内容寻址 objects，SHA/文件身份复核、本地 catalog 和外盘 receipts 持久化后，缓存闲置一小时且无 HTTP/真实文档 worker 才可清理。大文件复制/哈希不得持全局生命周期、请求计数或 catalog 锁；后台在 lifespan 启停，最终删除复核 busy 与身份。业务路径和所有 O_NOFOLLOW/符号链接守卫不变；正常读通过 catalog 校验回填原路径，AgentReader/AI 的只读路径通过 readable_path 读外置对象且不回填/恢复已保留图。quarantine 冷图可离盘标记 retained，正常 URL 显式读取可恢复，readonly 不恢复；任务删除永久退休。完整备份须回填所引用图，原始灾难备份须回填全部受管图，缺盘不能静默漏图；整上传目录替换后依父目录 inode 拒绝旧映射。配置/索引错误停止自动迁出并提示，已有本地文件仍可读。停用/代码回退前必须持 runtime OS 锁逐项 restore-local 校验；disable 成功后才可移除代码，resume 保留已有基线，禁止直接删索引/重新 baseline。专项 `tests/test_tiered_storage.py` 使用隔离盘提供器覆盖断盘/错盘/重连、损坏、安全、读写/备份/静态原URL、归档及无长全局锁；不得为测试卸载用户数据盘或操作生产题库。
+> **可选外置资料与内盘缓存（2026-11-04）**：`qsmith.storage.tiered_storage` 按 UUID 发现 macOS 数据盘；配置及独立 SQLite catalog 位于 `paths.TIERED_STORAGE_DIR`，主库/锁/状态不外置。显式初始化冻结既有文件基线，新正式图片、持久化原文档与独立 received_documents 原件先原子写本机，后台稳定两分钟后复制至内容寻址 objects，SHA/文件身份复核、本地 catalog 和外盘 receipts 持久化后，缓存闲置一小时且无 HTTP/真实文档 worker 才可清理。大文件复制/哈希不得持全局生命周期、请求计数或 catalog 锁；后台在 lifespan 启停，最终删除复核 busy 与身份。业务路径和所有 O_NOFOLLOW/符号链接守卫不变；正常读通过 catalog 校验回填原路径，AgentReader/AI 的只读路径通过 readable_path 读外置对象且不回填/恢复已保留图。quarantine 冷图可离盘标记 retained，正常 URL 显式读取可恢复，readonly 不恢复；任务删除永久退休。完整备份须回填所引用图，原始灾难备份须回填全部受管图，缺盘不能静默漏图；整上传目录替换后依父目录 inode 拒绝旧映射。配置/索引错误停止自动迁出并提示，已有本地文件仍可读。停用/代码回退前必须持 runtime OS 锁逐项 restore-local 校验；disable 成功后才可移除代码，resume 保留已有基线，禁止直接删索引/重新 baseline。专项 `tests/test_tiered_storage.py` 使用隔离盘提供器覆盖断盘/错盘/重连、损坏、安全、读写/备份/静态原URL、归档及无长全局锁；不得为测试卸载用户数据盘或操作生产题库。
 
 <!-- S5 id=74 source=AGENTS.md L116 owner=storage action=检 type=脚本化 -->
 ### L116 · 脚本化
@@ -111,7 +92,7 @@ python -m pytest --noconftest tests/test_annotation_schema.py tests/test_questio
 <!-- S5 id=96 source=AGENTS.md L138 owner=storage action=检 type=脚本化 -->
 ### L138 · 脚本化
 
-  - 题干与解析的可见图片清单必须从当前正文重建，覆盖剪切后撤销、粘贴及跨字段移动；TikZ 参考图只进入资产生命周期清单，不进入可见插图列表。后端以 `qsmith.question_assets` 从正文、解析、教师评析 `review` 及结构化 TikZ 资产独立补全并校验引用，不能只信任客户端 `image_paths`。评析独有图片参与保存、草稿、清理保护和完整备份，但不得补入题干预览、题干查重配图或 AI 题库导出；同图也在题干或解析中出现时保留相应字段的可见资格，无正文锚点的历史题图继续兼容。字面代码和 TikZ 源码中的路径不参与图片登记或改写。专项为 `tests/test_image_lifecycle_api.py`、`tests/test_image_lifecycle_frontend.py`、`tests/test_full_backup.py`、`tests/test_question_duplicate_api.py`。
+  - 题干与解析的可见图片清单必须从当前正文重建，覆盖剪切后撤销、粘贴及跨字段移动；TikZ 参考图只进入资产生命周期清单，不进入可见插图列表。后端以 `qsmith.storage.question_assets` 从正文、解析、教师评析 `review` 及结构化 TikZ 资产独立补全并校验引用，不能只信任客户端 `image_paths`。评析独有图片参与保存、草稿、清理保护和完整备份，但不得补入题干预览、题干查重配图或 AI 题库导出；同图也在题干或解析中出现时保留相应字段的可见资格，无正文锚点的历史题图继续兼容。字面代码和 TikZ 源码中的路径不参与图片登记或改写。专项为 `tests/test_image_lifecycle_api.py`、`tests/test_image_lifecycle_frontend.py`、`tests/test_full_backup.py`、`tests/test_question_duplicate_api.py`。
 
 <!-- S5 id=103 source=AGENTS.md L145 owner=storage action=检 type=脚本化 -->
 ### L145 · 脚本化

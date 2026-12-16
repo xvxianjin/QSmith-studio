@@ -12,6 +12,9 @@ import urllib.request
 
 import pytest
 
+from qsmith import PROJECT_REPOSITORY
+from scripts.local_launcher import runtime_is_busy
+
 
 pytestmark = pytest.mark.skipif(
     os.environ.get('QSMITH_TEST_BROWSER') != '1', reason='opt-in actual browser'
@@ -46,6 +49,9 @@ def test_launcher_courses_editor_paper_restart(tmp_path):
         assert result.returncode == 0, result.stdout + result.stderr
         with urllib.request.urlopen(url + '/healthz', timeout=5) as response:
             assert json.load(response)['ready']
+        with urllib.request.urlopen(url + '/api/version', timeout=5) as response:
+            assert json.load(response)['project_repo'] == PROJECT_REPOSITORY
+        assert runtime_is_busy(root)
 
     def stop(page):
         page.keyboard.press('Escape')
@@ -54,12 +60,10 @@ def test_launcher_courses_editor_paper_restart(tmp_path):
         assert pending.value.status == 200
         deadline = time.monotonic() + 15
         while time.monotonic() < deadline:
-            try:
-                urllib.request.urlopen(url + '/healthz', timeout=1).close()
-            except OSError:
+            if not runtime_is_busy(root):
                 return
             time.sleep(.1)
-        pytest.fail('Shutdown accepted but server remained reachable')
+        pytest.fail('Shutdown accepted but the server still holds runtime.lock')
 
     start()
     with sync_playwright() as driver:
@@ -74,6 +78,14 @@ def test_launcher_courses_editor_paper_restart(tmp_path):
         try:
             page.goto(url, wait_until='networkidle')
             page.wait_for_function('window.QSmithCourse?.active?.writable === true')
+            assert page.locator('[data-app-nav-target]').count() == 5
+            assert page.locator('#qaWorkspaceSection, #appNavQa, #ws-btn-qa').count() == 0
+            assert page.locator('script[src*="/qa.js"], script[src*="/qa-data.js"]').count() == 0
+            assert page.locator('#aboutProjectLink').get_attribute('href') == f'https://github.com/{PROJECT_REPOSITORY}'
+            page.evaluate("localStorage.setItem('qsmith_active_workspace', 'qa')")
+            page.reload(wait_until='networkidle')
+            page.wait_for_function('window.QSmithCourse?.active?.writable === true')
+            assert page.locator('body').get_attribute('data-workspace') == 'dashboard'
             assert '?v=' in page.locator('script[src*="/course.js"]').get_attribute('src')
             course_ids = page.locator('#appCourseSelect option').evaluate_all(
                 'options => options.map(option => option.value)'

@@ -114,6 +114,6 @@ python -m uvicorn main:app --reload
 
 ## 来源与许可
 
-QSmith Studio 基于 [JudgePeach/math-question-bank](https://github.com/JudgePeach/math-question-bank) 独立维护，采用 [GNU AGPLv3](LICENSE) 许可。项目保留上游版权与来源声明，主要修改涉及课程支持、界面、代码结构和文档，详见 [NOTICE](NOTICE)。本项目不代表上游，上游发布包不适用于 QSmith Studio。
+QSmith Studio 采用 [GNU AGPLv3](LICENSE) 许可。项目来源、版权声明和主要修改见 [NOTICE](NOTICE)。
 
 截图中的试题和配图版权归原权利人所有，软件许可证不覆盖这些教学内容。

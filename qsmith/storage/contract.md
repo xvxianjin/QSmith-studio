@@ -1,6 +1,6 @@
 # storage 契约
 
-本文件固定 `qsmith.storage` 的数据边界和失败语义。包内模块的日常用法与 shim 登记见 `README.md`。
+本文件约定存储模块的数据边界和失败处理方式。日常用法见 [README](README.md)。
 
 ## 路径与初始化
 
@@ -44,21 +44,7 @@
 - 停用或回退前必须逐项执行 restore-local 校验；校验失败时停止自动迁出，已有本地文件仍可读。
 - 后台清理只在缓存空闲、没有请求或 worker 持有时执行，并再次核对文件身份。
 
-## 导出与兼容 shim
-
-`database`、`db_migrations`、`backup`、`asset_security`、`asset_lifecycle`、`question_assets`、`storage_access`、`tiered_storage` 的旧顶层路径在 B10 前保留显式 re-export。导出符号、调用方和退出条件登记在 `README.md`；shim 必须指向同一模块对象，不能形成第二份状态。
-
-## 退出条件
-
-B10 验收后，只有同时满足以下条件才可删除旧路径：
-
-1. 生产代码、脚本、测试和发布说明不再引用旧路径；
-2. 旧路径的导出符号已在新路径稳定，且没有调用方依赖 shim 的模块身份；
-3. 主 Agent 确认发布树和隐私边界不因删除而变化。
-
-## S5 迁移契约（原 AGENTS.md）
-
-以下条款按原 `AGENTS.md` 行号迁移，一条只落在这里；参数和命令仍以代码或资源源为准。
+## 契约
 
 <!-- S5 id=43 source=AGENTS.md L85 owner=storage action=迁 type=契约 -->
 ### L85 · 契约
@@ -73,7 +59,7 @@ B10 验收后，只有同时满足以下条件才可删除旧路径：
 <!-- S5 id=138 source=AGENTS.md L185 owner=storage action=迁 type=契约 -->
 ### L185 · 契约
 
-  - **Windows 分享存储与任务恢复**：已生成的备份/分享ZIP、派生同步文件和恢复声明通过 `qsmith.asset_security.fsync_writable_file` 使用可写句柄刷新；`replace_file_atomic` 只对 Windows 32/33 短暂占用最多5次尝试，累计退避0.75秒，其他错误原样抛出。SQLite在线备份分256页推进，仅连续BUSY/LOCKED等待超过10秒才抛 `BackupBusyError`，成功推进重置等待、不限制大库总复制时间；Python3.10缺少命名错误常量或异常错误码时须有稳定兼容分支。回执恢复落盘失败保守unknown且不阻断全站启动，同UUID不可重放；线程启动失败必须复位worker，后续提交与关闭仍可正常执行。安全日志只记录异常类、栈定位及数值errno/winerror/SQLite码，不输出原始SQL、题文和路径；错误提示区分空间、只读、权限、文件占用、内存与备份忙锁，提交窗口未知优先。
+  - **Windows 分享存储与任务恢复**：已生成的备份/分享ZIP、派生同步文件和恢复声明通过 `qsmith.storage.asset_security.fsync_writable_file` 使用可写句柄刷新；`replace_file_atomic` 只对 Windows 32/33 短暂占用最多5次尝试，累计退避0.75秒，其他错误原样抛出。SQLite在线备份分256页推进，仅连续BUSY/LOCKED等待超过10秒才抛 `BackupBusyError`，成功推进重置等待、不限制大库总复制时间；Python3.10缺少命名错误常量或异常错误码时须有稳定兼容分支。回执恢复落盘失败保守unknown且不阻断全站启动，同UUID不可重放；线程启动失败必须复位worker，后续提交与关闭仍可正常执行。安全日志只记录异常类、栈定位及数值errno/winerror/SQLite码，不输出原始SQL、题文和路径；错误提示区分空间、只读、权限、文件占用、内存与备份忙锁，提交窗口未知优先。
 
 <!-- S5 id=140 source=AGENTS.md L187 owner=storage action=迁 type=契约 -->
 ### L187 · 契约
@@ -93,7 +79,7 @@ B10 验收后，只有同时满足以下条件才可删除旧路径：
 <!-- S5 id=174 source=AGENTS.md L226 owner=storage action=迁 type=契约 -->
 ### L226 · 契约
 
-- **图片可恢复保留**：`qsmith.asset_lifecycle` 统一图片保存、晋升、更新/删除后清理与启动清理的互斥边界。清理必须同时核查 `image_paths`、题干、解析、题干/答案 TikZ 渲染图及参考图；记录损坏时停止清理。暂未引用的普通图与任务临时图移入 `qsmith.paths.RETAINED_UPLOADS_DIR`（`.system_generated/retained_uploads/`），记录原相对地址、原因、大小与 SHA-256，禁止自动永久删除。原 URL 的 GET/HEAD 和合法保存引用可校验后自动恢复，确保浏览器草稿、旧导入页及重启前未保存的图片仍可使用；保留区不公开为静态目录，不支持安全搬移时保留原图。此策略不承诺释放磁盘，也不能替代完整备份；跨电脑搬迁草稿图片时须保留上传目录、保留区及浏览器草稿数据。
+- **图片可恢复保留**：`qsmith.storage.asset_lifecycle` 统一图片保存、晋升、更新/删除后清理与启动清理的互斥边界。清理必须同时核查 `image_paths`、题干、解析、题干/答案 TikZ 渲染图及参考图；记录损坏时停止清理。暂未引用的普通图与任务临时图移入 `qsmith.paths.RETAINED_UPLOADS_DIR`（`.system_generated/retained_uploads/`），记录原相对地址、原因、大小与 SHA-256，禁止自动永久删除。原 URL 的 GET/HEAD 和合法保存引用可校验后自动恢复，确保浏览器草稿、旧导入页及重启前未保存的图片仍可使用；保留区不公开为静态目录，不支持安全搬移时保留原图。此策略不承诺释放磁盘，也不能替代完整备份；跨电脑搬迁草稿图片时须保留上传目录、保留区及浏览器草稿数据。
 
 <!-- S5 id=175 source=AGENTS.md L227 owner=storage action=迁 type=契约 -->
 ### L227 · 契约

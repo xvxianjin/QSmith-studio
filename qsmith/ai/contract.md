@@ -2,9 +2,7 @@
 
 ## 导出
 
-本包公开的 B6 模块是 `ai_classification`、`ai_http`、`ai_json`、`ai_knowledge_points`、`ai_providers`、`ai_stream`、`knowledge_annotation_guidance`、`knowledge_annotation_targets`、`knowledge_image_evidence`、`knowledge_prompt_profiles`、`knowledge_solution_context`、`prompts`、`tikz_circle_review`、`tikz_geometry`、`tikz_geometry_protocol`、`tikz_label_layout`、`tikz_spatial`，以及 B6 同时纳入的 `classification_policy`；后续收口将原平铺 `prompts_business` 业务提示层移入本包，canonical 为 `qsmith.ai.prompts_business`。包 `__init__.py` 只声明包，不集中重导出这些模块，避免把 SQLAlchemy、`requests`、FastAPI 或数据库依赖带进每次 import。
-
-每个模块的完整导出清单以 `.工作区/项目治理/B6/registry/shims.json` 为准；旧顶层路径的 shim 必须逐符号 re-export 同名对象，并维护 `__all__`。shim 不得复制状态、缓存或实现；shim 暴露的每个导出符号必须与对应 canonical 模块中的同名对象是同一个对象。`classification_policy` 的旧 shim 同一规则。`prompts` 是拆分例外：旧 `qsmith.prompts` shim 从 `qsmith.ai.prompts_business` 逐符号 re-export 业务提示构造器，`qsmith.ai.prompts` 只导出通用装配函数，二者不重复实现；原平铺 `qsmith/prompts_business.py` 不保留实现或 shim。
+本包公开的模块是 `ai_classification`、`ai_http`、`ai_json`、`ai_knowledge_points`、`ai_providers`、`ai_stream`、`knowledge_annotation_guidance`、`knowledge_annotation_targets`、`knowledge_image_evidence`、`knowledge_prompt_profiles`、`knowledge_solution_context`、`prompts`、`tikz_circle_review`、`tikz_geometry`、`tikz_geometry_protocol`、`tikz_label_layout`、`tikz_spatial`、`classification_policy` 和 `prompts_business`。包 `__init__.py` 只声明包，不集中重导出这些模块，避免把 SQLAlchemy、`requests`、FastAPI 或数据库依赖带进每次 import。
 
 ## 机制层契约
 
@@ -25,15 +23,15 @@
 ### JSON 与提示词
 
 - `parse_ai_json` 只对 markdown 围栏、JSON 信封、字符串内换行/控制字符做窄修复；仍用 `json.loads` 的严格结构语义，失败继续抛出。不得借修复改名/补造题目字段；只在解析成功且顶层为对象/数组时规范化 `questions[*].content` 的小问双换行，并按可选 `raw_markdown` 重排缺失图片引用。
-- `prompts` 只提供通用文本装配：过滤空段、统一用空行连接、规范 CR/LF 与首尾空白；不构造任何领域提示词、不导入业务模块、不调用模型、不读写文件。分类、解答、选题、PDF/OCR/TikZ、导入/修复等业务提示文本和构造器全部位于同包的 `qsmith.ai.prompts_business`；调用方直接导入该业务模块，旧 `qsmith.prompts` shim 只供冻结 PDF 模块和外部兼容使用。`prompts_business` 只保留迁移前的提示常量与纯构造器，不新增提示规则、不调用模型/网络、不读写文件；机制层与业务提示层都属 `qsmith.ai`，但不得把后者描述为纯机制。
+- `prompts` 只提供通用文本装配：过滤空段、统一用空行连接、规范 CR/LF 与首尾空白；不构造任何领域提示词、不导入业务模块、不调用模型、不读写文件。分类、解答、选题、PDF/OCR/TikZ、导入/修复等业务提示文本和构造器全部位于同包的 `qsmith.ai.prompts_business`；调用方直接导入该业务模块。`prompts_business` 只保留迁移前的提示常量与纯构造器，不新增提示规则、不调用模型/网络、不读写文件；机制层与业务提示层都属 `qsmith.ai`，但不得把后者描述为纯机制。
 
 ## 分类与知识点契约
 
 - `ai_classification` 只读取本次输入、图片证据和调用方传入的题目/评审数据；图片最多 4 张，输入/规范化输出各 4 MiB，未知供应商或未核实的图像能力按不可见处理。`parse_classification_response` 只接受严格完整 JSON，拒绝重复键、非 JSON 常量、截断结果；用量/耗时诊断不得包含题文。
-- 分类质量默认 `quick`（输出预算 4096），显式 `precise` 为 8192；环境变量非法值回退默认并告警，未知渠道不猜思考参数。B6 不改变默认模型、历史标注或真实模型调用。
+- 分类质量默认 `quick`（输出预算 4096），显式 `precise` 为 8192；环境变量非法值回退默认并告警，未知渠道不猜思考参数。
 - `ai_knowledge_points` 读取当前数据库的完整紧凑目录（含自定义点），只返回经点码、角色和逐字 `target_evidence` 校验的建议；不写库、不伪造教师复核、不把方法自动升级为主点。目录不可用、点码未知或证据不匹配时保留可用结果并给出诊断，不重拆题文。
 - `knowledge_annotation_targets` 只提取明确编号的小问锚点并诊断覆盖；`knowledge_image_evidence` 只接受本次实际发送且属于原解/评析的图片引用和逐字步骤引文；`knowledge_solution_context` 区分 absent/answer_only/reasoning/uncertain，不把纯答案或否定方法当辅助依据。
-- `knowledge_prompt_profiles` 只从只读 JSON 资源构造紧凑档位；`knowledge_annotation_guidance` 的版本和指导文本保持迁移前内容。B6 不批量迁移历史标注或改写题目。
+- `knowledge_prompt_profiles` 只从只读 JSON 资源构造紧凑档位；`knowledge_annotation_guidance` 的版本和指导文本保持迁移前内容。
 - `physics_annotation` 的纯提示与规范化入口统一使用 `content`、`answer_markdown`、`review_markdown` 三个原文字段，不接受旧内部名 `review`；main 的证据源限定 `content`，`core`/`condition` facet 限定 `content`，`method`/`pitfall` 可用 `content`、`answer_markdown`、`review_markdown` 或空引文的 `inferred`。生产接线由主整合阶段完成，不在本模块伪造数据库或模型调用。
 
 ## TikZ 契约
@@ -43,27 +41,16 @@
 
 ## 导入与兼容
 
-- 除 `pdf_figures`、`pdf_page_vision`、`pdf_region_vision`、`pdf_source_verify` 四个按上游字节哈希冻结的模块外，生产代码、`main.py`、`scripts/` 和 `tests/` 使用 `qsmith.ai.<module>`；任务提示词调用方使用 `qsmith.ai.prompts_business`。这四个 PDF 模块继续从旧路径 shim 导入，`tests/test_pdf_original_cloud_flow.py` 的冻结 SHA-256 不变。旧路径 `mathbank.<module>` 在 B10 前保留显式 shim，不执行第二次初始化。
-- 除上述四个冻结模块外，`qsmith/**` 中所有 `qsmith.ai_*`、`qsmith.prompts`、`qsmith.tikz_*`、`qsmith.knowledge_*` 引用和 `monkeypatch("mathbank.<module>...")` 字符串已改为 canonical；发布树 `COURSE_RUNTIME_FILES` 已加入 `qsmith/ai/` 的 19 个运行时文件。
-- 本包模块不得在 import 时导入 `main`、启动 uvicorn、创建/迁移正式数据库、播种资源、读取当前工作目录或调用真实付费模型；不得从 `ai/` 反向导入旧兼容 shim。函数内对 `questions.content_locks`、`storage.database` 等的只读懒导入保留，模块顶层导入图无环。
+- 生产代码、脚本和测试从 `qsmith.ai.<module>` 导入，业务提示词统一从 `qsmith.ai.prompts_business` 导入。
+- 本包模块不得在 import 时导入 `main`、启动 uvicorn、创建/迁移正式数据库、播种资源、读取当前工作目录或调用真实付费模型。函数内对 `questions.content_locks`、`storage.database` 等的只读懒导入保留，模块顶层导入图无环。
 - `ai/` 不是纯机制包的单一层：`ai_classification`、`ai_knowledge_points` 和 `knowledge_*` 是 AI 业务支撑模块，依赖 `questions`/`storage` 的只读接口；`prompts_business` 是业务提示层，依赖 `questions.source_review_focus`、`pdf_symbol_risks` 与本包 TikZ 模块；`ai_providers`/`ai_http`/`ai_json`/`ai_stream`/`prompts` 才是机制层。`prompts` 只含通用装配助手，不含业务提示文本；所有任务提示构造器在 `qsmith/ai/prompts_business.py`，机制层不导入它。
 
-## 退出条件
-
-B10 验收后，只有同时满足以下条件才可删除旧路径：
-
-1. 全仓生产代码、脚本、测试和发布说明不再导入旧路径；
-2. canonical 模块的导出符号已经稳定，且没有调用方依赖 shim 的模块身份；
-3. 主 Agent 确认供应商解析、effort 提取、请求参数、HTTP 重试/取消、JSON 解析、流式边界、分类/知识点证据、TikZ 协议和发布树边界不因删除而变化。
-
-## S5 迁移契约（原 AGENTS.md）
-
-以下条款按原 `AGENTS.md` 行号迁移，一条只落在这里；参数和命令仍以代码或资源源为准。
+## 契约
 
 <!-- S5 id=27 source=AGENTS.md L35 owner=ai action=迁 type=契约 -->
 ### L35 · 契约
 
-- **设置页供应商与模型下拉**：供应商下拉只列出当前已填写 API Key 或 Base URL 的项；模型列表通过 `POST /api/settings/provider-models/{provider_code}` 使用页面当前输入读取，统一以可搜索性更好的系统下拉呈现，不再要求手工输入模型名。中转站和 Magpie 保留紧凑的推理强度选择，后端仍由 `qsmith.ai_providers.parse_model_and_effort` 提取纯净模型名并注入请求参数。
+- **设置页供应商与模型下拉**：供应商下拉只列出当前已填写 API Key 或 Base URL 的项；模型列表通过 `POST /api/settings/provider-models/{provider_code}` 使用页面当前输入读取，统一以可搜索性更好的系统下拉呈现，不再要求手工输入模型名。中转站和 Magpie 保留紧凑的推理强度选择，后端仍由 `qsmith.ai.ai_providers.parse_model_and_effort` 提取纯净模型名并注入请求参数。
 
 <!-- S5 id=109 source=AGENTS.md L152 owner=ai action=迁 type=契约 -->
 ### L152 · 契约
@@ -108,7 +95,7 @@ B10 验收后，只有同时满足以下条件才可删除旧路径：
 <!-- S5 id=395 source=AGENTS.md L459 owner=ai action=迁 type=契约 -->
 ### L459 · 契约
 
-- **融合题自动分类优先级**：单题自动定位与拆卷分类共用 `qsmith.prompts.CLASSIFICATION_PRIORITY_RULE`。若一道题实际融合多个教材模块，按当前版本大纲 JSON 插入顺序选择最靠后的模块：先比较学段顺序，同一学段再比较章节顺序；仅作背景且解题无需使用的内容不参与候选。最终章节若无法可靠确定唯一小节则留空，不能以较早模块的 `main` 路径压过目录顺序更靠后的章节。
+- **融合题自动分类优先级**：单题自动定位与拆卷分类共用 `qsmith.ai.prompts_business.CLASSIFICATION_PRIORITY_RULE`。若一道题实际融合多个教材模块，按当前版本大纲 JSON 插入顺序选择最靠后的模块：先比较学段顺序，同一学段再比较章节顺序；仅作背景且解题无需使用的内容不参与候选。最终章节若无法可靠确定唯一小节则留空，不能以较早模块的 `main` 路径压过目录顺序更靠后的章节。
 
 <!-- S5 id=416 source=AGENTS.md L483 owner=ai action=迁 type=契约 -->
 ### L483 · 契约

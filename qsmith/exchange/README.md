@@ -1,6 +1,6 @@
 # qsmith.exchange
 
-题库交换域：同步 JSON/Markdown 导出、完整交换数据序列化、题库分享包、后台库迁移任务、分享上传路由和 `content_sources` 声明快照。B5 把原来位于 `qsmith/` 顶层的 6 个模块迁到这里；旧路径继续提供显式 re-export shim。`qsmith/resources/content_sources.json` 是声明快照的公开数据文件，仍留在原路径，不属于 B5 移动项，也不复制第二份。
+题库交换域：同步 JSON/Markdown 导出、完整交换数据序列化、题库分享包、后台库迁移任务、分享上传路由和 `content_sources` 声明快照。
 
 ## 职责
 
@@ -27,14 +27,14 @@
 ## 依赖
 
 - `content_sources` 只依赖标准库和 `qsmith.paths`；它是声明快照唯一源，不依赖 `exchange` 内其他模块。
-- `sync_helper` 依赖 `qsmith.exchange.content_sources`、`qsmith.database`、`qsmith.storage_access`、`qsmith.asset_security`、`qsmith.curriculum.sub_knowledge` 和 `qsmith.paths`；写文件目标来自 `qsmith.paths.DATA_BACKUP_DIR`。
-- `library_transfer` 依赖 `exchange.content_sources`、`exchange.sync_helper`、`qsmith.database`、`qsmith.asset_security`、`qsmith.storage_access`、`qsmith.curriculum.*`、`qsmith.questions.question_references`、`qsmith.question_assets` 和 `qsmith.image_layout`。`library_transfer_upload` 依赖 `exchange.library_transfer_tasks`、`qsmith.asset_security`、`qsmith.storage_access` 以及 FastAPI/Starlette 上传类型。
-- 依赖方向保持 `应用/脚本 → exchange → storage/curriculum/questions/paths`；`qsmith.storage.backup` 和渲染侧的 `qsmith.word_export_helper` 可以读取 `exchange.content_sources` 的同一快照，但 `content_sources` 不反向导入它们，`exchange` 也不导入 `storage.backup` 或 `word_export_helper`，因此不形成模块环。
+- `sync_helper` 依赖 `qsmith.exchange.content_sources`、`qsmith.storage.database`、`qsmith.storage.storage_access`、`qsmith.storage.asset_security`、`qsmith.curriculum.sub_knowledge` 和 `qsmith.paths`；写文件目标来自 `qsmith.paths.DATA_BACKUP_DIR`。
+- `library_transfer` 依赖 `exchange.content_sources`、`exchange.sync_helper`、`qsmith.storage.database`、`qsmith.storage.asset_security`、`qsmith.storage.storage_access`、`qsmith.curriculum.*`、`qsmith.questions.question_references`、`qsmith.storage.question_assets` 和 `qsmith.rendering.image_layout`。`library_transfer_upload` 依赖 `exchange.library_transfer_tasks`、`qsmith.storage.asset_security`、`qsmith.storage.storage_access` 以及 FastAPI/Starlette 上传类型。
+- 依赖方向保持 `应用/脚本 → exchange → storage/curriculum/questions/paths`；`qsmith.storage.backup` 和渲染侧的 `qsmith.rendering.word_export_helper` 可以读取 `exchange.content_sources` 的同一快照，但 `content_sources` 不反向导入它们，`exchange` 也不导入 `storage.backup` 或 `word_export_helper`，因此不形成模块环。
 - 本包不在 import 时导入 `main`、启动服务、初始化数据库、迁移、播种资源或读取当前工作目录。
 
 ## 验证
 
-B5 测试仍按仓库现状平铺在 `tests/`，没有新建 `tests/exchange/`；`文件归属.json` 的 `tests/exchange` 只是登记归属。迁移后在独立源码副本运行：
+在独立源码副本中运行以下测试。
 
 ```text
 python -m pytest tests/test_background_export.py tests/test_content_sources.py \
@@ -48,31 +48,14 @@ python -m pytest tests/test_background_export.py tests/test_content_sources.py \
 python -m scripts.governance.check boundaries
 ```
 
-重点核对备份/分享/库迁移的清单哈希、JSON 交换格式、包边界、声明快照一致性、旧 shim 的导出符号身份和上传/任务错误语义。完整基线对照、隔离冒烟、flaky 分类和证据哈希记录在 `.工作区/项目治理/B5/`。
+重点核对备份/分享/库迁移的清单哈希、JSON 交换格式、包边界、声明快照一致性和上传/任务错误语义。
 
-## B5 兼容 shim 登记
-
-旧路径是显式 re-export，不是第二份实现。6 个 shim 均带 `__all__`，导出符号与 `qsmith.exchange.*` 是同一批对象；B5 后生产代码、脚本和测试已改为 canonical 导入，旧路径只供外部兼容。逐文件调用方和导出清单保存在 `.工作区/项目治理/B5/registry/shims.md` 与 `shims.json`。
-
-| 旧路径 | 新实现 | 导出符号 | 迁移前调用方 | 退出条件 |
-| --- | --- | --- | --- | --- |
-| `qsmith/background_export.py` | `qsmith/exchange/background_export.py` | 5 | 2 个文件（测试 1 个） | B10 验收后由主 Agent 裁定删除 |
-| `qsmith/content_sources.py` | `qsmith/exchange/content_sources.py` | 15 | 11 个文件（测试 6 个） | 同上 |
-| `qsmith/library_transfer.py` | `qsmith/exchange/library_transfer.py` | 123 | 12 个文件（测试 11 个） | 同上 |
-| `qsmith/library_transfer_tasks.py` | `qsmith/exchange/library_transfer_tasks.py` | 39 | 4 个文件（测试 2 个） | 同上 |
-| `qsmith/library_transfer_upload.py` | `qsmith/exchange/library_transfer_upload.py` | 27 | 3 个文件（测试 2 个） | 同上 |
-| `qsmith/sync_helper.py` | `qsmith/exchange/sync_helper.py` | 33 | 17 个文件（测试 13 个） | 同上 |
-
-退出条件统一为：B10 最终验收后由主 Agent 裁定删除；删除前全仓搜索旧导入、monkeypatch 字符串和发布树路径，并按批次单独执行，不把 shim 删除混入普通功能改动。
-
-## S5 迁移：历史备注（原 AGENTS.md）
-
-以下条款按原 `AGENTS.md` 行号迁移，一条只落在这里；参数和命令仍以代码或资源源为准。
+## 历史备注
 
 <!-- S5 id=39 source=AGENTS.md L81 owner=exchange action=证 type=历史证据 -->
 ### L81 · 历史证据
 
-- **统一资料来源总表与历史注释兼容**：公开上游作者、仓库、许可适用范围及通用整理说明维护在 `qsmith/resources/content_sources.json`；个人收录批次的具体来源与处理记录只保存在 `qsmith.paths.LOCAL_CONTENT_SOURCES_PATH`（`.system_generated/content_sources.local.json`），不进入公开 Git 或程序便携包。默认读取时由 `qsmith.content_sources` 分别校验并合并公开表与可选本机表，再从同一快照生成 JSON/TXT 声明；显式指定文件时仅读取该文件，私有表重复 ID、非法结构或合并越限须明确失败，不能静默丢失来源；它是收录资料的来源总表，不按题目 ID 或卷名推断许可，不表示程序或全库题目采用同一许可。每题 `source` 继续记录具体卷名、年份和题号，逐题核对记录与待确认项继续保留。完整备份、题库分享包及试卷 ZIP 导出在包级各附一份 `content_sources.json` / `CONTENT_SOURCES.txt`，不向每题正文追加重复说明；历史 JSON 顶层数组继续兼容，并与旁置声明一起保存，Markdown 与 TeX 源文只在文件级注明一次，PDF 与独立 Word 的说明放入文档级元数据，不改变正文或试卷版面。备份与分享包严格校验新增可选声明成员及清单哈希，旧包可继续读取；恢复备份时将所带声明快照保留在目标数据库旁的 `restored_content_sources/<本次安全备份名>/`（可显式指定独立目录），不用旧声明覆盖当前程序资源；默认恢复声明目录由 Git 忽略。
+- **统一资料来源总表与历史注释兼容**：公开上游作者、仓库、许可适用范围及通用整理说明维护在 `qsmith/resources/content_sources.json`；个人收录批次的具体来源与处理记录只保存在 `qsmith.paths.LOCAL_CONTENT_SOURCES_PATH`（`.system_generated/content_sources.local.json`），不进入公开 Git 或程序便携包。默认读取时由 `qsmith.exchange.content_sources` 分别校验并合并公开表与可选本机表，再从同一快照生成 JSON/TXT 声明；显式指定文件时仅读取该文件，私有表重复 ID、非法结构或合并越限须明确失败，不能静默丢失来源；它是收录资料的来源总表，不按题目 ID 或卷名推断许可，不表示程序或全库题目采用同一许可。每题 `source` 继续记录具体卷名、年份和题号，逐题核对记录与待确认项继续保留。完整备份、题库分享包及试卷 ZIP 导出在包级各附一份 `content_sources.json` / `CONTENT_SOURCES.txt`，不向每题正文追加重复说明；历史 JSON 顶层数组继续兼容，并与旁置声明一起保存，Markdown 与 TeX 源文只在文件级注明一次，PDF 与独立 Word 的说明放入文档级元数据，不改变正文或试卷版面。备份与分享包严格校验新增可选声明成员及清单哈希，旧包可继续读取；恢复备份时将所带声明快照保留在目标数据库旁的 `restored_content_sources/<本次安全备份名>/`（可显式指定独立目录），不用旧声明覆盖当前程序资源；默认恢复声明目录由 Git 忽略。
 
 <!-- S5 id=127 source=AGENTS.md L174 owner=exchange action=证 type=历史证据 -->
 ### L174 · 历史证据
@@ -94,9 +77,7 @@ python -m scripts.governance.check boundaries
 
   - 同步 JSON 保留顶层题目数组及旧字段，新增活跃 `sub_knowledge`、`active_version_code` 与全部版本 `curriculum_mappings`，用于关系证据和版本分类保真。AI 只读 Markdown 可展示补充路径，但普通筛选和 AI 选题仍以单值小节为准。Git 忽略的本机 JSON 交换工具属于内部维护流程，旧格式省略关系字段时保留原关系，显式空列表才清空；JSON 不包含图片字节，跨机器完整恢复须用完整备份。
 
-## S5 迁移：验证与执行约束（原 AGENTS.md）
-
-以下条款按原 `AGENTS.md` 行号迁移，一条只落在这里；参数和命令仍以代码或资源源为准。
+## 验证与执行约束
 
 <!-- S5 id=128 source=AGENTS.md L175 owner=exchange action=检 type=脚本化 -->
 ### L175 · 脚本化
@@ -126,12 +107,12 @@ python -m scripts.governance.check boundaries
 <!-- S5 id=139 source=AGENTS.md L186 owner=exchange action=检 type=脚本化 -->
 ### L186 · 脚本化
 
-  - **分享接收层保护**：两条分享导入POST继续保持multipart `File/Form`接口，由 `qsmith.library_transfer_upload` 的专用路由在解析前执行3槽非阻塞接收门，覆盖至响应发送结束；原Token中间件先鉴权。请求总量为512MiB文件加1MiB表单开销，含无Content-Length流；单文件512MiB、一个文件/一个文本字段、文本字段4KiB。仅这些路由的spool定向到 `qsmith.paths.SYSTEM_GENERATED_DIR/library_transfer_uploads/`，不改全局TEMP或其他上传；解析拒绝、断连、取消及磁盘失败必须先关闭全部spool再清理私有目录。明确发生在handler前的存储拒收附 `upload_rejected`，前端将其与未知提交分开，并以小型拒收回执跨刷新保留，不自动重传；浏览器在发请求前拒绝超过512MiB的文件。专项 `tests/test_library_transfer_upload.py`、`tests/test_asset_security.py`、`tests/test_full_backup.py` 及分享任务/浏览器测试。Windows原生CI在中文空格源码副本、Python3.10执行含图导出→自动备份→导入→回执重启→下载与失败回滚；本机语义模拟、macOS的3.10兼容结果、Windows CI实际结果与用户机验收分别报告。
+  - **分享接收层保护**：两条分享导入POST继续保持multipart `File/Form`接口，由 `qsmith.exchange.library_transfer_upload` 的专用路由在解析前执行3槽非阻塞接收门，覆盖至响应发送结束；原Token中间件先鉴权。请求总量为512MiB文件加1MiB表单开销，含无Content-Length流；单文件512MiB、一个文件/一个文本字段、文本字段4KiB。仅这些路由的spool定向到 `qsmith.paths.SYSTEM_GENERATED_DIR/library_transfer_uploads/`，不改全局TEMP或其他上传；解析拒绝、断连、取消及磁盘失败必须先关闭全部spool再清理私有目录。明确发生在handler前的存储拒收附 `upload_rejected`，前端将其与未知提交分开，并以小型拒收回执跨刷新保留，不自动重传；浏览器在发请求前拒绝超过512MiB的文件。专项 `tests/test_library_transfer_upload.py`、`tests/test_asset_security.py`、`tests/test_full_backup.py` 及分享任务/浏览器测试。Windows原生CI在中文空格源码副本、Python3.10执行含图导出→自动备份→导入→回执重启→下载与失败回滚；本机语义模拟、macOS的3.10兼容结果、Windows CI实际结果与用户机验收分别报告。
 
 <!-- S5 id=380 source=AGENTS.md L444 owner=exchange action=检 type=脚本化 -->
 ### L444 · 脚本化
 
-- **Agent 只读取题**：`qsmith.agent_reads.AgentReader` 为 `scripts.search_questions` 与 `GET /api/agent/*` 的共同读取层，独立以 SQLite `mode=ro`、`PRAGMA query_only=ON` 和显式读事务访问现有库；不得调用应用初始化、迁移、目录播种或写回分类。原网页 API 与 CLI 的 `-q/-t/-d/-n/-a/-r` 参数继续兼容，旧 Markdown 默认仍给完整题干，答案按 `-a` 显示，显式 `-n -1` 保留为兼容全量入口；Agent 搜索默认20题、每页最多100题，批量 ID 有界，返回总命中数、分页和 `missing_ids`，不得静默丢弃非法 ID。知识点先以名称、原名、别名发现稳定编码，再按主/辅、any/all与来源、教材路径组合检索；用户自定义难度/题型从只读元数据与实际库发现，不写死旧枚举。`candidate` 用于候选筛选，`teaching` 保留完整题文及教师评析，`evidence` 才展开知识点审核依据；`confirmed` 不代表题文或答案已核验。资产清单区分题干、解析、评析与参考图，沿用受限上传路径校验，报告缺图和尺寸，不返回图像base64；CLI可提供经校验的本地绝对路径，HTTP不暴露本机绝对路径。教材版本查询只读已有镜像，不切换全局设置；稳定ID与动态显示序号分开。使用与字段契约维护于 `docs/AI_DATABASE_GUIDE.md`；专项 `tests/test_agent_reads.py`、`tests/test_search_questions_cli.py`、`tests/test_agent_read_api.py` 必须使用隔离题库，并核对读取前后数据不变。
+- **Agent 只读取题**：`qsmith.questions.agent_reads.AgentReader` 为 `scripts.search_questions` 与 `GET /api/agent/*` 的共同读取层，独立以 SQLite `mode=ro`、`PRAGMA query_only=ON` 和显式读事务访问现有库；不得调用应用初始化、迁移、目录播种或写回分类。原网页 API 与 CLI 的 `-q/-t/-d/-n/-a/-r` 参数继续兼容，旧 Markdown 默认仍给完整题干，答案按 `-a` 显示，显式 `-n -1` 保留为兼容全量入口；Agent 搜索默认20题、每页最多100题，批量 ID 有界，返回总命中数、分页和 `missing_ids`，不得静默丢弃非法 ID。知识点先以名称、原名、别名发现稳定编码，再按主/辅、any/all与来源、教材路径组合检索；用户自定义难度/题型从只读元数据与实际库发现，不写死旧枚举。`candidate` 用于候选筛选，`teaching` 保留完整题文及教师评析，`evidence` 才展开知识点审核依据；`confirmed` 不代表题文或答案已核验。资产清单区分题干、解析、评析与参考图，沿用受限上传路径校验，报告缺图和尺寸，不返回图像base64；CLI可提供经校验的本地绝对路径，HTTP不暴露本机绝对路径。教材版本查询只读已有镜像，不切换全局设置；稳定ID与动态显示序号分开。使用与字段契约维护于 `docs/AI_DATABASE_GUIDE.md`；专项 `tests/test_agent_reads.py`、`tests/test_search_questions_cli.py`、`tests/test_agent_read_api.py` 必须使用隔离题库，并核对读取前后数据不变。
 
 <!-- S5 id=381 source=AGENTS.md L445 owner=exchange action=检 type=脚本化 -->
 ### L445 · 脚本化

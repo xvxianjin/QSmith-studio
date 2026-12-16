@@ -2,22 +2,20 @@
 
 ## 导出
 
-本包公开的 B5 模块是 `background_export`、`content_sources`、`library_transfer`、`library_transfer_tasks`、`library_transfer_upload` 和 `sync_helper`。包 `__init__.py` 不集中重导出这些模块，调用方使用完整模块路径，避免把 SQLAlchemy、FastAPI、图像或数据库依赖带进每次 import。
-
-每个模块的完整导出清单以 `.工作区/项目治理/B5/registry/shims.json` 为准；旧顶层路径的 shim 必须逐符号 re-export 同名对象，并维护 `__all__`。shim 不得复制状态、缓存或实现；shim 暴露的每个导出符号必须与 canonical 模块中的同名对象是同一个对象。
+本包公开的模块是 `background_export`、`content_sources`、`library_transfer`、`library_transfer_tasks`、`library_transfer_upload` 和 `sync_helper`。包 `__init__.py` 不集中重导出这些模块，调用方使用完整模块路径，避免把 SQLAlchemy、FastAPI、图像或数据库依赖带进每次 import。
 
 ## 声明快照边界
 
-- `qsmith/resources/content_sources.json` 是公开声明快照的唯一源，B5 不移动、不复制、不改写它；`CONTENT_SOURCES_PATH` 仍指向该文件。
+- `CONTENT_SOURCES_PATH` 指向公开声明文件 `qsmith/resources/content_sources.json`。
 - `load_content_sources()` 默认读取公开表并合并可选的 `paths.LOCAL_CONTENT_SOURCES_PATH`；显式传入 `path` 时只读取该文件。合并结果整体重新校验，私有表重复 ID、非法结构或超出 `MAX_CATALOG_BYTES` 必须明确失败，不能静默丢失来源。
 - `content_sources_json_bytes`、`content_sources_notice` 和 `content_source_export_files` 从同一份已验证快照生成包级 JSON/TXT 声明。`content_source_export_files` 的一次调用必须让两个文件来自同一快照，不产生两次独立读取。
-- `content_sources` 只依赖标准库与 `qsmith.paths`。`qsmith.storage.backup` 和渲染侧的 `qsmith.word_export_helper` 可以向下读取该快照；`content_sources` 不反向导入它们，`exchange` 不导入 `storage.backup` 或 `word_export_helper`，包依赖保持无环。
+- `content_sources` 只依赖标准库与 `qsmith.paths`。`qsmith.storage.backup` 和渲染侧的 `qsmith.rendering.word_export_helper` 可以向下读取该快照；`content_sources` 不反向导入它们，`exchange` 不导入 `storage.backup` 或 `word_export_helper`，包依赖保持无环。
 
 ## 交换与包边界
 
 - `sync_helper` 的 JSON 顶层数组、字段集合、课程归属、引用与知识点证据、图片布局和声明旁置文件保持既有格式；Markdown 只作为 AI 可读导出，不是灾难恢复备份。写 JSON、Markdown 和声明文件继续使用临时文件、fsync 与原子替换。
 - 分享包继续使用 `mathbank-library-transfer` 格式和 v1 清单；`manifest.json`、`questions.json`、`assets/` 的成员上限、路径规范化、逐项字节数与 SHA-256、总大小、JSON 大小、题数与课程范围校验不得放宽或改名。`assets/` 只包含包内实际引用的光栅图片，不包含密钥、Token、系统设置或已保存试卷；分享包不是完整恢复包。
-- 备份包、完整恢复包和分享包的清单哈希与 JSON 交换字段由既有测试锁定；B5 只改变模块路径，不改变哈希算法、成员顺序语义、旧包可读性或导入失败时的回执语义。
+- 备份包、完整恢复包和分享包的清单哈希与 JSON 交换字段由既有测试锁定。修改时须保留哈希算法、成员顺序语义、旧包可读性或导入失败时的回执语义。
 - `library_transfer.import_library_zip` 使用调用方 Session 与事务；提交结果不确定时继续抛出 `LibraryImportCommitUncertain`，不得把未知提交伪装成可安全重试。`prepare_library_import` 的预检、暂存、摘要和一次性消费边界保持原样。
 - `library_transfer_tasks` 的 UUID 规范化、重复上传回放、冲突、队列上限、错误分类与回执字段保持原样；import 时不启动后台 worker。
 - `library_transfer_upload` 只在专用路由内执行接收门，鉴权仍由应用中间件先行；文件上限 512 MiB、multipart 开销上限 1 MiB、最多 3 个上传槽，解析拒绝、断连、取消和磁盘失败先关闭全部 spool 再清理私有目录。
@@ -25,22 +23,10 @@
 
 ## 导入与兼容
 
-- 生产代码、`main.py`、`scripts/` 和 `tests/` 使用 `qsmith.exchange.<module>`；本批没有保留旧路径导入例外。`qsmith.paper_helper` 原有的相对导入已改为 canonical 绝对导入。
-- 旧路径 `mathbank.<module>` 在 B10 前保留兼容 shim；shim 只做显式导入和 `__all__` 声明，不执行第二次初始化。`qsmith/resources/content_sources.json` 不属于 shim，路径不变。
+- 生产代码、`main.py`、`scripts/` 和 `tests/` 使用 `qsmith.exchange.<module>`。
 - 本包模块不得在 import 时导入 `main`、启动 uvicorn、创建正式数据库、执行迁移、播种资源或读取当前工作目录。
-- 移动后旧路径删除前，必须同时搜索 Python 导入、`monkeypatch("mathbank.<module>...")` 字符串、发布树 `COURSE_RUNTIME_FILES` 和隐私/发布守卫；不能只按静态 import 判断。
 
-## 退出条件
-
-B10 验收后，只有同时满足以下条件才可删除旧路径：
-
-1. 全仓生产代码、脚本、测试和发布说明不再导入旧路径；
-2. canonical 模块的导出符号已经稳定，且没有调用方依赖 shim 的模块身份；
-3. 主 Agent 确认分享/备份/库迁移清单哈希、JSON 交换格式、声明快照、发布树和隐私边界不因删除而变化。
-
-## S5 迁移契约（原 AGENTS.md）
-
-以下条款按原 `AGENTS.md` 行号迁移，一条只落在这里；参数和命令仍以代码或资源源为准。
+## 契约
 
 <!-- S5 id=126 source=AGENTS.md L173 owner=exchange action=迁 type=契约 -->
 ### L173 · 契约
@@ -94,7 +80,7 @@ B10 验收后，只有同时满足以下条件才可删除旧路径：
 
 ## 模块维护约束
 
-- **设置中的题库 ZIP 分享**：正式产品模块 `qsmith.library_transfer` 独立于忽略的本机 JSON 交换工具。设置的“题库分享”页提供 `POST /api/library-transfer/export`（JSON `source_keywords` 数组，空数组导出全库，多个字面来源关键词以 OR 匹配）与 `POST /api/library-transfer/import`（multipart `file`）。ZIP v1 采用 `mathbank-library-transfer` 格式标识，包含 `manifest.json`、`questions.json` 及只含所需光栅图片的 `assets/`，逐项记录大小与 SHA-256；题干、答案、评析、隐藏来源注释、全部教材镜像与历史细分、知识点及其依据、TikZ 源与参考图、图片排版及包内题间关联随包保留，不含密钥、Token、系统设置或已保存试卷。分享包不是完整恢复包。
+- **设置中的题库 ZIP 分享**：正式产品模块 `qsmith.exchange.library_transfer` 独立于忽略的本机 JSON 交换工具。设置的“题库分享”页提供 `POST /api/library-transfer/export`（JSON `source_keywords` 数组，空数组导出全库，多个字面来源关键词以 OR 匹配）与 `POST /api/library-transfer/import`（multipart `file`）。ZIP v1 采用 `mathbank-library-transfer` 格式标识，包含 `manifest.json`、`questions.json` 及只含所需光栅图片的 `assets/`，逐项记录大小与 SHA-256；题干、答案、评析、隐藏来源注释、全部教材镜像与历史细分、知识点及其依据、TikZ 源与参考图、图片排版及包内题间关联随包保留，不含密钥、Token、系统设置或已保存试卷。分享包不是完整恢复包。
 
 - **密钥与鉴权**：读取 `.env` 密钥，修改类接口必须携带 `X-Local-Token` 头部。
 

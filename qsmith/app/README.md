@@ -1,6 +1,6 @@
 # qsmith.app
 
-B10 拆分后的 FastAPI 组合根。根目录 `main.py` 只保留 `from qsmith.app import app` 兼容入口；业务路由按领域移入 `qsmith/app/routes/`。
+FastAPI 组合根。根目录 `main.py` 只保留 `from qsmith.app import app` 兼容入口；业务路由按领域移入 `qsmith/app/routes/`。
 
 ## 职责
 
@@ -32,4 +32,4 @@ python -m pytest -q
 python -m scripts.governance.check boundaries --strict
 ```
 
-并核对 `app.routes` 路由表路径/方法无净删除、`/healthz` schema 17、`/api/version` 3.1.0 与静态服务；完整证据见 `.工作区/项目治理/B10/`。
+核对路由表的路径和方法、`/healthz` 的就绪状态、`/api/version` 的版本信息及静态资源访问。

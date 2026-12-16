@@ -1,6 +1,6 @@
 # qsmith.runtime
 
-运行时策略、后台任务、更新源与平台文件锁的实现。B2 把这些模块从 `qsmith/` 顶层迁入本包，旧路径继续提供 re-export shim。
+本包管理运行时策略、后台任务、更新源与平台文件锁。
 
 ## 职责
 
@@ -27,7 +27,7 @@
 ## 依赖
 
 - 标准库，以及 `qsmith.paths` 提供的绝对路径。
-- `runtime_components` 复用 `qsmith.processing_limits` 的下载和安装上限。
+- `runtime_components` 复用 `qsmith.runtime.processing_limits` 的下载和安装上限。
 - `health` 只从 `qsmith.storage.db_migrations` 读取 `LATEST_SCHEMA_VERSION` 这个纯常量，不持有数据库会话。
 - 除这个常量外，runtime 不导入存储实现、`main` 或 API 路由；依赖方向是 `app → runtime`。
 
@@ -42,24 +42,9 @@ python -m pytest tests/test_ai_timeouts.py tests/test_health.py \
 python -m scripts.governance.check readmes
 ```
 
-验证重点是：环境值只解析一次、任务取消能到达终态、更新源缺省禁用、锁释放后文件仍可写。结果写入 `.工作区/项目治理/B2/`。
+验证环境值只解析一次、任务取消能到达终态、更新源默认禁用、锁释放后文件仍可写。
 
-## B2 兼容 shim 登记
-
-旧路径是显式 re-export，不是第二份实现。导出符号与 `qsmith.runtime.<module>` 是同一批对象；下表的调用方计数来自 B2 迁移前的静态扫描，逐文件清单保存在 `.工作区/项目治理/B2/registry/shims.md`。
-
-| 旧路径 | 新实现 | 导出符号 | 调用方 | 退出条件 |
-| --- | --- | --- | --- | --- |
-| `qsmith/ai_timeouts.py` | `qsmith/runtime/ai_timeouts.py` | 12 个：`AITimeoutPolicy`, `AI_REQUEST_TIMEOUT_ENV`, `AI_REQUEST_TIMEOUT_SECONDS`, `DEFAULT_AI_REQUEST_TIMEOUT_SECONDS`, `DEFAULT_DOCUMENT_AI_TIMEOUT_SECONDS`, `DOCUMENT_AI_TIMEOUT_ENV`, `DOCUMENT_AI_TIMEOUT_SECONDS`, `MAX_AI_TIMEOUT_SECONDS`, `MIN_AI_TIMEOUT_SECONDS`, `_POLICY`, `_configured_seconds`, `resolve_ai_timeouts` | 23 个文件（其中测试 19 个） | B10 验收后由主 Agent 裁定删除 |
-| `qsmith/health.py` | `qsmith/runtime/health.py` | 1 个：`readiness_report` | 2 个文件（其中测试 1 个） | B10 验收后由主 Agent 裁定删除 |
-| `qsmith/runtime_components.py` | `qsmith/runtime/runtime_components.py` | 30 个：`PANDOC_ACTIVE_STATUSES`, `PANDOC_ASSETS`, `PANDOC_DOWNLOAD_DIR`, `PANDOC_INSTALL_LOG`, `PANDOC_INSTALL_MANAGER`, `PANDOC_MAX_ARCHIVE_BYTES`, `PANDOC_MAX_EXTRACTED_BYTES`, `PANDOC_RUNTIME_DIR`, `PANDOC_STAGE_LABELS`, `PANDOC_VERSION`, `PandocInstallError`, `PandocInstallManager`, `_append_install_log`, `_asset_for_current_platform`, `_cleanup_path`, `_download`, `_install_pandoc`, `_managed_binary`, `_pandoc_candidates`, `_platform_key`, `_probe_pandoc`, `_process_output`, `_safe_members`, `_sha256`, `_smoke_pandoc`, `_source_urls`, `_verified_archive`, `find_usable_pandoc`, `pandoc_status`, `sys_platform` | 3 个文件（其中测试 1 个） | B10 验收后由主 Agent 裁定删除 |
-| `qsmith/task_manager.py` | `qsmith/runtime/task_manager.py` | 6 个：`TERMINAL_STATUSES`, `TaskCancelled`, `TaskManager`, `TaskQueueFull`, `_TaskRecord`, `iter_completed_futures` | 66 个文件（其中测试 43 个） | B10 验收后由主 Agent 裁定删除 |
-| `qsmith/update_source.py` | `qsmith/runtime/update_source.py` | 1 个：`get_update_source` | 2 个文件（其中测试 1 个） | B10 验收后由主 Agent 裁定删除 |
-| `qsmith/windows_file_lock.py` | `qsmith/runtime/windows_file_lock.py` | 5 个：`_Overlapped`, `_failure`, `_get_api`, `lock`, `unlock` | 2 个文件（其中测试 1 个） | B10 验收后由主 Agent 裁定删除 |
-
-## S5 迁移契约（原 AGENTS.md）
-
-以下条款按原 `AGENTS.md` 行号迁移，一条只落在这里；参数和命令仍以代码或资源源为准。
+## 契约
 
 <!-- S5 id=150 source=AGENTS.md L198 owner=runtime action=迁 type=契约 -->
 ### L198 · 契约
@@ -89,7 +74,7 @@ python -m scripts.governance.check readmes
 <!-- S5 id=253 source=AGENTS.md L307 owner=runtime action=迁 type=契约 -->
 ### L307 · 契约
 
-- **有界任务与协作取消**：PDF/Word 导入共用 `qsmith.task_manager.TaskManager`，默认最多 2 个工作任务与 4 个排队任务，PDF 最多 80 页；首次页OCR默认4路、可配置1至12路，并与辅助视觉调用共用进程总名额，辅助lane最多4路。前端轮询 `/api/tasks/{task_id}/status`，点击【中止拆分】或按 `ESC` 调用取消；工作线程必须在阶段转换和付费 AI 调用前检查取消信号。`completed` / `error` / `cancelled` 是不可覆盖终态，取消端点必须复核最终状态，不能把刚完成任务误报为已取消。
+- **有界任务与协作取消**：PDF/Word 导入共用 `qsmith.runtime.task_manager.TaskManager`，默认最多 2 个工作任务与 4 个排队任务，PDF 最多 80 页；首次页OCR默认4路、可配置1至12路，并与辅助视觉调用共用进程总名额，辅助lane最多4路。前端轮询 `/api/tasks/{task_id}/status`，点击【中止拆分】或按 `ESC` 调用取消；工作线程必须在阶段转换和付费 AI 调用前检查取消信号。`completed` / `error` / `cancelled` 是不可覆盖终态，取消端点必须复核最终状态，不能把刚完成任务误报为已取消。
 
 <!-- S5 id=305 source=AGENTS.md L362 owner=runtime action=迁 type=契约 -->
 ### L362 · 契约
@@ -126,30 +111,26 @@ python -m scripts.governance.check readmes
 
 - **依赖与目标平台**：`requirements.txt` 与 `requirements-dev.txt` 使用精确版本；Windows 交叉构建额外读取 `requirements-windows.txt`，目标平台依赖必须在共享运行时锁或 Windows 锁中显式固定，禁止依赖构建主机的 `sys_platform` marker。构建下载 wheel 必须使用 `sys.executable -m pip`。
 
-## S5 迁移：历史备注（原 AGENTS.md）
-
-以下条款按原 `AGENTS.md` 行号迁移，一条只落在这里；参数和命令仍以代码或资源源为准。
+## 历史备注
 
 <!-- S5 id=188 source=AGENTS.md L241 owner=runtime action=证 type=历史证据 -->
 ### L241 · 历史证据
 
-- **大题库启动与读取边界**：顶栏就绪状态仅请求 `/healthz`，校验 HTTP 成功及 `ready`，与 `/api/settings` 偏好读取独立并设置有界超时；不得以无分页题目列表检测配置。题库与组卷列表继续服务端分页，分页摘要及已关联题列表的知识点仅返回 `code` / `name` / `role` / `status`，SQL 层不加载 `scope` / `evidence_source` / `evidence` / `reason` / `origin`；详情、保存、同步导出和完整备份继续完整保留审核数据，无分页旧接口保持兼容。关联目标通过 `GET /api/questions/association-candidates` 按需分页（最多20项）和字面关键词搜索，`seq_num` 按全库连续题号精确定位、`question_id` 按稳定ID补载；返回短题干，不加载知识点或解析。首屏和普通切题不得预取全库候选，已选目标、旧草稿及保存基线保持；切题取消旧的详情、关联和候选 GET，仍保留请求序号与编辑会话保护。使用次数校准以单条相关计数 SQL 仅修复差异，图片引用扫描分批读取并在全量核对成功后才清理，启动指纹回填不加载知识点证据。提交后的 JSON/Markdown 导出由 `qsmith.background_export.DatabaseExportQueue` 合并短时间内的连续请求，最多一个工作线程及一个待处理快照，导出期间新提交必须补做下一轮；正常关闭等待待处理导出完成。显式同步导出继续原有读快照与原子文件替换语义。本优化不提高 schema v13 版本，不清理旧浏览器数据；新运行模块必须进入两平台应用复制清单。专项为 `tests/test_large_library_api.py`、`tests/test_large_library_frontend.py`、`tests/test_large_library_maintenance.py`、`tests/test_large_library_startup.py`、`tests/test_background_export.py` 与 `tests/test_large_library_upgrade.py`，接口与浏览器验证仍使用无正式数据及凭据的隔离源码副本。
+- **大题库启动与读取边界**：顶栏就绪状态仅请求 `/healthz`，校验 HTTP 成功及 `ready`，与 `/api/settings` 偏好读取独立并设置有界超时；不得以无分页题目列表检测配置。题库与组卷列表继续服务端分页，分页摘要及已关联题列表的知识点仅返回 `code` / `name` / `role` / `status`，SQL 层不加载 `scope` / `evidence_source` / `evidence` / `reason` / `origin`；详情、保存、同步导出和完整备份继续完整保留审核数据，无分页旧接口保持兼容。关联目标通过 `GET /api/questions/association-candidates` 按需分页（最多20项）和字面关键词搜索，`seq_num` 按全库连续题号精确定位、`question_id` 按稳定ID补载；返回短题干，不加载知识点或解析。首屏和普通切题不得预取全库候选，已选目标、旧草稿及保存基线保持；切题取消旧的详情、关联和候选 GET，仍保留请求序号与编辑会话保护。使用次数校准以单条相关计数 SQL 仅修复差异，图片引用扫描分批读取并在全量核对成功后才清理，启动指纹回填不加载知识点证据。提交后的 JSON/Markdown 导出由 `qsmith.exchange.background_export.DatabaseExportQueue` 合并短时间内的连续请求，最多一个工作线程及一个待处理快照，导出期间新提交必须补做下一轮；正常关闭等待待处理导出完成。显式同步导出继续原有读快照与原子文件替换语义。本优化不提高 schema v13 版本，不清理旧浏览器数据；新运行模块必须进入两平台应用复制清单。专项为 `tests/test_large_library_api.py`、`tests/test_large_library_frontend.py`、`tests/test_large_library_maintenance.py`、`tests/test_large_library_startup.py`、`tests/test_background_export.py` 与 `tests/test_large_library_upgrade.py`，接口与浏览器验证仍使用无正式数据及凭据的隔离源码副本。
 
-## S5 迁移：验证与执行约束（原 AGENTS.md）
-
-以下条款按原 `AGENTS.md` 行号迁移，一条只落在这里；参数和命令仍以代码或资源源为准。
+## 验证与执行约束
 
 <!-- S5 id=33 source=AGENTS.md L65-67 owner=runtime action=检 type=脚本化 -->
 ### L65-67 · 脚本化
 
-> **处理等待统一策略（2026-10-25）**：`qsmith.ai_timeouts`集中定义普通AI默认900秒（分类、解答、单题OCR、绘图/纠错、选题、LaTeX错误解释、单题配图复核）和文档AI默认1800秒（逐页识图、拆卷、来源核验/修复）；可在`.env`用`MATHBANK_AI_REQUEST_TIMEOUT_SECONDS`和`MATHBANK_DOCUMENT_AI_TIMEOUT_SECONDS`分别设置60至7200秒整数，非法值只报告字段名并回退默认。`main.py`在业务模块导入前加载项目路径下`.env`，重启后冻结生效。普通requests值是连接/无数据等待而非整任务墙钟；PDF流仍以文档策略控制单次总deadline与独立名额等待。取消检查、原重试次数、未知读取结果不自动重发等边界保留。`qsmith.processing_timeouts`定义TikZ/公式PNG120秒、PDF每遍编译/Word转换/原Word渲染300秒、Pandoc下载单次读120秒和探针30秒；进程终止、锁和清理时限不套用处理预算。前端`QSmithTimeouts`集中设置本地探测30秒、任务/查重/关系查询60秒、上传/分享任务提交600秒、Pandoc安装前台等待30分钟；AI等待不新增更短倒计时。网络断连和查询超时继续接回原任务/UUID，不自动新建重复任务；诊断允许显示实际配置至7200秒。专项`tests/test_ai_timeouts.py`、`tests/test_processing_timeouts.py`、`tests/test_frontend_timeouts.py`与原供应商、文档重试/取消、流接收、Word/PDF导出、分享后台任务测试均使用隔离源码副本与虚拟时钟，不能用长时间sleep或正式模型重复调用证明时限已接线。
+> **处理等待统一策略（2026-10-25）**：`qsmith.runtime.ai_timeouts`集中定义普通AI默认900秒（分类、解答、单题OCR、绘图/纠错、选题、LaTeX错误解释、单题配图复核）和文档AI默认1800秒（逐页识图、拆卷、来源核验/修复）；可在`.env`用`MATHBANK_AI_REQUEST_TIMEOUT_SECONDS`和`MATHBANK_DOCUMENT_AI_TIMEOUT_SECONDS`分别设置60至7200秒整数，非法值只报告字段名并回退默认。`main.py`在业务模块导入前加载项目路径下`.env`，重启后冻结生效。普通requests值是连接/无数据等待而非整任务墙钟；PDF流仍以文档策略控制单次总deadline与独立名额等待。取消检查、原重试次数、未知读取结果不自动重发等边界保留。`qsmith.runtime.processing_timeouts`定义TikZ/公式PNG120秒、PDF每遍编译/Word转换/原Word渲染300秒、Pandoc下载单次读120秒和探针30秒；进程终止、锁和清理时限不套用处理预算。前端`QSmithTimeouts`集中设置本地探测30秒、任务/查重/关系查询60秒、上传/分享任务提交600秒、Pandoc安装前台等待30分钟；AI等待不新增更短倒计时。网络断连和查询超时继续接回原任务/UUID，不自动新建重复任务；诊断允许显示实际配置至7200秒。专项`tests/test_ai_timeouts.py`、`tests/test_processing_timeouts.py`、`tests/test_frontend_timeouts.py`与原供应商、文档重试/取消、流接收、Word/PDF导出、分享后台任务测试均使用隔离源码副本与虚拟时钟，不能用长时间sleep或正式模型重复调用证明时限已接线。
 >
-> **持久化目录写入预检**：`qsmith.storage_access` 仅依赖标准库，在启动锁、运行环境准备及数据库初始化前用随机私有文件按实际用途检查创建/写入、fsync、替换、回读和删除；仅确需创建子目录的任务、上传、预检与备份位置要求建子目录权限；现有数据库/WAL/SHM及锁/日志只用不截断的`r+b`打开关闭检查文件级只读/ACL。路径仍来自`qsmith.paths`，不自动修改ACL、提权或迁移数据。已有服务就绪时启动器仍直接打开，不做探针；Windows源码首次venv创建前执行`-B -m scripts.windows_launcher --check-write-access`。检查不放入每次`/healthz`或心跳。分享接收在读取正文前检查暂存目录，新任务在旧UUID回放判断后检查回执目录，预检/备份/导出在大规模读写前检查各自输出位置；导入在完整备份前检查数据库文件/父目录和确有图片时的图片目录。导出不要求输入数据库或图片可写，纯文字包不额外探测图片写权限；派生JSON/Markdown只检查自己的输出目录，失败不反转已提交导入。权限、空间、路径过长与持续占用错误显示用途及处理方法，API使用固定逻辑/相对目录标签，不输出原始异常路径；探针后权限变化仍由原有事务与unknown回执保护。专项`tests/test_storage_access.py`、`tests/test_library_transfer_storage_api.py`、`tests/test_windows_launcher.py`与分享任务/上传/备份测试，macOS模拟和Windows原生ACL验收分别报告。
+> **持久化目录写入预检**：`qsmith.storage.storage_access` 仅依赖标准库，在启动锁、运行环境准备及数据库初始化前用随机私有文件按实际用途检查创建/写入、fsync、替换、回读和删除；仅确需创建子目录的任务、上传、预检与备份位置要求建子目录权限；现有数据库/WAL/SHM及锁/日志只用不截断的`r+b`打开关闭检查文件级只读/ACL。路径仍来自`qsmith.paths`，不自动修改ACL、提权或迁移数据。已有服务就绪时启动器仍直接打开，不做探针；Windows源码首次venv创建前执行`-B -m scripts.windows_launcher --check-write-access`。检查不放入每次`/healthz`或心跳。分享接收在读取正文前检查暂存目录，新任务在旧UUID回放判断后检查回执目录，预检/备份/导出在大规模读写前检查各自输出位置；导入在完整备份前检查数据库文件/父目录和确有图片时的图片目录。导出不要求输入数据库或图片可写，纯文字包不额外探测图片写权限；派生JSON/Markdown只检查自己的输出目录，失败不反转已提交导入。权限、空间、路径过长与持续占用错误显示用途及处理方法，API使用固定逻辑/相对目录标签，不输出原始异常路径；探针后权限变化仍由原有事务与unknown回执保护。专项`tests/test_storage_access.py`、`tests/test_library_transfer_storage_api.py`、`tests/test_windows_launcher.py`与分享任务/上传/备份测试，macOS模拟和Windows原生ACL验收分别报告。
 
 <!-- S5 id=36 source=AGENTS.md L77 owner=runtime action=检 type=脚本化 -->
 ### L77 · 脚本化
 
-- **常用容量集中配置（2026-10-25）**：`qsmith.processing_limits`在主入口加载.env后解析并冻结有界整数；默认图片10MiB/3000万像素、规范化20MiB、文档30MiB、TeX/Markdown5MiB、PDF80页、文档2工作线程+4排队、分类4图/每图4MiB保持。上限与范围以LIMIT_SPECS为源，`editable_limit_options`把7项可编辑值提供给设置页，其余项只在`docs/user/quickstart.md`说明；无效值告警并回默认，不回显原输入。`/api/settings.processing_limits`及首页数值启动数据向前端提供同一有效容量，预检与错误文案随之变化；修改容量须重启，不自动扩大ZIP解压/原生渲染等独立安全预算。PDF_OCR_CONCURRENCY的1–12实际到达普通PDF工作线程和page_slot总门，辅助核验最多4并共享总名额，页面PNG/详情或区域保守权重仍受96MiB并发文件预算；取消及真实HTTP未结束的占用继续计数，不突破现有调用预算。专项`tests/test_processing_limits.py`与`tests/test_processing_limits_runtime.py`使用隔离普通云PDF真实上传线程验证6路峰值和总门，默认4路不变。
+- **常用容量集中配置（2026-10-25）**：`qsmith.runtime.processing_limits`在主入口加载.env后解析并冻结有界整数；默认图片10MiB/3000万像素、规范化20MiB、文档30MiB、TeX/Markdown5MiB、PDF80页、文档2工作线程+4排队、分类4图/每图4MiB保持。上限与范围以LIMIT_SPECS为源，`editable_limit_options`把7项可编辑值提供给设置页，其余项只在`docs/user/quickstart.md`说明；无效值告警并回默认，不回显原输入。`/api/settings.processing_limits`及首页数值启动数据向前端提供同一有效容量，预检与错误文案随之变化；修改容量须重启，不自动扩大ZIP解压/原生渲染等独立安全预算。PDF_OCR_CONCURRENCY的1–12实际到达普通PDF工作线程和page_slot总门，辅助核验最多4并共享总名额，页面PNG/详情或区域保守权重仍受96MiB并发文件预算；取消及真实HTTP未结束的占用继续计数，不突破现有调用预算。专项`tests/test_processing_limits.py`与`tests/test_processing_limits_runtime.py`使用隔离普通云PDF真实上传线程验证6路峰值和总门，默认4路不变。
 
 <!-- S5 id=181 source=AGENTS.md L234 owner=runtime action=检 type=脚本化 -->
 ### L234 · 脚本化

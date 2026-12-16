@@ -18,9 +18,7 @@
 
 由治理检查覆盖文档链接和仓库边界；命令与退出码见[治理检查用法](governance.md)，本文件不复制命令。
 
-## S5 迁移契约（原 AGENTS.md）
-
-以下条款按原 `AGENTS.md` 行号迁移，一条只落在这里；参数和命令仍以代码或资源源为准。
+## 契约
 
 <!-- S5 id=3 source=AGENTS.md L5 owner=repo:docs action=迁 type=契约 -->
 ### L5 · 契约

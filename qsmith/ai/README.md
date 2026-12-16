@@ -1,6 +1,6 @@
 # qsmith.ai
 
-AI 域：供应商配置解析、AI HTTP 传输、结构化输出解析、有界 SSE、通用提示词装配、单题分类、知识点标注与 TikZ 几何辅助。B6 把原来位于 `qsmith/` 顶层的 17 个模块迁到这里；`classification_policy` 是 B6 同时纳入包内的分类质量策略模块；后续收口又把原 `qsmith/prompts_business.py` 业务提示层移入本包。旧顶层路径继续提供显式 re-export shim。
+AI 域：供应商配置解析、AI HTTP 传输、结构化输出解析、有界 SSE、通用提示词装配、单题分类、知识点标注与 TikZ 几何辅助。
 
 本包不是“全部纯机制”的同质目录：`ai_providers`、`ai_http`、`ai_json`、`ai_stream`、`prompts` 是机制层；`ai_classification`、`ai_knowledge_points` 及 `knowledge_*` 是 AI 业务支撑模块，会读取题目、知识点目录或图片证据；`prompts_business` 是业务提示文本层，与机制层同属本包，但不冒充纯机制。分类、解答、选题、PDF/OCR/TikZ 等任务提示文本在 `qsmith/ai/prompts_business.py`，`ai/prompts.py` 只保留不包含领域文本的通用装配函数。
 
@@ -50,12 +50,12 @@ AI 域：供应商配置解析、AI HTTP 传输、结构化输出解析、有界
 - `ai_knowledge_points` 通过 `storage.database` 读取知识点目录，依赖 `questions.content_locks` 的只读锁恢复接口；不写数据库。
 - `knowledge_annotation_targets` 依赖 `questions.content_locks`、`questions.fillin_placeholders`、`rendering.markdown_tables`、`storage.question_assets`；`knowledge_image_evidence`/`knowledge_solution_context` 依赖 `storage.question_assets`/`asset_security`；均为只读文本/资产辅助。
 - `prompts` 只依赖标准库，无业务导入；`prompts_business` 同属本包但为业务提示层，依赖 `questions.source_review_focus`、`pdf_symbol_risks` 与本包 TikZ 模块；机制层不导入它，避免把业务提示文本带入通用装配路径。
-- 依赖方向保持“应用/业务 → ai → storage/runtime/questions/rendering/paths（只读）”；`ai` 不导入 `main`、`agent_api`、`scripts` 或旧兼容 shim。函数内对 `questions.content_locks`、`storage.database` 等有懒导入，模块顶层导入图无环。
+- 依赖方向保持“应用/业务 → ai → storage/runtime/questions/rendering/paths（只读）”；`ai` 不导入 `main`、`agent_api`、`scripts`。函数内对 `questions.content_locks`、`storage.database` 等有懒导入，模块顶层导入图无环。
 - 本包不在 import 时启动服务、初始化/迁移数据库、读取当前工作目录或调用真实付费模型。
 
 ## 验证
 
-B6 测试仍按仓库现状平铺在 `tests/`；`文件归属.json` 的 `tests/ai` 是登记归属，没有在本批新建测试目录。迁移后在独立源码副本运行：
+在独立源码副本中运行以下测试。
 
 ```text
 python -m pytest tests/test_ai_classification_flow.py tests/test_ai_http.py \
@@ -68,61 +68,31 @@ python -m pytest tests/test_ai_classification_flow.py tests/test_ai_http.py \
 python -m scripts.governance.check all
 ```
 
-重点核对供应商解析与 effort 提取、请求参数注入、结构化 JSON 边界、流式名额/截止时间、分类响应封装、知识点逐字证据和 TikZ 协议；不调用真实付费模型。完整基线对照、隔离冒烟和证据哈希记录在 `.工作区/项目治理/B6/`。
+重点核对供应商解析与 effort 提取、请求参数注入、结构化 JSON 边界、流式名额/截止时间、分类响应封装、知识点逐字证据和 TikZ 协议；不调用真实付费模型。
 
-## B6 兼容 shim 登记
-
-旧路径是显式 re-export，不是第二份实现；17 个 shim 均带 `__all__`，导出符号与对应 canonical 是同一批对象。`classification_policy` 的旧 shim 也保留。`prompts` 因拆分，旧 `qsmith.prompts` shim 聚合 `qsmith.ai.prompts_business` 的业务符号；`qsmith.ai.prompts` 只保留通用装配助手。原平铺 `qsmith/prompts_business.py` 已移入本包，不再保留平铺实现或 shim。除 `pdf_figures`、`pdf_page_vision`、`pdf_region_vision`、`pdf_source_verify` 四个按上游字节哈希冻结的 PDF 模块外，生产代码、`main.py`、`scripts/` 和测试已改为 canonical 导入；这四个模块保留旧路径导入，以维持 `test_pdf_original_cloud_flow.py` 的冻结字节（清单见 `.工作区/项目治理/B6/registry/frozen-exceptions.json`）。其余旧路径只供外部兼容，逐文件调用方和导出清单见 `.工作区/项目治理/B6/registry/shims.md` 与 `shims.json`。
-
-| 旧路径 | 新实现 | 导出符号 | 迁移前调用方 | 退出条件 |
-| --- | --- | --- | --- | --- |
-| `qsmith/ai_classification.py` | `qsmith/ai/ai_classification.py` | 27 | 3 个文件（测试 2 个） | B10 验收后由主 Agent 裁定删除 |
-| `qsmith/ai_http.py` | `qsmith/ai/ai_http.py` | 11 | 13 个文件（测试 3 个） | 同上 |
-| `qsmith/ai_json.py` | `qsmith/ai/ai_json.py` | 14 | 14 个文件（测试 4 个） | 同上 |
-| `qsmith/ai_knowledge_points.py` | `qsmith/ai/ai_knowledge_points.py` | 16 | 18 个文件（测试 11 个） | 同上 |
-| `qsmith/ai_providers.py` | `qsmith/ai/ai_providers.py` | 35 | 48 个文件（测试 30 个） | 同上 |
-| `qsmith/ai_stream.py` | `qsmith/ai/ai_stream.py` | 16 | 3 个文件（测试 2 个） | 同上 |
-| `qsmith/knowledge_annotation_guidance.py` | `qsmith/ai/knowledge_annotation_guidance.py` | 11 | 3 个文件（测试 1 个） | 同上 |
-| `qsmith/knowledge_annotation_targets.py` | `qsmith/ai/knowledge_annotation_targets.py` | 38 | 5 个文件（测试 2 个） | 同上 |
-| `qsmith/knowledge_image_evidence.py` | `qsmith/ai/knowledge_image_evidence.py` | 21 | 3 个文件（测试 1 个） | 同上 |
-| `qsmith/knowledge_prompt_profiles.py` | `qsmith/ai/knowledge_prompt_profiles.py` | 16 | 2 个文件（测试 0 个） | 同上 |
-| `qsmith/knowledge_solution_context.py` | `qsmith/ai/knowledge_solution_context.py` | 30 | 4 个文件（测试 1 个） | 同上 |
-| `qsmith/prompts.py` | `qsmith/ai/prompts_business.py`（业务文本）+ `qsmith/ai/prompts.py`（通用装配） | 36 | 27 个文件（测试 20 个） | 同上 |
-| `qsmith/tikz_circle_review.py` | `qsmith/ai/tikz_circle_review.py` | 18 | 4 个文件（测试 1 个） | 同上 |
-| `qsmith/tikz_geometry.py` | `qsmith/ai/tikz_geometry.py` | 40 | 4 个文件（测试 3 个） | 同上 |
-| `qsmith/tikz_geometry_protocol.py` | `qsmith/ai/tikz_geometry_protocol.py` | 14 | 3 个文件（测试 0 个） | 同上 |
-| `qsmith/tikz_label_layout.py` | `qsmith/ai/tikz_label_layout.py` | 18 | 2 个文件（测试 0 个） | 同上 |
-| `qsmith/tikz_spatial.py` | `qsmith/ai/tikz_spatial.py` | 70 | 4 个文件（测试 1 个） | 同上 |
-
-退出条件统一为：B10 最终验收后由主 Agent 裁定删除；删除前全仓搜索旧导入、monkeypatch 字符串、发布树路径和隐私边界，并按批次单独执行，不把 shim 删除混入普通功能改动。
-
-## S5 迁移：历史备注（原 AGENTS.md）
-
-以下条款按原 `AGENTS.md` 行号迁移，一条只落在这里；参数和命令仍以代码或资源源为准。
+## 历史备注
 
 <!-- S5 id=84 source=AGENTS.md L126 owner=ai action=证 type=历史证据 -->
 ### L126 · 历史证据
 
-  - **知识点标注流程与提示约束（2026-10-25）**：单题响应以`placement_valid`独立表示教材定位可用性，册章失败仍返回已校验知识点和分类诊断；前端可“只应用知识点”并等待正常保存，不改教材和题型。已有同码标注的全部字段保留，主辅/依据差异仅提示，不自动复标或移除历史点。保存缺分类转AI必须先释放保存锁，再检查原会话、字段、版本和点修订；全部应用的延迟保存同样受过期保护。`qsmith.ai_classification`复用严格完整JSON解析，拒绝重复键/非JSON常量/截断结果，记录不含题文的用量与耗时；附图只使用`ai_providers.supports_classification_images`已明确认可的身份及安全上传路径，最多4张、每张输入/规范化输出4MiB，不下载外链、不恢复缺失文件、不改原图；中转B仅另放行已实测接收相同图像的精确`gemini-3.8-flash-high`身份，其他未知中转型号仍按文字处理。单题分类统一读取普通AI等待策略（默认900秒），读取超时不自动重发；其余情况明确图像不可见。全文、可靠来源和混合请求贯穿请求时冻结目录，公式锁恢复后才校验证据；Word先按冻结原文验引用，再仅对唯一位置通过哨兵全文重放证明规范化后的引文，不能模糊匹配或借程序追加标记作证。Prompt逐小问识别并合并点码，同一目标具体点优先、避免宽窄重复，区别直接目标与实际辅助方法；无解析/评析不推测辅助方法，理由非空；有效理由超过1000字符时保留去除前置空白后最多1000字符的连续原文，并在diagnostics.adjusted_items记录原长度和SHA256；空、非法类型或含NUL的理由仍拒绝。可选`scope`非短有效字符串时仅忽略该字段并警告，不丢弃编码/角色/证据均有效的建议；调整诊断只在实际采用或合并后记入，重入计数和警告保持稳定。`knowledge_point_diagnostics`区分缺字段、主动弃权、格式错误、校验拒绝和目录不可用，旧PDF四列/缺字段只作批次诊断、不清除题卡现有点。所有变化只作用于今后主动分类，不迁移已有题目标注。新增专项`tests/test_ai_classification_flow.py`、`tests/test_source_metadata_knowledge.py`、`tests/test_ai_knowledge_points_actions_frontend.py`及隔离桌面/375px浏览器`tests/test_ai_knowledge_points_actions_browser.py`；原PDF冻结协议仅放行已审阅的目录快照和小节字段命名增量，其余题文/OCR/并发基线继续校验。
+  - **知识点标注流程与提示约束（2026-10-25）**：单题响应以`placement_valid`独立表示教材定位可用性，册章失败仍返回已校验知识点和分类诊断；前端可“只应用知识点”并等待正常保存，不改教材和题型。已有同码标注的全部字段保留，主辅/依据差异仅提示，不自动复标或移除历史点。保存缺分类转AI必须先释放保存锁，再检查原会话、字段、版本和点修订；全部应用的延迟保存同样受过期保护。`qsmith.ai.ai_classification`复用严格完整JSON解析，拒绝重复键/非JSON常量/截断结果，记录不含题文的用量与耗时；附图只使用`ai_providers.supports_classification_images`已明确认可的身份及安全上传路径，最多4张、每张输入/规范化输出4MiB，不下载外链、不恢复缺失文件、不改原图；中转B仅另放行已实测接收相同图像的精确`gemini-3.8-flash-high`身份，其他未知中转型号仍按文字处理。单题分类统一读取普通AI等待策略（默认900秒），读取超时不自动重发；其余情况明确图像不可见。全文、可靠来源和混合请求贯穿请求时冻结目录，公式锁恢复后才校验证据；Word先按冻结原文验引用，再仅对唯一位置通过哨兵全文重放证明规范化后的引文，不能模糊匹配或借程序追加标记作证。Prompt逐小问识别并合并点码，同一目标具体点优先、避免宽窄重复，区别直接目标与实际辅助方法；无解析/评析不推测辅助方法，理由非空；有效理由超过1000字符时保留去除前置空白后最多1000字符的连续原文，并在diagnostics.adjusted_items记录原长度和SHA256；空、非法类型或含NUL的理由仍拒绝。可选`scope`非短有效字符串时仅忽略该字段并警告，不丢弃编码/角色/证据均有效的建议；调整诊断只在实际采用或合并后记入，重入计数和警告保持稳定。`knowledge_point_diagnostics`区分缺字段、主动弃权、格式错误、校验拒绝和目录不可用，旧PDF四列/缺字段只作批次诊断、不清除题卡现有点。所有变化只作用于今后主动分类，不迁移已有题目标注。新增专项`tests/test_ai_classification_flow.py`、`tests/test_source_metadata_knowledge.py`、`tests/test_ai_knowledge_points_actions_frontend.py`及隔离桌面/375px浏览器`tests/test_ai_knowledge_points_actions_browser.py`；原PDF冻结协议仅放行已审阅的目录快照和小节字段命名增量，其余题文/OCR/并发基线继续校验。
 
 <!-- S5 id=106 source=AGENTS.md L149 owner=ai action=证 type=历史证据 -->
 ### L149 · 历史证据
 
-- **分式样式规范**：OCR、AI 解答与拆卷共用 `qsmith.prompts.FRACTION_STYLE_RULE`，新生成的主体分式使用 `\dfrac`，上下标与分子/分母内层小分式使用 `\frac`，锁定公式必须逐字保留。题干及答案编辑框提供“规范分式”，通过 `POST /api/format/fractions` 调用 `qsmith.fraction_style.normalize_fraction_style`；只处理明确数学环境中的标准分式，将已注册的 `\eu` / `\upe` / `\iu` / `\upi` 作为无参数常数原子识别（包括不带花括号的分式及上下标参数），常数命令原样保留；保护代码、TikZ、文本宏、公式锁及显式 `\tfrac` / `\cfrac`，未知命令、不完整或不确定结构原样保留。专项为 `tests/test_fraction_style.py`、`tests/test_fraction_editor.py` 和 `MATHBANK_TEST_BROWSER=1 python3 -m pytest --noconftest tests/test_fraction_browser.py`。编辑器操作只改变当前内容并触发预览/Dirty，随正常保存写库，默认不批量迁移历史题；请求期间编辑或切题后拒绝旧响应，不重置保存基线。用户另行明确授权的本机批次须冻结完整原值、图片和精确提案，经完整备份及隔离演练后在运行锁内单事务应用；现有知识点原文证据只按整字段实际排版编辑的位置映射同步，不独立规范截断片段，不更改主辅、状态或依据。隐藏来源注释、图片和 TikZ 保真，查重按正常函数复核，仅更新实际变化的持久字段。
+- **分式样式规范**：OCR、AI 解答与拆卷共用 `qsmith.ai.prompts_business.FRACTION_STYLE_RULE`，新生成的主体分式使用 `\dfrac`，上下标与分子/分母内层小分式使用 `\frac`，锁定公式必须逐字保留。题干及答案编辑框提供“规范分式”，通过 `POST /api/format/fractions` 调用 `qsmith.questions.fraction_style.normalize_fraction_style`；只处理明确数学环境中的标准分式，将已注册的 `\eu` / `\upe` / `\iu` / `\upi` 作为无参数常数原子识别（包括不带花括号的分式及上下标参数），常数命令原样保留；保护代码、TikZ、文本宏、公式锁及显式 `\tfrac` / `\cfrac`，未知命令、不完整或不确定结构原样保留。专项为 `tests/test_fraction_style.py`、`tests/test_fraction_editor.py` 和 `MATHBANK_TEST_BROWSER=1 python3 -m pytest --noconftest tests/test_fraction_browser.py`。编辑器操作只改变当前内容并触发预览/Dirty，随正常保存写库，默认不批量迁移历史题；请求期间编辑或切题后拒绝旧响应，不重置保存基线。用户另行明确授权的本机批次须冻结完整原值、图片和精确提案，经完整备份及隔离演练后在运行锁内单事务应用；现有知识点原文证据只按整字段实际排版编辑的位置映射同步，不独立规范截断片段，不更改主辅、状态或依据。隐藏来源注释、图片和 TikZ 保真，查重按正常函数复核，仅更新实际变化的持久字段。
 
 <!-- S5 id=170 source=AGENTS.md L221 owner=ai action=证 type=历史证据 -->
 ### L221 · 历史证据
 
-- **AI 智能拆卷 (`/api/ai/parse-paper`) 与两阶段解答**：阶段一完成切片、分类与提取；解析格式统一经 `qsmith.ai_json.parse_ai_json` 处理。合法 JSON 中的单反斜杠完整 `\fillin` 须在解码前保留为命令，避免被 `\f` 解码成换页符；不得因此对所有合法 JSON 提前执行通用 LaTeX 修复或改写正常换行/制表转义。历史 U+000C 加 `illin` 仅在来源比较副本中按同一填空排版命令处理，原始证据与数学公式不改写。勾选自动生成解答时，阶段二由前端并发队列（上限 3）调用 `/api/ai/solve` 推导无答案题目。
+- **AI 智能拆卷 (`/api/ai/parse-paper`) 与两阶段解答**：阶段一完成切片、分类与提取；解析格式统一经 `qsmith.ai.ai_json.parse_ai_json` 处理。合法 JSON 中的单反斜杠完整 `\fillin` 须在解码前保留为命令，避免被 `\f` 解码成换页符；不得因此对所有合法 JSON 提前执行通用 LaTeX 修复或改写正常换行/制表转义。历史 U+000C 加 `illin` 仅在来源比较副本中按同一填空排版命令处理，原始证据与数学公式不改写。勾选自动生成解答时，阶段二由前端并发队列（上限 3）调用 `/api/ai/solve` 推导无答案题目。
 
-## S5 迁移：验证与执行约束（原 AGENTS.md）
-
-以下条款按原 `AGENTS.md` 行号迁移，一条只落在这里；参数和命令仍以代码或资源源为准。
+## 验证与执行约束
 
 <!-- S5 id=83 source=AGENTS.md L125 owner=ai action=检 type=脚本化 -->
 ### L125 · 脚本化
 
-  - **同请求AI知识点分类**：单题`POST /api/ai/classify`复用现有分类模型，接收题干及可选解析、评析，同时返回教材位置、粗题型和`knowledge_points`；编辑器即使定位完整也可主动触发。AI试卷导入的全文拆题、Word可靠来源/混合元数据和PDF本地题卡分类在各自既有请求内携带同一稳定知识点目录，不逐题追加分类请求。知识点与教材定位相互独立，按直接考查目标区分`main`和`auxiliary`，不因一种可替代解法就把方法列为主点；禁止自造点码、篡改题文或宣称教师复核。共享`qsmith.ai_knowledge_points`从当前数据库读取包含自定义点的完整紧凑目录，校验点码、角色和逐字依据，程序生成AI来源；公式锁恢复时仅把当前题目/字段实际归属的可信ID同步恢复到知识点依据副本，未知ID或跨题引用继续拒绝，不能采信模型标签内改写的公式；可选知识点错误仅给出提示并保留可用结果，不能因此重拆题文或触发付费回退。保存及导入卡片保留已有标注，新点可调主辅、移除和查看依据；回包绑定编辑会话/版本/题文/知识点修订，导入快照、工程修订和晚到元数据合并必须同步携带点码。PDF缓存绑定目录快照与新协议，防止复用旧缓存漏掉知识点。历史`suggested`无需批量改写数据库，正常展示、题库/组卷/AI选题/分享筛选和AI只读导出均视为可用标注。专项为`tests/test_ai_knowledge_points.py`、`tests/test_pdf_draft_knowledge_points.py`、`tests/test_ai_knowledge_points_frontend.py`及`MATHBANK_TEST_BROWSER=1 python3 -B -m pytest --noconftest tests/test_ai_knowledge_points_browser.py`，验证同次请求、严格编码/逐字依据、默认筛选和单题/导入保存；不得向正式题库写测试题。
+  - **同请求AI知识点分类**：单题`POST /api/ai/classify`复用现有分类模型，接收题干及可选解析、评析，同时返回教材位置、粗题型和`knowledge_points`；编辑器即使定位完整也可主动触发。AI试卷导入的全文拆题、Word可靠来源/混合元数据和PDF本地题卡分类在各自既有请求内携带同一稳定知识点目录，不逐题追加分类请求。知识点与教材定位相互独立，按直接考查目标区分`main`和`auxiliary`，不因一种可替代解法就把方法列为主点；禁止自造点码、篡改题文或宣称教师复核。共享`qsmith.ai.ai_knowledge_points`从当前数据库读取包含自定义点的完整紧凑目录，校验点码、角色和逐字依据，程序生成AI来源；公式锁恢复时仅把当前题目/字段实际归属的可信ID同步恢复到知识点依据副本，未知ID或跨题引用继续拒绝，不能采信模型标签内改写的公式；可选知识点错误仅给出提示并保留可用结果，不能因此重拆题文或触发付费回退。保存及导入卡片保留已有标注，新点可调主辅、移除和查看依据；回包绑定编辑会话/版本/题文/知识点修订，导入快照、工程修订和晚到元数据合并必须同步携带点码。PDF缓存绑定目录快照与新协议，防止复用旧缓存漏掉知识点。历史`suggested`无需批量改写数据库，正常展示、题库/组卷/AI选题/分享筛选和AI只读导出均视为可用标注。专项为`tests/test_ai_knowledge_points.py`、`tests/test_pdf_draft_knowledge_points.py`、`tests/test_ai_knowledge_points_frontend.py`及`MATHBANK_TEST_BROWSER=1 python3 -B -m pytest --noconftest tests/test_ai_knowledge_points_browser.py`，验证同次请求、严格编码/逐字依据、默认筛选和单题/导入保存；不得向正式题库写测试题。
 
 <!-- S5 id=122 source=AGENTS.md L167 owner=ai action=检 type=脚本化 -->
 ### L167 · 脚本化
@@ -137,7 +107,7 @@ python -m scripts.governance.check all
 <!-- S5 id=385 source=AGENTS.md L449 owner=ai action=检 type=脚本化 -->
 ### L449 · 脚本化
 
-  - **思考参数按供应商与型号隔离**：所有 OCR（含 PDF 页面）、绘图、解答（含流式）、拆卷、分类、AI 选题与 LaTeX 诊断统一通过 `qsmith.ai_providers.apply_model_thinking_policy` 构造参数。`inject_reasoning_effort` 只添加明确选中的 `reasoning_effort`，禁止连带添加 `enable_thinking`。已识别 GPT 推理型号在官方与中转站均不发送 `enable_thinking` / `thinking` / `thinking_budget`，使用 `max_completion_tokens` 并省略采样参数；Astra 还省略 `logprobs` / `top_logprobs`。DeepSeek 官方 Flash / V4 Pro 使用 `thinking.type`，硅基流动已识别 DeepSeek V4/V3.2 使用 `enable_thinking`，关闭时不携带推理强度；硅基流动 Qwen3-VL-8B/32B-Instruct 不添加思考开关。百炼当前 Qwen 保留以下任务策略。其他自定义型号不猜测思考开关；中转站 Gemini 等别名（包括 `-high` / `-medium`）原样传递，不剥离后缀或静默改名。专项验证须覆盖官方 Astra、官方/中转站 Luna、两种 DeepSeek 接入方式、百炼与 Instruct 的请求参数隔离，模拟请求通过不能替代付费 API 实测。
+  - **思考参数按供应商与型号隔离**：所有 OCR（含 PDF 页面）、绘图、解答（含流式）、拆卷、分类、AI 选题与 LaTeX 诊断统一通过 `qsmith.ai.ai_providers.apply_model_thinking_policy` 构造参数。`inject_reasoning_effort` 只添加明确选中的 `reasoning_effort`，禁止连带添加 `enable_thinking`。已识别 GPT 推理型号在官方与中转站均不发送 `enable_thinking` / `thinking` / `thinking_budget`，使用 `max_completion_tokens` 并省略采样参数；Astra 还省略 `logprobs` / `top_logprobs`。DeepSeek 官方 Flash / V4 Pro 使用 `thinking.type`，硅基流动已识别 DeepSeek V4/V3.2 使用 `enable_thinking`，关闭时不携带推理强度；硅基流动 Qwen3-VL-8B/32B-Instruct 不添加思考开关。百炼当前 Qwen 保留以下任务策略。其他自定义型号不猜测思考开关；中转站 Gemini 等别名（包括 `-high` / `-medium`）原样传递，不剥离后缀或静默改名。专项验证须覆盖官方 Astra、官方/中转站 Luna、两种 DeepSeek 接入方式、百炼与 Instruct 的请求参数隔离，模拟请求通过不能替代付费 API 实测。
 
 <!-- S5 id=389 source=AGENTS.md L453 owner=ai action=检 type=脚本化 -->
 ### L453 · 脚本化

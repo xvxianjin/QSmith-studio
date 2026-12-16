@@ -17,8 +17,6 @@ import urllib.request
 import uuid
 from pathlib import Path
 
-import qsmith
-
 from qsmith.paths import PROJECT_ROOT, project_instance_id
 from qsmith.runtime.env_compat import env_value
 from qsmith.storage.storage_access import StorageAccessError, check_startup_storage
@@ -28,7 +26,8 @@ BASE_URL = f"http://127.0.0.1:{PORT}"
 ACTIVE_ROOT = PROJECT_ROOT
 MAX_PORT_ATTEMPTS = 20
 UNVERIFIED_PORTS: set[int] = set()
-REPOSITORY = getattr(qsmith, "UPSTREAM_REPO", "JudgePeach/math-question-bank")
+# Marker used to recognize services from releases before project instance IDs.
+REPOSITORY = "JudgePeach/math-question-bank"
 IMPORT_CHECK = (
     "import fastapi,uvicorn,sqlalchemy,greenlet,colorama,multipart,dotenv,"
     "requests,PIL,docx,lxml,defusedxml,olefile,exceptiongroup,sniffio;"
@@ -377,13 +376,16 @@ def start_server(root: Path, python: Path) -> None:
     environment = os.environ.copy()
     environment["QSMITH_LAUNCH_ID"] = launch_id
     environment["MATHBANK_LAUNCH_ID"] = launch_id
-    command = [str(python), "-u", "-m", "uvicorn", "main:app",
-               "--host", "127.0.0.1", "--port", str(PORT)]
+    command = [str(python), "-u", "-m", "uvicorn", "main:app"]
     options = {}
     if os.name == "nt":
+        # A reset on Windows Proactor transports can skip server._detach()
+        # and leave Uvicorn waiting indefinitely in server.wait_closed().
+        command.extend(["--loop", "asyncio:SelectorEventLoop"])
         options["creationflags"] = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
     else:
         options["start_new_session"] = True
+    command.extend(["--host", "127.0.0.1", "--port", str(PORT)])
     print(f"正在启动题库：{BASE_URL}")
     with log.open("wb") as output:
         child = subprocess.Popen(

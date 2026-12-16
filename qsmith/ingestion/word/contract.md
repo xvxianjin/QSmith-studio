@@ -2,13 +2,13 @@
 
 ## 导出
 
-本包公开模块为 `docx_helper`、`docx_source_assets`、`docx_source_evidence`、`docx_source_scopes`、`docx_source_verify`、`mathml_helper`、`mtef_helper`、`omml_helper`、`source_hybrid_request`、`source_metadata`、`source_metadata_request`、`word_classification_scope`、`word_hybrid_plan`、`word_hybrid_request`、`word_source_dependencies`。逐模块导出清单和旧路径 shim 以 `.工作区/项目治理/B7/registry/shims.json` 为准；shim 必须逐符号 re-export 同一对象并维护 `__all__`，不得复制实现或状态。
+本包公开模块为 `docx_helper`、`docx_source_assets`、`docx_source_evidence`、`docx_source_scopes`、`docx_source_verify`、`mathml_helper`、`mtef_helper`、`omml_helper`、`source_hybrid_request`、`source_metadata`、`source_metadata_request`、`word_classification_scope`、`word_hybrid_plan`、`word_hybrid_request`、`word_source_dependencies`。
 
 ## DOCX 拆分与公式
 
 - `extract_docx_markdown` 必须先做 ZIP/路径/大小/符号链接/外部关系安全校验，再按原文档结构提取段落、表格、编号、文本框、公式和图片；保留来源文本、图片锚点和诊断。不得执行宏、外部链接、Word 或任意子进程。
 - 原生 OMML 通过 `omml_helper` 做结构转换；MathML 通过 `mathml_helper`；MathType OLE 优先 `mtef_helper`。无法安全解码的公式保留可核对的预览图/原文并标记复核，不得猜测公式内容或把失败静默当作成功。
-- `mtef_helper` 的 OLE 解析、MTEF 字符/数据表/边界处理和失败类型保持迁移前行为；`omml_helper` 的私有字符规整、线性边界和 LaTeX 输出保持迁移前行为。B7 只改路径，不改公式算法。
+- `mtef_helper` 的 OLE 解析、MTEF 字符/数据表/边界处理和失败类型保持迁移前行为；`omml_helper` 的私有字符规整、线性边界和 LaTeX 输出保持迁移前行为。
 - `docx_source_assets` 只记录能证明为空白的小栅格资产；不得把普通图片、用户上传或缺失文件伪造成空资产。
 - Word 教师版拆题 JSON 使用可空整数 `source_number` 和字符串 `section_path` 记录题号与区块；落库前由 `word_structure.apply_teacher_structure` 拼入 `source`，不新增数据库列。
 - `章节导学`、`情境导入`、`微思考`、`方法总结`、`实验探究`、`素养目标` 不生成题目；`易错辨析` 中的判断题组和讨论小问保留；`知识点填空` 合并为一条 `fill_in_blank`。真实选择题、填空题、解答题和求合力/求大小推导题按原题号保留。
@@ -31,32 +31,22 @@
 
 ## 依赖方向与导入
 
-- 允许方向：`word` → 共享 `qsmith.ingestion` → `ai` / `storage` / `tasks` / `pdf` 只读边界；Word 不导入 `qsmith.ingestion.image`，不导入旧 B7 shim、`main`、`agent_api` 或 `scripts`。
+- 允许方向：`word` → 共享 `qsmith.ingestion` → `ai` / `storage` / `tasks` / `pdf` 只读边界；Word 不导入 `qsmith.ingestion.image`，不导入`main`、`agent_api` 或 `scripts`。
 - `docx_helper` 直接导入 `qsmith.ingestion.word.mathml_helper`；`docx_source_scopes` 只向共享层注册 verifier，共享层不反向导入本包。
-- `source_metadata` 对 `qsmith.ingestion.pdf.pdf_source_metadata`、`qsmith.paper_helper` 的依赖保持既有行为；B8 只改路径，不改行为。
+- `source_metadata` 对 `qsmith.ingestion.pdf.pdf_source_metadata`、`qsmith.rendering.paper_helper` 的依赖保持既有行为。
 - 不在 import 时启动服务、初始化数据库、运行 Word/LibreOffice/Pandoc、读取正式上传或调用付费模型。
 
-## 退出条件
-
-B10 验收后，只有同时满足以下条件才可删除旧路径：
-
-1. 生产代码、脚本、测试和发布说明不再导入 Word 旧顶层路径；
-2. canonical 导出稳定，且没有调用方依赖 shim 的模块身份；
-3. 主 Agent 确认 DOCX 安全/保真拆分、OMML/MTEF/MathML、来源证据/复核、元数据/混合请求和发布树边界不因删除而变化。
-
-## S5 迁移契约（原 AGENTS.md）
-
-以下条款按原 `AGENTS.md` 行号迁移，一条只落在这里；参数和命令仍以代码或资源源为准。
+## 契约
 
 <!-- S5 id=279 source=AGENTS.md L336 owner=ingestion/word action=迁 type=契约 -->
 ### L336 · 契约
 
-- **可信原生题段的云端元数据路径**：`qsmith.source_metadata` 仅由 Word 任务内部的原生提取诊断与完整、无歧义来源分段签发不可序列化的任务内来源证书，绑定源 SHA 和完整题段快照；API 布尔值、模型 `page_complete` 或样本的可靠性不能认证整卷。没有原生疑点、题干/答案归属唯一、全部来源范围完整且选择题结构无歧义时，可本地保留题文、公式、图片及原版答案，由既有拆题模型只返回完整 ID 对应的题型/章节/难度。共享条件、未知标题/图片、重号、残缺原式、非标准选项及不明确答案保持原整卷路径，不拿小样可用宣称整卷可用。
+- **可信原生题段的云端元数据路径**：`qsmith.ingestion.word.source_metadata` 仅由 Word 任务内部的原生提取诊断与完整、无歧义来源分段签发不可序列化的任务内来源证书，绑定源 SHA 和完整题段快照；API 布尔值、模型 `page_complete` 或样本的可靠性不能认证整卷。没有原生疑点、题干/答案归属唯一、全部来源范围完整且选择题结构无歧义时，可本地保留题文、公式、图片及原版答案，由既有拆题模型只返回完整 ID 对应的题型/章节/难度。共享条件、未知标题/图片、重号、残缺原式、非标准选项及不明确答案保持原整卷路径，不拿小样可用宣称整卷可用。
 
 <!-- S5 id=285 source=AGENTS.md L342 owner=ingestion/word action=迁 type=契约 -->
 ### L342 · 契约
 
-- **Word完整题组混合路径**：原任务可由`qsmith.docx_source_scopes`按原XML顶层块的诊断增量生成私有范围证据，完整计入去重警告对应的counter、相邻图号及全部资产字节；跨段规范化只合并可逐字重建的相邻原子窗口，不能把其origins拆成可靠子窗。未知前置/空输出/归位外风险、浮表、不完整图锚或源/资产变化不得认证局部。Word页码不作为拆组边界。`word_hybrid_plan`签任务ID/generation、原源SHA、所有完整题干和唯一原答范围及上下文的私有HMAC；跨题依赖闭包和所有风险相交题一起走旧拆题，连续独立可靠题聚合走元数据，最多32组，复用文字不足256字符时保留原路径。这些字符策略不冒充实测token。
+- **Word完整题组混合路径**：原任务可由`qsmith.ingestion.word.docx_source_scopes`按原XML顶层块的诊断增量生成私有范围证据，完整计入去重警告对应的counter、相邻图号及全部资产字节；跨段规范化只合并可逐字重建的相邻原子窗口，不能把其origins拆成可靠子窗。未知前置/空输出/归位外风险、浮表、不完整图锚或源/资产变化不得认证局部。Word页码不作为拆组边界。`word_hybrid_plan`签任务ID/generation、原源SHA、所有完整题干和唯一原答范围及上下文的私有HMAC；跨题依赖闭包和所有风险相交题一起走旧拆题，连续独立可靠题聚合走元数据，最多32组，复用文字不足256字符时保留原路径。这些字符策略不冒充实测token。
 
 <!-- S5 id=286 source=AGENTS.md L343 owner=ingestion/word action=迁 type=契约 -->
 ### L343 · 契约
@@ -76,7 +66,7 @@ B10 验收后，只有同时满足以下条件才可删除旧路径：
 <!-- S5 id=306 source=AGENTS.md L363 owner=ingestion/word action=迁 type=契约 -->
 ### L363 · 契约
 
-- **拆卷来源说明与用户导入权**：来源比较属于诊断，不再作为选择/导入权限。PDF、Word、TeX 均由 `qsmith.import_review.make_source_review_advisory` 在最终输出时标记 `blocking=false`、`disposition=advisory`；`required`及原reasons/证据保留其“尚未自动确认”含义，不改为已通过。前端对新旧任务统一取消人工确认checkbox和来源门槛，所有未保存题可默认选择、全选、单题或批量导入；汇总和题卡说明默认折叠，不显示满屏黄色未确认框，明确未归位配图数量仍可简短显示。正文非空、分类、查重快照、请求竞态、资产安全及截断输出等原有验证保持。自动补答仍只在用户勾选原有独立开关后执行，未勾选不得调用；来源说明不再拦截用户已选择的批量或单题AI生成。任何非空原版答案继续保留，编辑/切题期间旧响应不得覆盖当前内容。Word/TeX原答案仍先做来源比较再去除 `[EXTRACTED_ORIGINAL]` 标记，未标来源的非空答案保留为未确认候选，不清空、不冒充原版。模型不得自行提供可信source_review。
+- **拆卷来源说明与用户导入权**：来源比较属于诊断，不再作为选择/导入权限。PDF、Word、TeX 均由 `qsmith.ingestion.import_review.make_source_review_advisory` 在最终输出时标记 `blocking=false`、`disposition=advisory`；`required`及原reasons/证据保留其“尚未自动确认”含义，不改为已通过。前端对新旧任务统一取消人工确认checkbox和来源门槛，所有未保存题可默认选择、全选、单题或批量导入；汇总和题卡说明默认折叠，不显示满屏黄色未确认框，明确未归位配图数量仍可简短显示。正文非空、分类、查重快照、请求竞态、资产安全及截断输出等原有验证保持。自动补答仍只在用户勾选原有独立开关后执行，未勾选不得调用；来源说明不再拦截用户已选择的批量或单题AI生成。任何非空原版答案继续保留，编辑/切题期间旧响应不得覆盖当前内容。Word/TeX原答案仍先做来源比较再去除 `[EXTRACTED_ORIGINAL]` 标记，未标来源的非空答案保留为未确认候选，不清空、不冒充原版。模型不得自行提供可信source_review。
 
 <!-- S5 id=316 source=AGENTS.md L374 owner=ingestion/word action=迁 type=契约 -->
 ### L374 · 契约

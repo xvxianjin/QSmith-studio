@@ -1,6 +1,6 @@
 # qsmith.rendering
 
-渲染与导出领域包。B9 把原来位于 `qsmith/` 顶层的 7 个导出模块迁到这里，与 B1 起已有的 `geometry_symbols`、`image_layout`、`markdown_helper`、`markdown_tables`、`math_markdown` 共同组成输出生成与输出前源文预处理层；旧路径保留显式 re-export shim，模块对象不变。完整导出、迁移前调用方和 shim 退出条件见 `.工作区/项目治理/B9/registry/shims.json` 与 `shims.md`。
+渲染与导出模块位于 `qsmith.rendering`。
 
 本包负责把已选题目与卷结构生成可下载产物，或为导入/导出准备安全的源文副本。它不选题、不决定卷结构、不写数据库、不启动服务。
 
@@ -45,11 +45,9 @@
 python -B -m pytest -p no:cacheprovider -q tests/test_paper.py tests/test_export_preflight.py tests/test_latex_diagnostics.py tests/test_word_export.py tests/test_word_export_lists.py tests/test_word_lists.py tests/test_math_markdown.py tests/test_markdown_table_exports.py tests/test_parallelogram_export.py tests/test_reasoning_symbol_export.py
 ```
 
-真实 PDF/Word 编译只能在具备 XeLaTeX/Pandoc 的环境验证；B9 隔离副本的实际命令、通过/失败/跳过计数、与同 HEAD 基线的对照和 flaky 证据记录在 `.工作区/项目治理/B9/evidence.md`。本 README 不把未执行的编译或未安装工具的路径写成已通过。
+验证 PDF 编译和 Word 转换时，分别检查 XeLaTeX 和 Pandoc 的可用性。
 
-## S5 迁移：历史备注（原 AGENTS.md）
-
-以下条款按原 `AGENTS.md` 行号迁移，一条只落在这里；参数和命令仍以代码或资源源为准。
+## 历史备注
 
 <!-- S5 id=120 source=AGENTS.md L163 owner=rendering action=证 type=历史证据 -->
 ### L163 · 历史证据
@@ -59,16 +57,14 @@ python -B -m pytest -p no:cacheprovider -q tests/test_paper.py tests/test_export
 <!-- S5 id=167 source=AGENTS.md L218 owner=rendering action=证 type=历史证据 -->
 ### L218 · 历史证据
 
-- **Markdown 试卷文本导入**：导入中心支持 `.md`（扩展名不区分大小写），选择/拖放文件或在源码区选择 Markdown 后粘贴；`POST /api/upload/markdown-source` 使用与 TeX 相同的 5MB 上限和编码读取策略，`qsmith.markdown_helper` 保留 Markdown 正文及百分号，不使用 TeX 注释清除或宏展开。`POST /api/ai/parse-paper` 的 `source_format` 支持 `tex`（兼容默认）与 `markdown`，后者使用专用提示并复用公式锁、来源核对、原答案保留和拆题后审查；诊断继续以 `tex_diagnostics` 返回兼容现有客户端，并标明 `source_format`。配套图片经既有批量上传入口按文件名绑定，只在题干/答案原锚点替换，保留 alt/title，不改代码字面，不自动读取本地图片或下载外链；缺图、无法归属的图保留说明，不凭模型元数据追加图。Markdown 支持尚不完善、结果可能有误，预检/拆卷诊断与 QA 的 `currentNote` 均提示谨慎使用、入库前逐题核对。专项为 `tests/test_markdown_import.py`、`tests/test_markdown_import_frontend.py`、`tests/test_markdown_image_literals.py`，原 TeX、公式锁及资产引用专项继续执行。 新 Markdown 候选在来源核对后仅对保存副本适配：正文裸百分号转为可见等价的 `\%`，旧资产扫描不识别的缩进及 HTML 代码改为动态安全围栏/反引号包装，代码正文与路径保留；源文件、原文证据、已有公式、URL、TeX 字面宏及 TikZ 不改。原数学内未转义百分号保留并提示核对，兼容转换计数写入 `markdown_storage_compatibility`；旧 TeX 与题库全局资产扫描默认不放宽。Markdown 字面区以等长扫描副本排除，数学锁不能穿越代码或链接边界，代码内的答案示例标记不能切分正式答案。预览的反引号/波浪线围栏按实际长度及同字符纯空白关闭行判定，短围栏不能让字面图片或公式提前外泄。
+- **Markdown 试卷文本导入**：导入中心支持 `.md`（扩展名不区分大小写），选择/拖放文件或在源码区选择 Markdown 后粘贴；`POST /api/upload/markdown-source` 使用与 TeX 相同的 5MB 上限和编码读取策略，`qsmith.rendering.markdown_helper` 保留 Markdown 正文及百分号，不使用 TeX 注释清除或宏展开。`POST /api/ai/parse-paper` 的 `source_format` 支持 `tex`（兼容默认）与 `markdown`，后者使用专用提示并复用公式锁、来源核对、原答案保留和拆题后审查；诊断继续以 `tex_diagnostics` 返回兼容现有客户端，并标明 `source_format`。配套图片经既有批量上传入口按文件名绑定，只在题干/答案原锚点替换，保留 alt/title，不改代码字面，不自动读取本地图片或下载外链；缺图、无法归属的图保留说明，不凭模型元数据追加图。Markdown 支持尚不完善、结果可能有误，预检和拆卷诊断会提示谨慎使用、入库前逐题核对。专项为 `tests/test_markdown_import.py`、`tests/test_markdown_import_frontend.py`、`tests/test_markdown_image_literals.py`，原 TeX、公式锁及资产引用专项继续执行。 新 Markdown 候选在来源核对后仅对保存副本适配：正文裸百分号转为可见等价的 `\%`，旧资产扫描不识别的缩进及 HTML 代码改为动态安全围栏/反引号包装，代码正文与路径保留；源文件、原文证据、已有公式、URL、TeX 字面宏及 TikZ 不改。原数学内未转义百分号保留并提示核对，兼容转换计数写入 `markdown_storage_compatibility`；旧 TeX 与题库全局资产扫描默认不放宽。Markdown 字面区以等长扫描副本排除，数学锁不能穿越代码或链接边界，代码内的答案示例标记不能切分正式答案。预览的反引号/波浪线围栏按实际长度及同字符纯空白关闭行判定，短围栏不能让字面图片或公式提前外泄。
 
 <!-- S5 id=356 source=AGENTS.md L417 owner=rendering action=证 type=历史证据 -->
 ### L417 · 历史证据
 
   - XeLaTeX 启用 `-halt-on-error` 与严格缺字报告；每题及字段写入题库 ID、卷面题号与题干/解析归属标记；日志进行 UTF-8/GBK 进程级安全平滑解码。两遍编译均检查完整日志中的 `Missing character`，即使进程返回成功也阻断带缺字的 PDF，不缓存或交付错误结果。诊断保留实际字符、码点、字体与可靠源码行对应的位置；模板延迟到题末报告时，仅在已确认的题范围内匹配日志中的字符或命令并标为候选。生成源码同时输出有界运行期题目起止事件；仅对无行号且明确扫描 question/problem/solution 到文件末尾的未闭合环境错误，可在日志事件与源码范围交叉核对后标为题范围定位，不伪造精确行。其他无可靠证据的位置明确待核对，不猜题号，不用最近事件解释普通延迟排版错误。
 
-## S5 迁移：验证与执行约束（原 AGENTS.md）
-
-以下条款按原 `AGENTS.md` 行号迁移，一条只落在这里；参数和命令仍以代码或资源源为准。
+## 验证与执行约束
 
 <!-- S5 id=24 source=AGENTS.md L32 owner=rendering action=检 type=脚本化 -->
 ### L32 · 脚本化
@@ -78,7 +74,7 @@ python -B -m pytest -p no:cacheprovider -q tests/test_paper.py tests/test_export
 <!-- S5 id=25 source=AGENTS.md L33 owner=rendering action=检 type=脚本化 -->
 ### L33 · 脚本化
 
-- **平行四边形符号**：题干、解析、导入及组卷预览统一支持 `\parallelogram` 与 Unicode `▱`，包括正文、数学环境、`\text{▱}`、上下标及分式；公式速查提供插入入口。网页由 `editor.js` 向本地 KaTeX 注册固定 SVG 字形并保留 MathML 语义，不依赖系统回退字体、不修改第三方库、不放宽 `trust`。PDF/LaTeX 与 Word 仅在导出副本中通过 `qsmith.geometry_symbols` 适配，Word 保留可编辑 OMML，数据库原文不批量改写。代码、图片路径、公式锁与 TikZ 源码不参与符号替换。专项检查为 `tests/test_math_preview_regressions.py`、`tests/test_parallelogram_export.py`，实际浏览器使用 `MATHBANK_TEST_BROWSER=1 python3 -m pytest --noconftest tests/test_parallelogram_browser.py`。
+- **平行四边形符号**：题干、解析、导入及组卷预览统一支持 `\parallelogram` 与 Unicode `▱`，包括正文、数学环境、`\text{▱}`、上下标及分式；公式速查提供插入入口。网页由 `editor.js` 向本地 KaTeX 注册固定 SVG 字形并保留 MathML 语义，不依赖系统回退字体、不修改第三方库、不放宽 `trust`。PDF/LaTeX 与 Word 仅在导出副本中通过 `qsmith.rendering.geometry_symbols` 适配，Word 保留可编辑 OMML，数据库原文不批量改写。代码、图片路径、公式锁与 TikZ 源码不参与符号替换。专项检查为 `tests/test_math_preview_regressions.py`、`tests/test_parallelogram_export.py`，实际浏览器使用 `MATHBANK_TEST_BROWSER=1 python3 -m pytest --noconftest tests/test_parallelogram_browser.py`。
 
 <!-- S5 id=26 source=AGENTS.md L34 owner=rendering action=检 type=脚本化 -->
 ### L34 · 脚本化
@@ -88,7 +84,7 @@ python -B -m pytest -p no:cacheprovider -q tests/test_paper.py tests/test_export
 <!-- S5 id=47 source=AGENTS.md L89 owner=rendering action=检 type=脚本化 -->
 ### L89 · 脚本化
 
-  - **图片尺寸来源**：`qsmith.image_layout` 与前端 `ImageLayoutTools` 明确区分正文图和题末图组的物理尺寸档位，并由回归校验两端一致。显式正文小/中/大为5×4.2、8×6、10.5×7.5cm，题末图组为5×4、8×6、11×8cm；网页按96/2.54换算像素，PDF/Word从同一Python档位派生。表格图片高不超过4cm，四纯图默认紧凑选项不超过3×3cm，独立设置仍生效；右侧窄栏和当前可用宽度优先。auto保留各场景兼容行为，不批量改旧题。Word显式大正文图不得先被旧auto高度截断。专项 `tests/test_image_size_profiles.py`、`tests/test_word_image_size_profiles.py`。
+  - **图片尺寸来源**：`qsmith.rendering.image_layout` 与前端 `ImageLayoutTools` 明确区分正文图和题末图组的物理尺寸档位，并由回归校验两端一致。显式正文小/中/大为5×4.2、8×6、10.5×7.5cm，题末图组为5×4、8×6、11×8cm；网页按96/2.54换算像素，PDF/Word从同一Python档位派生。表格图片高不超过4cm，四纯图默认紧凑选项不超过3×3cm，独立设置仍生效；右侧窄栏和当前可用宽度优先。auto保留各场景兼容行为，不批量改旧题。Word显式大正文图不得先被旧auto高度截断。专项 `tests/test_image_size_profiles.py`、`tests/test_word_image_size_profiles.py`。
 
 <!-- S5 id=48 source=AGENTS.md L90 owner=rendering action=检 type=脚本化 -->
 ### L90 · 脚本化
@@ -103,7 +99,7 @@ python -B -m pytest -p no:cacheprovider -q tests/test_paper.py tests/test_export
 <!-- S5 id=63 source=AGENTS.md L105 owner=rendering action=检 type=脚本化 -->
 ### L105 · 脚本化
 
-  - **Markdown 管道表格兼容**：历史题干、解析与评析中的完整 Markdown 管道表格在共享预览中、软换行折叠前转换为安全 HTML 表格；仅处理明确表头/分隔行且各行列数一致的表块，数学、代码、链接、图片及 TeX 环境内的竖线不得拆列，残缺表格不得猜测补值。宽表保留全部单元格并支持横向滚动；表内图片保持原单元格锚点。LaTeX/PDF 与 Word 在导出副本中共用 `qsmith.markdown_tables` 严格结构解析，分别生成有界换行的原生 TeX 表格和可编辑 Word 表格，不回写数据库。专项为 `tests/test_markdown_table_preview.py`、`tests/test_markdown_table_exports.py` 和 `MATHBANK_TEST_BROWSER=1 python3 -m pytest --noconftest tests/test_markdown_table_browser.py`。
+  - **Markdown 管道表格兼容**：历史题干、解析与评析中的完整 Markdown 管道表格在共享预览中、软换行折叠前转换为安全 HTML 表格；仅处理明确表头/分隔行且各行列数一致的表块，数学、代码、链接、图片及 TeX 环境内的竖线不得拆列，残缺表格不得猜测补值。宽表保留全部单元格并支持横向滚动；表内图片保持原单元格锚点。LaTeX/PDF 与 Word 在导出副本中共用 `qsmith.rendering.markdown_tables` 严格结构解析，分别生成有界换行的原生 TeX 表格和可编辑 Word 表格，不回写数据库。专项为 `tests/test_markdown_table_preview.py`、`tests/test_markdown_table_exports.py` 和 `MATHBANK_TEST_BROWSER=1 python3 -m pytest --noconftest tests/test_markdown_table_browser.py`。
 
 <!-- S5 id=64 source=AGENTS.md L106 owner=rendering action=检 type=脚本化 -->
 ### L106 · 脚本化
@@ -113,7 +109,7 @@ python -B -m pytest -p no:cacheprovider -q tests/test_paper.py tests/test_export
 <!-- S5 id=66 source=AGENTS.md L108 owner=rendering action=检 type=脚本化 -->
 ### L108 · 脚本化
 
-  - **OCR表格数学外壳纠正**：新OCR副本由 `qsmith.math_markdown.normalize_table_math_wrappers` 仅移除完整单一tabular类正文表格被错误包裹的 `$` / `$$` / `\(` / `\[` 外壳，单元格、内部数学、图引用和空白逐字保留，再进入公式锁。混合算式、array/cases、残缺或错配环境、代码/TeX字面、TikZ、HTML属性及公式锁不参与，不改数据库历史题。专项 `tests/test_ocr_table_wrappers.py`。
+  - **OCR表格数学外壳纠正**：新OCR副本由 `qsmith.rendering.math_markdown.normalize_table_math_wrappers` 仅移除完整单一tabular类正文表格被错误包裹的 `$` / `$$` / `\(` / `\[` 外壳，单元格、内部数学、图引用和空白逐字保留，再进入公式锁。混合算式、array/cases、残缺或错配环境、代码/TeX字面、TikZ、HTML属性及公式锁不参与，不改数据库历史题。专项 `tests/test_ocr_table_wrappers.py`。
 
 <!-- S5 id=68 source=AGENTS.md L110 owner=rendering action=检 type=脚本化 -->
 ### L110 · 脚本化
@@ -123,7 +119,7 @@ python -B -m pytest -p no:cacheprovider -q tests/test_paper.py tests/test_export
 <!-- S5 id=69 source=AGENTS.md L111 owner=rendering action=检 type=脚本化 -->
 ### L111 · 脚本化
 
-  - **因为/所以符号导出**：Unicode `∵` / `∴` 仅在 LaTeX/PDF 导出副本中由 `qsmith.geometry_symbols` 转成 `\because` / `\therefore`，正文使用 `\ensuremath`，数学环境及文本宏保持各自模式，防止正文字体缺字。不回写原文，不改变 Word 分支；代码、TikZ、注释、图片路径、URL 和公式锁必须原样保留。专项 `tests/test_reasoning_symbol_export.py`，真实字形仍须通过 XeLaTeX 编译核对。
+  - **因为/所以符号导出**：Unicode `∵` / `∴` 仅在 LaTeX/PDF 导出副本中由 `qsmith.rendering.geometry_symbols` 转成 `\because` / `\therefore`，正文使用 `\ensuremath`，数学环境及文本宏保持各自模式，防止正文字体缺字。不回写原文，不改变 Word 分支；代码、TikZ、注释、图片路径、URL 和公式锁必须原样保留。专项 `tests/test_reasoning_symbol_export.py`，真实字形仍须通过 XeLaTeX 编译核对。
 
 <!-- S5 id=107 source=AGENTS.md L150 owner=rendering action=检 type=脚本化 -->
 ### L150 · 脚本化
@@ -143,12 +139,12 @@ python -B -m pytest -p no:cacheprovider -q tests/test_paper.py tests/test_export
 <!-- S5 id=115 source=AGENTS.md L158 owner=rendering action=检 type=脚本化 -->
 ### L158 · 脚本化
 
-- **TikZ 角标与实绘圆验收**：三维计划可用 `right_angle(P,D,C)`，需对应实际绘制的两条射线，三维点积验算通过后在所在平面构造小方框并统一投影。带图三维计划必须单列 `reference_right_angles`，对照其图元覆盖；只有参考原图明确可见或用户明确要求时才画，普通棱线交会不当成角标。已有 OCR 实图比对检查角标遗漏、增添或错放。题文明确写出等腰梯形等的具名外接圆时优先由 `circumcenter` 和 `circle_through` 共用模型单位。普通源码预览在 `qsmith.tikz_circle_review` 识别出可绑定题设的外接圆时，于同一次 XeLaTeX 编译记录点锚与页面边界，检查实际 PDF 中可辨认的完整矢量圆的中心、圆形与题设过圆点。不一致拒绝发布预览，未能绑定则明确提示待核对。旧源码无需新元数据，探针只存在于临时编译副本，不进入保存或导出。工作台 `/api/render_tikz` 接受可选 `context`，单题 OCR 同样传入题文并沿用原图回退。专项 `tests/test_tikz_circle_review.py` 与 `tests/test_tikz_spatial.py`，原生测试设 `MATHBANK_TEST_TIKZ_NATIVE=1`。
+- **TikZ 角标与实绘圆验收**：三维计划可用 `right_angle(P,D,C)`，需对应实际绘制的两条射线，三维点积验算通过后在所在平面构造小方框并统一投影。带图三维计划必须单列 `reference_right_angles`，对照其图元覆盖；只有参考原图明确可见或用户明确要求时才画，普通棱线交会不当成角标。已有 OCR 实图比对检查角标遗漏、增添或错放。题文明确写出等腰梯形等的具名外接圆时优先由 `circumcenter` 和 `circle_through` 共用模型单位。普通源码预览在 `qsmith.ai.tikz_circle_review` 识别出可绑定题设的外接圆时，于同一次 XeLaTeX 编译记录点锚与页面边界，检查实际 PDF 中可辨认的完整矢量圆的中心、圆形与题设过圆点。不一致拒绝发布预览，未能绑定则明确提示待核对。旧源码无需新元数据，探针只存在于临时编译副本，不进入保存或导出。工作台 `/api/render_tikz` 接受可选 `context`，单题 OCR 同样传入题文并沿用原图回退。专项 `tests/test_tikz_circle_review.py` 与 `tests/test_tikz_spatial.py`，原生测试设 `MATHBANK_TEST_TIKZ_NATIVE=1`。
 
 <!-- S5 id=118 source=AGENTS.md L161 owner=rendering action=检 type=脚本化 -->
 ### L161 · 脚本化
 
-- **可计算的平面 TikZ 构造**：新绘图有题文或指令时，绘图提示允许模型一次返回结构化构造或完整 TikZ。`qsmith.tikz_geometry` 用固定 Python 公式计算中点、垂足、反射、两直线交点、三角形顶点、内心、内角平分线交点、圆切点、圆和椭圆的割线交点。不执行模型给出的算式或程序。校验有界点名和图元、依赖顺序、退化、分支、引用题文的度量断言与圆锥曲线参数一致性。`drawn_segment` 和 `on_drawn_segment` 绑定实际渲染路径的两端，后者同时验算点在线段内。点坐标、路径端点、角标与可见点名共享同一数据，并等比例转换为可编辑 TikZ。断言只覆盖提交的条件，仍需核对题意、连线、标注与排版。复杂图或原有源码修改可返回完整 TikZ。拒绝截断或不能通过校验的计划，不追加模型重试。工作台保留挂载与编译预览约束，单题 OCR 仍使用原图回退与现有视觉复核。专项为 `tests/test_tikz_geometry.py` 与 `tests/test_multimodal_ai.py`，使用隔离源码副本，真实验收需编译并查看图元与数学字形。
+- **可计算的平面 TikZ 构造**：新绘图有题文或指令时，绘图提示允许模型一次返回结构化构造或完整 TikZ。`qsmith.ai.tikz_geometry` 用固定 Python 公式计算中点、垂足、反射、两直线交点、三角形顶点、内心、内角平分线交点、圆切点、圆和椭圆的割线交点。不执行模型给出的算式或程序。校验有界点名和图元、依赖顺序、退化、分支、引用题文的度量断言与圆锥曲线参数一致性。`drawn_segment` 和 `on_drawn_segment` 绑定实际渲染路径的两端，后者同时验算点在线段内。点坐标、路径端点、角标与可见点名共享同一数据，并等比例转换为可编辑 TikZ。断言只覆盖提交的条件，仍需核对题意、连线、标注与排版。复杂图或原有源码修改可返回完整 TikZ。拒绝截断或不能通过校验的计划，不追加模型重试。工作台保留挂载与编译预览约束，单题 OCR 仍使用原图回退与现有视觉复核。专项为 `tests/test_tikz_geometry.py` 与 `tests/test_multimodal_ai.py`，使用隔离源码副本，真实验收需编译并查看图元与数学字形。
 
 <!-- S5 id=299 source=AGENTS.md L356 owner=rendering action=检 type=脚本化 -->
 ### L356 · 脚本化
@@ -183,7 +179,7 @@ python -B -m pytest -p no:cacheprovider -q tests/test_paper.py tests/test_export
 <!-- S5 id=357 source=AGENTS.md L418 owner=rendering action=检 type=脚本化 -->
 ### L418 · 脚本化
 
-  - `qsmith.latex_diagnostics` 始终先构建本地结构化诊断；缺字直接给本地公式写法建议，不请求 AI。其他错误在 `PREFER_PARSE_MODEL` 对应的试卷智能拆解模型配置有效时可补充 AI 建议，未配置或调用失败继续显示本地结果；AI 不改写原题或替换编译器证据。网页错误页展示原因、建议、可定位题目及技术信息。专项为 `tests/test_latex_diagnostics.py`、`tests/test_pdf_export_diagnostics.py`；支持 PDF、LaTeX ZIP 源码包及 Word ZIP 导出。
+  - `qsmith.rendering.latex_diagnostics` 始终先构建本地结构化诊断；缺字直接给本地公式写法建议，不请求 AI。其他错误在 `PREFER_PARSE_MODEL` 对应的试卷智能拆解模型配置有效时可补充 AI 建议，未配置或调用失败继续显示本地结果；AI 不改写原题或替换编译器证据。网页错误页展示原因、建议、可定位题目及技术信息。专项为 `tests/test_latex_diagnostics.py`、`tests/test_pdf_export_diagnostics.py`；支持 PDF、LaTeX ZIP 源码包及 Word ZIP 导出。
 
 <!-- S5 id=358 source=AGENTS.md L419 owner=rendering action=检 type=脚本化 -->
 ### L419 · 脚本化
@@ -198,7 +194,7 @@ python -B -m pytest -p no:cacheprovider -q tests/test_paper.py tests/test_export
 <!-- S5 id=361 source=AGENTS.md L423 owner=rendering action=检 type=脚本化 -->
 ### L423 · 脚本化
 
-- **公式边界与导出提示**：`qsmith.word_math` 为 Word 段落、列表、公式预转换和输出提供一致的边界。正文金额保留美元符号，紧接闭合的 `$5$` 与数值乘积仍按公式处理。配对扫描完整保留嵌套 `cases` 等环境，并接受 `\begin` / `\end` 后的空白。独立 `equation`、`gather`、`align`、`alignat` 等环境在转换副本中适配为可编辑 OMML，`align` / `alignat` 的对齐点映射为交替左右对齐的原生列。公式默认按无编号排版。代码示例、转义和金额保留为文字。已识别的残缺定界符、未闭合环境与转换失败均计入 `X-Word-Failed-Formulas`，原文以红色「公式待核对」显示，残缺边界附原因。ZIP 计数为两份文档中各处标记之和，前端显示该计数及查看提示。专项为 `tests/test_word_export.py`、`tests/test_frontend_usability.py`，核对实际 OMML 结构、失败数与红字。
+- **公式边界与导出提示**：`qsmith.rendering.word_math` 为 Word 段落、列表、公式预转换和输出提供一致的边界。正文金额保留美元符号，紧接闭合的 `$5$` 与数值乘积仍按公式处理。配对扫描完整保留嵌套 `cases` 等环境，并接受 `\begin` / `\end` 后的空白。独立 `equation`、`gather`、`align`、`alignat` 等环境在转换副本中适配为可编辑 OMML，`align` / `alignat` 的对齐点映射为交替左右对齐的原生列。公式默认按无编号排版。代码示例、转义和金额保留为文字。已识别的残缺定界符、未闭合环境与转换失败均计入 `X-Word-Failed-Formulas`，原文以红色「公式待核对」显示，残缺边界附原因。ZIP 计数为两份文档中各处标记之和，前端显示该计数及查看提示。专项为 `tests/test_word_export.py`、`tests/test_frontend_usability.py`，核对实际 OMML 结构、失败数与红字。
 
 <!-- S5 id=362 source=AGENTS.md L424 owner=rendering action=检 type=脚本化 -->
 ### L424 · 脚本化
@@ -213,7 +209,7 @@ python -B -m pytest -p no:cacheprovider -q tests/test_paper.py tests/test_export
 <!-- S5 id=364 source=AGENTS.md L426 owner=rendering action=检 type=脚本化 -->
 ### L426 · 脚本化
 
-- **正文列表转换**：题干和答案解析中的完整默认 `enumerate` / `itemize` 由 `qsmith.word_lists` 严格解析，再生成原生 Word 编号／项目符号段落，保留嵌套层级、独立列表从 1 开始与 `\item[标签]` 的替代标签语义。列表须在普通段落拆分与内部表格提取前定位，内部公式继续使用可编辑 OMML，表格、图片及列表后的正文保持原顺序；不能靠删除 `\begin` / `\item` 命令掩盖结构丢失。代码、数学环境、URL、图片路径、TeX 字面及 HTML 属性不作列表解析；不支持的列表参数、残缺闭合或含不明确前言的结构保留原文，不猜测吞字。仅改变导出副本，数据库及原源码保持不变。专项为 `tests/test_word_lists.py` 与 `tests/test_word_export_lists.py`，须用实际 Pandoc 核验截图类题的原生分式，并渲染 DOCX 核对编号、段落与公式。
+- **正文列表转换**：题干和答案解析中的完整默认 `enumerate` / `itemize` 由 `qsmith.rendering.word_lists` 严格解析，再生成原生 Word 编号／项目符号段落，保留嵌套层级、独立列表从 1 开始与 `\item[标签]` 的替代标签语义。列表须在普通段落拆分与内部表格提取前定位，内部公式继续使用可编辑 OMML，表格、图片及列表后的正文保持原顺序；不能靠删除 `\begin` / `\item` 命令掩盖结构丢失。代码、数学环境、URL、图片路径、TeX 字面及 HTML 属性不作列表解析；不支持的列表参数、残缺闭合或含不明确前言的结构保留原文，不猜测吞字。仅改变导出副本，数据库及原源码保持不变。专项为 `tests/test_word_lists.py` 与 `tests/test_word_export_lists.py`，须用实际 Pandoc 核验截图类题的原生分式，并渲染 DOCX 核对编号、段落与公式。
 
 <!-- S5 id=367 source=AGENTS.md L429 owner=rendering action=检 type=脚本化 -->
 ### L429 · 脚本化

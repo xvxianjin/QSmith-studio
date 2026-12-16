@@ -10,7 +10,6 @@
 - 路径、版本、课程资源以谁为准：[单一来源](sources-of-truth.md)。
 - 哪些文件能进 Git、哪些能进便携包：[发布与隐私边界](release-privacy.md)。
 - 治理检查怎么跑、输出怎么读：[治理检查用法](governance.md)。
-- 优化路线与当前实施批次：[工作流优化第一阶段计划](../superpowers/plans/2026-12-12-workflow-optimization-phase1.md)。
 
 ## 与 AGENTS.md 的分工
 
@@ -20,7 +19,7 @@
 
 ## 当前状态
 
-B1–B12 的模块搬迁已经完成：
+各目录的职责如下。
 
 - `main.py` 只保留 `uvicorn main:app` 兼容入口。
 - 业务实现位于 `qsmith/` 的领域包；顶层只保留 `__init__.py` 和 `paths.py`。

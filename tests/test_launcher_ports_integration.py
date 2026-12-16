@@ -33,6 +33,7 @@ import time
 from fastapi import BackgroundTasks, FastAPI, Header, HTTPException
 from fastapi.responses import HTMLResponse
 
+from qsmith import PROJECT_REPOSITORY
 from qsmith.paths import PROJECT_ROOT, project_instance_id
 from scripts.local_launcher import launcher_lock
 
@@ -62,7 +63,9 @@ def identity():
 
 @app.get("/api/version")
 def version():
-    return {"repo": "JudgePeach/math-question-bank", **identity()}
+    if LEGACY:
+        return {"repo": "JudgePeach/math-question-bank", **identity()}
+    return {"repo": "", "project_repo": PROJECT_REPOSITORY, **identity()}
 
 
 @app.get("/healthz")
@@ -93,14 +96,13 @@ def _disposable_source(root):
     root.mkdir()
     for relative in (
         "scripts/local_launcher.py", "scripts/windows_launcher.py",
-        "qsmith/paths.py", "qsmith/storage/__init__.py",
+        "qsmith/__init__.py", "qsmith/paths.py", "qsmith/storage/__init__.py",
         "qsmith/storage/storage_access.py",
         "qsmith/runtime/__init__.py", "qsmith/runtime/env_compat.py",
     ):
         target = root / relative
         target.parent.mkdir(exist_ok=True)
         shutil.copy2(SOURCE_ROOT / relative, target)
-    (root / "qsmith/__init__.py").write_text("# Synthetic integration package.\n")
     (root / "main.py").write_text(APP_SOURCE, encoding="utf-8")
 
 
