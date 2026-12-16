@@ -93,6 +93,11 @@ Install Git and Python 3.10 or later, then run the following commands.
 ```bash
 git clone https://github.com/xvxianjin/QSmith-studio.git
 cd QSmith-studio
+python -m venv .venv
+# macOS / Linux
+source .venv/bin/activate
+# Windows PowerShell
+# .venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
 python -m uvicorn main:app --reload
 ```
@@ -116,6 +121,6 @@ When reporting an issue, include your version, startup method, and steps to repr
 
 ## Credits and license
 
-QSmith Studio is licensed under the [GNU AGPLv3](LICENSE). See [NOTICE](NOTICE) for project origins, copyright notices, and major changes.
+QSmith Studio is independently developed from JudgePeach/math-question-bank and licensed under the [GNU AGPLv3](LICENSE). See [NOTICE](NOTICE) for attribution and copyright notices.
 
 Questions and figures shown in screenshots remain the property of their respective rights holders. The software license does not cover this teaching content.

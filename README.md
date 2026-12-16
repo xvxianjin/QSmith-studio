@@ -93,6 +93,11 @@ QSmith Studio 将试卷导入、图文校对、知识点分类、选题和排版
 ```bash
 git clone https://github.com/xvxianjin/QSmith-studio.git
 cd QSmith-studio
+python -m venv .venv
+# macOS / Linux
+source .venv/bin/activate
+# Windows PowerShell
+# .venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
 python -m uvicorn main:app --reload
 ```
@@ -114,6 +119,6 @@ python -m uvicorn main:app --reload
 
 ## 来源与许可
 
-QSmith Studio 采用 [GNU AGPLv3](LICENSE) 许可。项目来源、版权声明和主要修改见 [NOTICE](NOTICE)。
+QSmith Studio 在 JudgePeach/math-question-bank 基础上独立开发，采用 [GNU AGPLv3](LICENSE) 许可。来源与版权说明见 [NOTICE](NOTICE)。
 
 截图中的试题和配图版权归原权利人所有，软件许可证不覆盖这些教学内容。

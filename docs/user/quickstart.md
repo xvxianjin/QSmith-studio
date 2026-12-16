@@ -6,9 +6,16 @@
 
 要求 Python 3.10 及以上。
 
+建议在独立虚拟环境中安装依赖。
+
 ```bash
 git clone https://github.com/xvxianjin/QSmith-studio.git
 cd QSmith-studio
+python -m venv .venv
+# macOS / Linux
+source .venv/bin/activate
+# Windows PowerShell
+# .venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
 ```
 
@@ -18,7 +25,7 @@ python -m pip install -r requirements.txt
 python -m pip install -r requirements-dev.txt
 ```
 
-启动服务：
+开发调试时可用 Uvicorn 启动并启用代码变更自动重载：
 
 ```bash
 python -m uvicorn main:app --reload

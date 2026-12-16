@@ -4,14 +4,14 @@
 
 ## 包边界
 
-- `main.py` 是唯一的 `uvicorn main:app` 入口，负责加载 `.env`、装配 FastAPI、注册路由和启动生命周期；业务实现放在 `qsmith/`。
+- `main.py` 保留 `uvicorn main:app` 启动兼容入口并导出 `qsmith.app` 创建的应用；环境加载、FastAPI 装配、路由注册和生命周期由 `qsmith/app/__init__.py` 负责，业务实现放在 `qsmith/`。
 - `paths.py` 和 `__init__.py` 固定在顶层：前者锚定所有持久化和捆绑路径，后者持有版本号与仓库常量。
 - 每个领域包拥有自己的实现、`README.md`、必要时 `contract.md` 和专项测试。包之间不复制供应商判断、迁移版本、路径常量或业务规则。
 - `resources/` 是只读捆绑资源；运行时代码通过加载器读取，不把用户数据写回资源目录。
 
 ## 导入方向
 
-- 允许：`main.py → 领域包 → paths`；领域包之间按职责单向依赖。
+- 允许：`main.py → qsmith.app → 领域包 → paths`；领域包之间按职责单向依赖。
 - 禁止：领域包导入 `main` 或 `uvicorn`；`paths.py` 导入业务模块；测试通过导入 `main` 来间接初始化正式数据库。
 - `runtime` 与 `storage` 的依赖例外仅为纯常量：`runtime.health` 读取 `storage.db_migrations.LATEST_SCHEMA_VERSION`，`storage` 读取 `runtime.processing_limits` 的容量策略。
 - import 不应启动服务、下载外部资源、创建正式数据库或写用户目录。
