@@ -30,4 +30,6 @@ QSmith Studio 支持四门课程。切换课程后，可以录入、编辑、检
 
 单题 OCR 的配图核对失败时，界面会显示原因，可以点“重新核对”，复用原图和当前正文重试；只有核对通过的裁图才会自动放回占位。
 
-更新检查默认停用。配置 `QSMITH_UPDATE_REPO=owner/repo` 后，程序会查询指定仓库的正式 Release。旧配置名 `MATHBANK_UPDATE_REPO` 仍可使用。
+正式 Windows 便携包默认检查本项目 GitHub 的最新正式 Release。发现新版后，在更新弹窗点“一键更新”，程序会下载、校验并安装，然后自动重启；题库、图片、备份和 `.env` 不受影响。源码运行默认不检查，需配置 `QSMITH_UPDATE_REPO=owner/repo`（旧名 `MATHBANK_UPDATE_REPO` 仍可用），并用 `git pull` 更新。macOS 仍需手动下载覆盖。
+
+首次双击 `启动题库系统.bat` 会在桌面和开始菜单创建“QSmith Studio”快捷方式；如被删除，可运行 `启动题库系统.bat --create-shortcut` 重建。

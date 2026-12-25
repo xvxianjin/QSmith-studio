@@ -86,7 +86,7 @@ QSmith Studio 将试卷导入、图文校对、知识点分类、选题和排版
 
 ## 快速开始
 
-以下步骤适用于当前仓库源码。正式便携包的功能与安装方式以本项目对应发布说明为准。
+可在 [GitHub Releases](https://github.com/xvxianjin/QSmith-studio/releases/latest) 下载 Windows x64（内置 Python，首次双击 `启动题库系统.bat` 自动创建桌面与开始菜单快捷方式，支持应用内一键更新）与 macOS 正式便携包。以下步骤适用于当前仓库源码运行：
 
 安装 Python 3.10 或更高版本及 Git 后运行以下命令。
 

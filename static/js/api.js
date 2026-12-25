@@ -3459,6 +3459,13 @@
                 }
             }
 
+            const btnApply = document.getElementById('btnApplyUpdate');
+            if (btnApply) {
+                const canApply = !!(releaseData.has_update && releaseData.self_update && releaseData.self_update.supported);
+                btnApply.classList.toggle('hidden', !canApply);
+                btnApply.disabled = false;
+            }
+
             // Show modal
             modal.classList.remove('hidden');
             window.QSmithModal.open(modal, { onEscape: window.closeUpdateModal });
@@ -3479,6 +3486,46 @@
             setTimeout(() => {
                 modal.classList.add('hidden');
             }, 300);
+        };
+
+        // Download, verify and install the latest Windows release.
+        window.applyAppUpdate = async function() {
+            const btn = document.getElementById('btnApplyUpdate');
+            const text = document.getElementById('btnApplyUpdateText');
+            if (!confirm('将下载并安装新版，完成后题库会自动重启。请先保存正在编辑的内容。题库数据、图片和设置不会被改动。继续吗？')) return;
+            if (btn) btn.disabled = true;
+            if (text) text.innerText = '正在下载新版...';
+            try {
+                const res = await fetch('/api/version/apply-update', {
+                    method: 'POST',
+                    headers: {'X-QSmith-Launch-ID': window.__serverInstanceId || ''}
+                });
+                const data = await res.json();
+                if (!res.ok || data.status !== 'success') throw new Error(data.message || data.detail || '更新失败');
+                showToast(data.message, 'success');
+                if (data.restarting) {
+                    if (text) text.innerText = '正在安装，请稍候...';
+                    const startedAt = Date.now();
+                    const waitForRestart = async () => {
+                        try {
+                            const info = await (await fetch('/api/version', {cache: 'no-store'})).json();
+                            if (info.server_instance_id && info.server_instance_id !== window.__serverInstanceId) {
+                                window.location.reload();
+                                return;
+                            }
+                        } catch (err) { /* service restarting */ }
+                        if (Date.now() - startedAt < 5 * 60 * 1000) setTimeout(waitForRestart, 3000);
+                    };
+                    setTimeout(waitForRestart, 5000);
+                } else if (btn) {
+                    btn.disabled = false;
+                    if (text) text.innerText = '一键更新';
+                }
+            } catch (err) {
+                showToast(err.message, 'error');
+                if (btn) btn.disabled = false;
+                if (text) text.innerText = '一键更新';
+            }
         };
 
         // Ignore current version update

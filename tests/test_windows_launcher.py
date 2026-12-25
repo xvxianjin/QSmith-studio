@@ -275,3 +275,26 @@ def test_failure_keeps_service_log_and_does_not_kill_child(tmp_path, monkeypatch
         launcher.start_server(tmp_path, Path(sys.executable))
     assert "missing_package" in capsys.readouterr().out
     assert (tmp_path / ".system_generated/probe.log").read_text() == "failed"
+
+
+def test_create_shortcuts_writes_marker_and_respects_force(tmp_path, monkeypatch):
+    monkeypatch.setattr(launcher.os, "name", "nt")
+    monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+    monkeypatch.delenv("QSMITH_NO_SHORTCUT", raising=False)
+    (tmp_path / "启动题库系统.bat").write_text("@echo off\r\n", encoding="ascii")
+    calls = []
+    def fake_run(cmd, **kwargs):
+        calls.append((cmd, kwargs.get("env", {})))
+    monkeypatch.setattr(launcher.subprocess, "run", fake_run)
+    assert launcher.create_shortcuts(tmp_path) is True
+    assert len(calls) == 1
+    assert calls[0][1]["QSMITH_LNK_TARGET"] == str(tmp_path / "启动题库系统.bat")
+    assert (tmp_path / ".system_generated" / launcher.SHORTCUT_MARKER).is_file()
+    # Second automatic run is a no-op once marker exists
+    assert launcher.create_shortcuts(tmp_path) is False
+    assert len(calls) == 1
+    # Explicit --create-shortcut forces recreation
+    monkeypatch.setattr(launcher, "PROJECT_ROOT", tmp_path)
+    assert launcher.main(["--create-shortcut"]) == 0
+    assert len(calls) == 2
+

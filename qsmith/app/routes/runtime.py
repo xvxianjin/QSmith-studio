@@ -451,8 +451,9 @@ def get_version_info():
     """Return local version info."""
     from qsmith import __version__, PROJECT_REPOSITORY
     from qsmith.runtime.update_source import get_update_source
+    from qsmith.runtime.self_update import default_update_repo, update_capability
     from qsmith.paths import project_instance_id
-    update_source = get_update_source()
+    update_source = get_update_source(default_repo=default_update_repo())
     is_git_repo = (_core.PROJECT_ROOT / '.git').exists()
     return {'current_version': __version__, 'repo': update_source['repo'], 'project_repo': PROJECT_REPOSITORY, 'update_enabled': update_source['enabled'], 'update_reason': update_source['reason'], 'is_git_repo': is_git_repo, 'server_instance_id': _core.SERVER_INSTANCE_ID, 'project_instance_id': project_instance_id()}
 
@@ -461,11 +462,12 @@ def check_version_update():
     """Check for latest release on GitHub."""
     from qsmith import __version__
     from qsmith.runtime.update_source import get_update_source
+    from qsmith.runtime.self_update import default_update_repo, update_capability
     from qsmith.ai.ai_http import robust_request_get
-    update_source = get_update_source()
+    update_source = get_update_source(default_repo=default_update_repo())
     is_git_repo = (_core.PROJECT_ROOT / '.git').exists()
     current_ver = __version__
-    result = {'status': 'success', 'current_version': current_ver, 'latest_version': current_ver, 'has_update': False, 'release_title': '', 'release_body': '', 'release_url': update_source['release_url'], 'update_enabled': update_source['enabled'], 'update_reason': update_source['reason'], 'published_at': '', 'assets': {}, 'is_git_repo': is_git_repo}
+    result = {'status': 'success', 'current_version': current_ver, 'latest_version': current_ver, 'has_update': False, 'release_title': '', 'release_body': '', 'release_url': update_source['release_url'], 'update_enabled': update_source['enabled'], 'update_reason': update_source['reason'], 'published_at': '', 'assets': {}, 'is_git_repo': is_git_repo, 'self_update': update_capability()}
     if not update_source['enabled']:
         return result
     try:
@@ -497,6 +499,38 @@ def check_version_update():
         result['status'] = 'warning'
         result['message'] = f'检查更新超时或失败: {str(e)}'
     return result
+
+@router.post('/api/version/apply-update')
+def apply_version_update(
+    x_qsmith_launch_id: str | None = _core.Header(None, alias='X-QSmith-Launch-ID'),
+):
+    """Download, verify and install the latest Windows release, then restart."""
+    from qsmith import __version__
+    from qsmith.runtime import self_update
+    from qsmith.runtime.update_source import get_update_source
+    if not x_qsmith_launch_id or not _core.secrets.compare_digest(x_qsmith_launch_id, _core.SERVER_INSTANCE_ID):
+        raise _core.HTTPException(status_code=409, detail='Server instance changed')
+    capability = self_update.update_capability()
+    if not capability['supported']:
+        return _core.JSONResponse(content={'status': 'error', 'message': capability['reason']}, status_code=400)
+    source = get_update_source(default_repo=self_update.default_update_repo())
+    if not source['enabled']:
+        return _core.JSONResponse(content={'status': 'error', 'message': source['reason']}, status_code=400)
+    try:
+        headers = {'Accept': 'application/vnd.github.v3+json', 'User-Agent': 'QSmith-Studio-App'}
+        resp = robust_request_get(source['api_url'], headers=headers, timeout=10)
+        resp.raise_for_status()
+        release = resp.json()
+        latest = str(release.get('tag_name', '')).lstrip('vV')
+        if _core.parse_version_tuple(latest) <= _core.parse_version_tuple(__version__):
+            return {'status': 'success', 'message': '当前已是最新版本。', 'restarting': False}
+        plan = self_update.prepare_update(release)
+        self_update.launch_updater(plan)
+    except Exception as exc:
+        return _core.JSONResponse(content={'status': 'error', 'message': f'更新失败：{exc}'}, status_code=502)
+    shutdown_server(x_qsmith_launch_id, None)
+    return {'status': 'success', 'restarting': True,
+            'message': f"新版 {plan['version']} 已下载并校验，题库将关闭并自动完成安装，稍后会自动重新打开。"}
 
 @router.post('/api/shutdown')
 def shutdown_server(

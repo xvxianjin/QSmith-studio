@@ -41,7 +41,7 @@ git ls-files -ci --exclude-standard
 
 ## 发布权限
 
-Git Tag、GitHub Release、Release 草稿和附件上传全部由用户管理。AI 代理只在用户明确要求时修改本地版本号或执行本地打包；产物只保存在本地，不自动推送、不自动创建 Release。
+Git Tag、GitHub Release、Release 草稿和附件在维护者明确要求时可由 AI 代理创建、修改或上传；删除已发布的 Tag 或 Release 仍须维护者逐次确认。发版时必须同时上传 ZIP 与同名 `.sha256` 校验文件，供应用内一键更新校验使用。
 
 ## 验证与数据
 

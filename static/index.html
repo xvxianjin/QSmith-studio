@@ -2122,6 +2122,10 @@
                 </button>
                 <div class="flex items-center gap-2">
                     <button type="button" onclick="closeUpdateModal()" class="ui-btn ui-btn-secondary glass-btn text-xs font-medium">稍后再说</button>
+                    <button type="button" id="btnApplyUpdate" onclick="applyAppUpdate()" class="hidden ui-btn ui-btn-primary glass-btn-primary font-medium text-xs flex items-center gap-1.5" title="下载、校验并安装新版，完成后自动重新打开">
+                        <i class="fa-solid fa-download"></i>
+                        <span id="btnApplyUpdateText">一键更新</span>
+                    </button>
                     <a id="btnViewOnGithub" aria-disabled="true" tabindex="-1" target="_blank" rel="noopener noreferrer" class="opacity-50 pointer-events-none ui-btn ui-btn-primary glass-btn-primary font-medium text-xs flex items-center gap-1.5">
                         <i class="fa-brands fa-github"></i>
                         <span>前往 GitHub 查看</span>

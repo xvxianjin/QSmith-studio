@@ -7,7 +7,8 @@
 - 任意 runtime 模块都不得导入 `main`、`uvicorn`、API 路由或 `qsmith.storage` 的具体实现；唯一例外是 `health.py` 读取 `LATEST_SCHEMA_VERSION` 这个纯常量。
 - import 时不启动后台线程、不下载 Pandoc、不访问网络、不创建运行时目录，也不打开数据库会话。
 - `ai_timeouts` 的配置在首次读取时冻结；同一进程后续 import 不重新读取环境变量。
-- `update_source` 只在调用 `get_update_source` 时读取 `QSMITH_UPDATE_REPO`；旧名 `MATHBANK_UPDATE_REPO` 仅作兼容回退，缺省或格式非法时返回禁用状态。
+- `update_source` 只在调用 `get_update_source` 时读取 `QSMITH_UPDATE_REPO`；旧名 `MATHBANK_UPDATE_REPO` 仅作兼容回退，缺省或格式非法时返回禁用状态；调用方可传入 `default_repo`，仅正式便携包（有 `RELEASE-MANIFEST.json` 且无 `.git`）传入 `PROJECT_REPOSITORY`。
+- `self_update` 只接受 GitHub 主机的 HTTPS 附件，必须通过 `.sha256` 与清单平台/版本校验才启动更新器；`POST /api/version/apply-update` 需要当前 `X-QSmith-Launch-ID`。更新只写清单内程序文件，受保护的数据路径不得改动，失败须恢复原文件。
 
 ## 任务与锁
 

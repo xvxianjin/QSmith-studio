@@ -417,7 +417,54 @@ def start_server(root: Path, python: Path) -> None:
         (state_dir / "probe.log").unlink(missing_ok=True)
     remember_port(root, PORT)
     print(f"题库已就绪：{BASE_URL}")
+    create_shortcuts(root)
     open_browser()
+
+
+SHORTCUT_NAME = "QSmith Studio.lnk"
+SHORTCUT_MARKER = "shortcuts-created"
+_SHORTCUT_SCRIPT = (
+    "$s=New-Object -ComObject WScript.Shell;"
+    "foreach($d in @([Environment]::GetFolderPath('Desktop'),"
+    "[Environment]::GetFolderPath('Programs'))){"
+    "$l=$s.CreateShortcut((Join-Path $d $env:QSMITH_LNK_NAME));"
+    "$l.TargetPath=$env:QSMITH_LNK_TARGET;$l.WorkingDirectory=$env:QSMITH_LNK_DIR;"
+    "$l.IconLocation=$env:QSMITH_LNK_ICON;$l.WindowStyle=7;"
+    "$l.Description='QSmith Studio';$l.Save()}"
+)
+
+
+def create_shortcuts(root: Path, *, force: bool = False) -> bool:
+    """Create desktop and Start menu shortcuts once on Windows; never fatal."""
+    if os.name != "nt":
+        return False
+    if not force:
+        if "PYTEST_CURRENT_TEST" in os.environ or str(env_value("QSMITH_NO_SHORTCUT", os.environ, "")) == "1":
+            return False
+        if not (root / "启动题库系统.bat").is_file():
+            return False
+    else:
+        _check_startup_storage(root)
+    marker = root / ".system_generated" / SHORTCUT_MARKER
+    if marker.exists() and not force:
+        return False
+    environment = {
+        **os.environ, "QSMITH_LNK_NAME": SHORTCUT_NAME,
+        "QSMITH_LNK_TARGET": str(root / "启动题库系统.bat"),
+        "QSMITH_LNK_DIR": str(root), "QSMITH_LNK_ICON": str(root / "static" / "favicon.ico"),
+    }
+    try:
+        subprocess.run(
+            ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", _SHORTCUT_SCRIPT],
+            env=environment, check=True, capture_output=True, timeout=30,
+        )
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        marker.write_text(str(root) + "\n", encoding="utf-8")
+    except (OSError, subprocess.SubprocessError):
+        print("未能创建桌面快捷方式，可稍后运行：启动题库系统.bat --create-shortcut")
+        return False
+    print("已在桌面和开始菜单创建“QSmith Studio”快捷方式。")
+    return True
 
 
 def run_launcher(root: Path = PROJECT_ROOT) -> None:
@@ -508,6 +555,8 @@ def main(argv: list[str] | None = None) -> int:
         if arguments == ["--check-write-access"]:
             _check_startup_storage(PROJECT_ROOT)
             return 0
+        if arguments == ["--create-shortcut"]:
+            return 0 if create_shortcuts(PROJECT_ROOT, force=True) else 1
         run_launcher()
         return 0
     except (LauncherError, OSError) as exc:

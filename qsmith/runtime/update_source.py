@@ -8,9 +8,14 @@ from collections.abc import Mapping
 from qsmith.runtime.env_compat import env_value
 
 
-def get_update_source(environ: Mapping[str, str] | None = None) -> dict:
-    """Return safe public metadata; never include an invalid configuration value."""
-    value = env_value("QSMITH_UPDATE_REPO", environ, "")
+def get_update_source(environ: Mapping[str, str] | None = None,
+                      default_repo: str = "") -> dict:
+    """Return safe public metadata; never include an invalid configuration value.
+
+    ``default_repo`` is used only when the variable is unset; formal release
+    packages pass the project repository so downloads update themselves.
+    """
+    value = env_value("QSMITH_UPDATE_REPO", environ, "") or default_repo
     if not value:
         return {
             "enabled": False, "repo": "", "release_url": "",
@@ -31,6 +36,7 @@ def get_update_source(environ: Mapping[str, str] | None = None) -> dict:
         }
     return {
         "enabled": True, "repo": value,
+        "api_url": f"https://api.github.com/repos/{value}/releases/latest",
         "release_url": f"https://github.com/{value}/releases/latest",
         "reason": "",
     }

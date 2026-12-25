@@ -86,7 +86,7 @@ Questions, figures, and saved papers reside locally. Manual entry, search, and p
 
 ## Quick start
 
-These steps apply to the current source tree. For portable builds, refer to the release notes for the corresponding QSmith Studio package.
+Download portable packages for Windows x64 (bundled Python runtime, automatic desktop and Start menu shortcut creation on first launch via `启动题库系统.bat`, and in-app one-click updates) and macOS from [GitHub Releases](https://github.com/xvxianjin/QSmith-studio/releases/latest). The steps below apply to running from the current source tree:
 
 Install Git and Python 3.10 or later, then run the following commands.
 

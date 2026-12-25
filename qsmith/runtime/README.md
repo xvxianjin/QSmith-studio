@@ -8,7 +8,8 @@
 - `health.py`：生成启动就绪诊断；只读取数据库版本和运行时状态，不执行迁移或写入。
 - `runtime_components.py`：管理 Pandoc 的下载、校验、安装、探测与状态查询，安装目录和日志路径来自 `qsmith.paths`。
 - `task_manager.py`：提供有界后台任务队列、协作取消、终态记录和已完成任务迭代，供上传、拆卷、导出等长任务使用。
-- `update_source.py`：只读取显式配置的 `QSMITH_UPDATE_REPO`；旧名 `MATHBANK_UPDATE_REPO` 仅作兼容回退，缺省或非法时返回 `update_enabled=false`，不在 import 时访问网络。
+- `update_source.py`：只读取显式配置的 `QSMITH_UPDATE_REPO`；旧名 `MATHBANK_UPDATE_REPO` 仅作兼容回退，源码运行缺省或非法时返回 `update_enabled=false`；正式便携包未配置时回退到 `PROJECT_REPOSITORY`。不在 import 时访问网络。
+- `self_update.py`：正式 Windows 便携包的一键更新。下载最新 Release 的 `QSmith-Studio-Windows-x64.zip` 与同名 `.sha256`，校验后解压到 `.system_generated/updates/`，复制一份内嵌 Python 运行 `scripts/apply_update.py`，随后关闭服务；更新器备份、覆盖、用 `release_overlay` 校验，失败回滚，成功后重新启动。
 - `windows_file_lock.py`：Windows 原生字节范围文件锁，供启动器实例互斥使用。
 
 ## 入口
@@ -20,6 +21,7 @@
 | `qsmith.runtime.runtime_components` | `PANDOC_INSTALL_MANAGER`, `pandoc_status`, `find_usable_pandoc` | Pandoc 生命周期 |
 | `qsmith.runtime.task_manager` | `TaskManager`, `TaskCancelled`, `TaskQueueFull`, `iter_completed_futures` | 后台任务管理 |
 | `qsmith.runtime.update_source` | `get_update_source` | 校验更新仓库配置 |
+| `qsmith.runtime.self_update` | `update_capability`、`prepare_update`、`launch_updater` | 便携包一键更新 |
 | `qsmith.runtime.windows_file_lock` | `lock`, `unlock` | 平台文件锁 |
 
 生产入口仍从 `main.py` 或 `scripts/` 调用；本包不导入 `main`，也不在 import 时启动服务。
@@ -38,7 +40,7 @@
 ```text
 python -m pytest tests/test_ai_timeouts.py tests/test_health.py \
   tests/test_runtime_components.py tests/test_task_manager.py \
-  tests/test_update_source.py -q
+  tests/test_update_source.py tests/test_self_update.py -q
 python -m scripts.governance.check readmes
 ```
 

@@ -46,6 +46,7 @@ def test_invalid_source_never_exposes_input(value):
 def test_explicit_valid_source(value):
     assert get_update_source({"MATHBANK_UPDATE_REPO": value}) == {
         "enabled": True, "repo": value,
+        "api_url": f"https://api.github.com/repos/{value}/releases/latest",
         "release_url": f"https://github.com/{value}/releases/latest",
         "reason": "",
     }

@@ -1,6 +1,6 @@
 # 快速开始与依赖
 
-当前版本提供源码运行方式，正式便携包尚未发布。
+可在 [GitHub Releases](https://github.com/xvxianjin/QSmith-studio/releases/latest) 下载正式便携包：Windows x64 包内置 Python 运行时，解压后双击 `启动题库系统.bat` 即可启动并自动在桌面和开始菜单创建快捷方式；macOS 包需本机已安装 Python 3.10 及以上，解压后双击 `启动题库系统.command`。也可以直接从源码运行：
 
 ## 源码运行
 
@@ -75,7 +75,7 @@ V3.0.3 起的启动器默认使用 `8000`，并优先复用本目录已经运行
 
 | 键 | 作用 | 默认 |
 |---|---|---|
-| `QSMITH_UPDATE_REPO` | 更新检查仓库 `owner/repo`；留空不检查 | 空 |
+| `QSMITH_UPDATE_REPO` | 更新检查仓库 `owner/repo`；源码留空不检查，正式便携包留空时使用本项目仓库 | 空 |
 | `QSMITH_MAX_NORMALIZED_IMAGE_MIB` | 图片规范化后的上限 | `20` MiB |
 | `QSMITH_MAX_TEXT_SOURCE_MIB` | TeX/Markdown 文本源上限 | `5` MiB |
 | `QSMITH_CLASSIFY_MAX_IMAGES` | 单次分类最多图片数 | `4` |
