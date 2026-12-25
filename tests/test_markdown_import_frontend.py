@@ -38,10 +38,23 @@ class Element extends EventTarget {
   constructor() {
     super(); this.value=''; this.disabled=false; this.hidden=false; this.open=false;
     this.textContent=''; this.innerHTML=''; this.checked=false; this.style={}; this.files=[];
-    this.classList={add(){},remove(){},toggle(){}};
+    this.attributes={};
+    const classes=new Set();
+    this.classList={
+      add(...values){values.forEach(value=>classes.add(value));},
+      remove(...values){values.forEach(value=>classes.delete(value));},
+      toggle(value,force){
+        const on=force===undefined?!classes.has(value):Boolean(force);
+        if(on) classes.add(value); else classes.delete(value);
+        return on;
+      },
+      contains(value){return classes.has(value);}
+    };
   }
   click() { this.clicked=true; }
   querySelector() { return null; }
+  setAttribute(name,value) { this.attributes[name]=String(value); }
+  getAttribute(name) { return this.attributes[name] ?? null; }
   focus() {}
 }
 const document={getElementById:id=>elements.get(id)||null};
@@ -50,7 +63,8 @@ for (const id of ['texDropzone','texFileInput','texFileName','texFileIcon','impo
   'importMarkdownNote','importSourceDetails','importFileSummary','texImagesSection','runParseBtn',
   'pdfPageRangeContainer','pdfPageRange','docxVerificationContainer','importPlaceholder',
   'parsedQuestionsWrapper','importLoadingState','importLogsConsole','importGenerateAnswers',
-  'importLoadingText','importProgressBarContainer']) elements.set(id,new Element());
+  'importLoadingText','importProgressBarContainer','importWorkspaceSection',
+  'importCenterDropOverlay']) elements.set(id,new Element());
 const el=id=>document.getElementById(id);
 const window={currentPdfFile:null,currentDocxFile:null,currentTexReadToken:null};
 const localStorage={getItem:()=>''};
@@ -110,10 +124,35 @@ const scenarios={
     assert.equal(el('importMarkdownNote').hidden,false);
     success(requests[0],el('importLatexContent').value);await flush();
     const drop=new Event('drop');drop.dataTransfer={files:[file('dropped.MD','题 2. 比例 75%。')]};
-    el('texDropzone').dispatchEvent(drop);await flush();
+    el('importWorkspaceSection').dispatchEvent(drop);await flush();
     assert.equal(requests[1].url,'/api/upload/markdown-source');
     success(requests[1],'题 2. 比例 75%。');await flush();
     assert.equal(el('importLatexContent').value,'题 2. 比例 75%。');
+  },
+  async workspace_drop_uses_existing_source_flow() {
+    const workspace=el('importWorkspaceSection'), overlay=el('importCenterDropOverlay');
+    const enter=new Event('dragenter',{cancelable:true});
+    enter.dataTransfer={types:['Files'],files:[file('workspace.MD')]};
+    workspace.dispatchEvent(enter);
+    assert.equal(enter.defaultPrevented,true);
+    assert.equal(workspace.classList.contains('is-file-drag-over'),true);
+    assert.equal(overlay.getAttribute('aria-hidden'),'false');
+
+    const drop=new Event('drop',{cancelable:true});
+    drop.dataTransfer={types:['Files'],files:[file('workspace.MD','# **拖入试卷**\n题 1. 比例 80%。')]};
+    workspace.dispatchEvent(drop);await flush();
+    assert.equal(drop.defaultPrevented,true);
+    assert.equal(workspace.classList.contains('is-file-drag-over'),false);
+    assert.equal(overlay.getAttribute('aria-hidden'),'true');
+    assert.equal(requests.at(-1).url,'/api/upload/markdown-source');
+    assert.ok(el('importLatexContent').value.includes('80%'));
+    success(requests.at(-1),'# **拖入试卷**\n题 1. 比例 80%。');await flush();
+    assert.equal(el('importPaperTitle').value,'拖入试卷');
+
+    const multi=new Event('drop',{cancelable:true});
+    multi.dataTransfer={types:['Files'],files:[file('one.tex'),file('two.tex')]};
+    workspace.dispatchEvent(multi);
+    assert.match(toasts.at(-1),/一次只能拖入一个试卷文件/);
   },
   async newer_read_owns_button_and_source() {
     select(file('old.md','原MD'));await flush();
@@ -201,7 +240,8 @@ scenarios[process.argv[2]]().catch(error=>{console.error(error);process.exitCode
 
 @pytest.mark.parametrize("scenario", [
     "markdown_title_fences_use_full_closing_boundary",
-    "uppercase_selection_and_drop", "newer_read_owns_button_and_source",
+    "uppercase_selection_and_drop", "workspace_drop_uses_existing_source_flow",
+    "newer_read_owns_button_and_source",
     "binary_selection_rejects_old_text", "reset_rejects_pending_local_decode",
     "format_change_rejects_pending_local_decode", "manual_edit_rejects_precheck",
     "markdown_fallback_and_parse_format",

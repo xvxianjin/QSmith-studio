@@ -96,6 +96,8 @@ rendering -> 选题或卷结构判定（这些属于 papers）
 
   - **公式归一化保真**：OCR/拆卷后处理与历史题预览只补全高置信度的裸数学片段，不凭题意改写向量字形。已有跨行定界符、转义美元、嵌套数学/表格结构、公式锁定 ID、OCR 协议标记及前端内部公式占位符必须完整保护。表格单元格的裸公式与已包裹公式可混用，不得把内部占位符再次当作上下标。后端保留自带数学模式的 `equation` / `align` / `alignat` / `gather` / `multline` 等独立环境供导出，仅 `cases` / `aligned` 等子环境需要补外层定界符；前端另做 KaTeX 兼容转换，不能反向改写导出源。`multline` 的网页预览保留各行，原生导出保留原始首末行对齐。
 
+- 正文中的 `\textbf`、`\textit`、`\textrm` 连同其完整参数参与保护，支持含希腊字母、中文、命令后空白和嵌套样式的文本。网页预览按相应样式显示，已有数学环境继续使用原公式。专项为 `tests/test_math_markdown.py`、`tests/test_math_preview_regressions.py`。
+
 <!-- S5 id=116 source=AGENTS.md L159 owner=rendering action=迁 type=契约 -->
 ### L159 · 契约
 

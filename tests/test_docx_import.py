@@ -464,7 +464,7 @@ def test_docx_preserves_run_scripts_underlined_blank_and_emphasis():
     </w:p>
     """
     result = extract_docx_markdown(_create_docx_package(body))
-    assert "x$^{2}$+a$_{1}$，答案：\\fillin" in result["markdown"]
+    assert "$x^{2}$+$a_{1}$，答案：\\fillin" in result["markdown"]
     assert r"\textbf{重点}" in result["markdown"]
     assert r"\textit{条件}" in result["markdown"]
     assert r"\underline{AB}" in result["markdown"]

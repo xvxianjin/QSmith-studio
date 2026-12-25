@@ -5569,6 +5569,8 @@
 
 
         function setupImportFileHandlers() {
+            const importWorkspace = document.getElementById('importWorkspaceSection');
+            const importDropOverlay = document.getElementById('importCenterDropOverlay');
             const texDrop = document.getElementById('texDropzone');
             const texInput = document.getElementById('texFileInput');
             const texFileName = document.getElementById('texFileName');
@@ -5589,29 +5591,67 @@
             texDrop.addEventListener('click', () => texInput.click());
             texInput.addEventListener('change', (e) => handleTexFileSelect(e.target.files[0]));
 
-            ['dragenter', 'dragover'].forEach(eventName => {
-                texDrop.addEventListener(eventName, (e) => {
-                    e.preventDefault();
-                    texDrop.classList.add('border-brand-500', 'bg-brand-50/20');
-                }, false);
-            });
+            let workspaceFileDragDepth = 0;
+            const isFileDrag = (event) => {
+                const transfer = event.dataTransfer;
+                if (!transfer) return false;
+                const types = Array.from(transfer.types || []);
+                const items = Array.from(transfer.items || []);
+                return types.includes('Files')
+                    || items.some(item => item && item.kind === 'file')
+                    || Boolean(transfer.files && transfer.files.length);
+            };
+            const isImageDropTarget = (event) => Boolean(
+                imagesDrop
+                && event.target
+                && typeof imagesDrop.contains === 'function'
+                && imagesDrop.contains(event.target)
+            );
+            const clearWorkspaceFileDrag = () => {
+                workspaceFileDragDepth = 0;
+                if (importWorkspace) importWorkspace.classList.remove('is-file-drag-over');
+                if (importDropOverlay) importDropOverlay.setAttribute('aria-hidden', 'true');
+            };
+            const showWorkspaceFileDrag = () => {
+                if (importWorkspace) importWorkspace.classList.add('is-file-drag-over');
+                if (importDropOverlay) importDropOverlay.setAttribute('aria-hidden', 'false');
+            };
 
-            ['dragleave', 'drop'].forEach(eventName => {
-                texDrop.addEventListener(eventName, (e) => {
-                    e.preventDefault();
-                    texDrop.classList.remove('border-brand-500', 'bg-brand-50/20');
-                }, false);
-            });
-
-            texDrop.addEventListener('drop', (e) => {
-                const file = e.dataTransfer.files[0];
-                const lowerFileName = file ? file.name.toLowerCase() : '';
-                if (file && (lowerFileName.endsWith('.tex') || lowerFileName.endsWith('.md') || lowerFileName.endsWith('.pdf') || lowerFileName.endsWith('.docx') || lowerFileName.endsWith('.doc'))) {
-                    handleTexFileSelect(file);
-                } else {
-                    showToast('请拖入有效的 .tex、.md、.pdf、.docx 或 .doc (Word) 格式试卷文件！', 'warning');
-                }
-            });
+            if (importWorkspace) {
+                importWorkspace.addEventListener('dragenter', (event) => {
+                    if (!isFileDrag(event) || isImageDropTarget(event)) return;
+                    event.preventDefault();
+                    workspaceFileDragDepth += 1;
+                    showWorkspaceFileDrag();
+                    if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+                });
+                importWorkspace.addEventListener('dragover', (event) => {
+                    if (!isFileDrag(event) || isImageDropTarget(event)) return;
+                    event.preventDefault();
+                    showWorkspaceFileDrag();
+                    if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+                });
+                importWorkspace.addEventListener('dragleave', (event) => {
+                    if (!isFileDrag(event) || isImageDropTarget(event)) return;
+                    workspaceFileDragDepth = Math.max(0, workspaceFileDragDepth - 1);
+                    if (workspaceFileDragDepth === 0) clearWorkspaceFileDrag();
+                });
+                importWorkspace.addEventListener('drop', (event) => {
+                    if (!isFileDrag(event) || isImageDropTarget(event)) return;
+                    event.preventDefault();
+                    clearWorkspaceFileDrag();
+                    const files = Array.from(event.dataTransfer.files || []);
+                    if (!files.length) {
+                        showToast('未读取到可导入的试卷文件，请重试。', 'warning');
+                        return;
+                    }
+                    if (files.length > 1) {
+                        showToast('一次只能拖入一个试卷文件；配套图片请拖到图片上传区域。', 'warning');
+                        return;
+                    }
+                    handleTexFileSelect(files[0]);
+                });
+            }
 
             function readFileAsArrayBuffer(file) {
                 if (file && typeof file.arrayBuffer === 'function') {

@@ -4239,12 +4239,21 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             // URL inside either cannot conceal its closing delimiter/environment.
             protect(/[hH][tT][tT][pP][sS]?:\/\/[^\s<>"']+/g);
 
-            // Bold prose is unpacked after normalization. Normalize geometry
-            // within that text now, while keeping the outer textbf protected.
-            protect(/\\textbf\{[^{}\n]*\}/g, function(match) {
-                if (!/[▱‰℃]|\\(?:parallelogram|perthousand|textperthousand|permil|celsius)(?![A-Za-z])/.test(match)) return match;
-                return '\\textbf{' + normalizeNakedMathForPreview(match.slice(8, -1)) + '}';
-            });
+            // Bold, italic and roman prose commands are unpacked after
+            // normalization. Normalize geometry within that text now, while
+            // keeping the outer text macro protected so Unicode Greek/CJK
+            // inside \textit{θ} can never split the macro into $\textit{$θ}.
+            for (let depth = 0; depth < 24; depth += 1) {
+                const before = source;
+                protect(/\\(textbf|textit|textrm)\s*\{[^{}\n]*\}/g, function(match) {
+                    if (!/[▱‰℃]|\\(?:parallelogram|perthousand|textperthousand|permil|celsius)(?![A-Za-z])/.test(match)) return match;
+                    const openBrace = match.indexOf('{');
+                    return match.slice(0, openBrace + 1)
+                        + normalizeNakedMathForPreview(match.slice(openBrace + 1, -1))
+                        + '}';
+                });
+                if (source === before) break;
+            }
             // Semicolons in siunitx degree/minute/second input belong to one
             // formula, rather than separating prose-level math candidates.
             protect(/\\ang\s*\{[+\-\d.,;\s]*\}/g, match => '\\(' + match + '\\)');
@@ -4267,7 +4276,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                     'begin', 'bottomrule', 'centering', 'cline', 'end', 'enspace',
                     'fillin', 'hfill', 'hline', 'hspace', 'includegraphics', 'item',
                     'midrule', 'multicolumn', 'multirow', 'paren', 'qquad', 'quad',
-                    'renewcommand', 'textbf', 'thinspace', 'toprule'
+                    'renewcommand', 'textbf', 'textit', 'textrm', 'thinspace', 'toprule'
                 ]);
                 const commands = core.match(/\\[A-Za-z]+/g) || [];
                 const hasMathCommand = commands.some(command => !nonMathCommands.has(command.slice(1).toLowerCase()));
@@ -5195,8 +5204,16 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                                .replace(/<ul class="list-disc pl-4 my-1">\s*<\/li>/g, '<ul class="list-disc pl-4 my-1">')
                                .replace(/<ol class="list-decimal pl-4 my-1">\s*<\/li>/g, '<ol class="list-decimal pl-4 my-1">');
 
-            // Process LaTeX bold formatting outside math environments
-            tempText = tempText.replace(/\\textbf\s*\{([^{}]*?)\}/g, '<strong>$1</strong>');
+            // Process LaTeX text formatting outside math environments
+            for (let depth = 0; depth < 24; depth += 1) {
+                const before = tempText;
+                tempText = tempText.replace(/\\(textbf|textit|textrm)\s*\{([^{}]*)\}/g, function(match, command, body) {
+                    if (command === 'textbf') return '<strong>' + body + '</strong>';
+                    if (command === 'textit') return '<em>' + body + '</em>';
+                    return body;
+                });
+                if (tempText === before) break;
+            }
 
             // Replace spacing commands outside math blocks with non-breaking spaces for a clean sidebar preview
             tempText = tempText.replace(/\\\\qquad\b/g, '&nbsp;&nbsp;&nbsp;&nbsp;')

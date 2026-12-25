@@ -469,3 +469,23 @@ assert(html.includes('To the right') && html.includes('To the left'), html);
 assert(!html.includes('\\qquad') && !html.includes('\\quad') && !html.includes('\\hspace'), html);
 assert.deepEqual(parsedFormulas(preprocessFormulaForKaTeX(String.raw`由 x = 1 \quad y = 2 得`)), [String.raw`x = 1 \quad y = 2`]);
 ''')
+
+
+def test_prose_textit_and_textrm_with_greek_or_chinese_do_not_split_into_broken_katex():
+    run_preview_script(r'''
+const sample = String.raw`由几何关系可知偏转角\textit{θ}满足tan $\dfrac{\theta}{2}$＝$\dfrac{4}{3}$，可得\textit{θ}＝53°，在正方形\textit{abcd}中\textrm{外电路}`;
+const html = preprocessFormulaForKaTeX(sample);
+assert(!html.includes('$\\textit{$'), html);
+assert(html.includes('<em>θ</em>'), html);
+assert(html.includes('<em>abcd</em>'), html);
+assert(html.includes('外电路'), html);
+assert.deepEqual(parsedFormulas(html), [String.raw`\dfrac{\theta}{2}`, String.raw`\dfrac{4}{3}`]);
+const withSymbol = preprocessFormulaForKaTeX(String.raw`\textit{▱ABCD}`);
+assert(withSymbol.includes('<em>'), withSymbol);
+assert.equal(parsedFormulas(withSymbol).length, 1);
+const nested = preprocessFormulaForKaTeX(String.raw`角\textbf{\textit {θ}}，\textrm {外电路}，$\textit{x}=53^\circ$`);
+assert(nested.includes('<strong><em>θ</em></strong>'), nested);
+assert(nested.includes('外电路'), nested);
+assert(!nested.includes('\\textbf{') && !nested.includes('\\textrm'), nested);
+assert.deepEqual(parsedFormulas(nested), [String.raw`\textit{x}=53^\circ`]);
+''')

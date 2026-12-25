@@ -5352,6 +5352,7 @@ body.question-editor-open {
 
 /* ===== Import center workspace ===== */
 .import-workspace-section {
+    position: relative;
     min-width: 0;
     min-height: 0;
     flex: 1 1 auto;
@@ -5359,6 +5360,63 @@ body.question-editor-open {
     justify-content: center;
     padding: 1rem;
     background: rgba(245, 247, 251, 0.96);
+}
+
+.import-center-drop-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    background: rgba(15, 23, 42, 0.28);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 160ms ease, visibility 160ms ease;
+}
+
+.import-workspace-section.is-file-drag-over > .import-center-drop-overlay {
+    opacity: 1;
+    visibility: visible;
+}
+
+.import-center-drop-card {
+    display: flex;
+    width: min(420px, 100%);
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 28px 32px;
+    border: 2px dashed var(--ui-ac);
+    border-radius: var(--ui-r);
+    background: var(--ui-panel);
+    color: var(--ui-tx);
+    text-align: center;
+    box-shadow: var(--ui-sh-pop);
+}
+
+.import-center-drop-card i {
+    color: var(--ui-ac);
+    font-size: 30px;
+}
+
+.import-center-drop-card strong {
+    font-size: 18px;
+    font-weight: 700;
+}
+
+.import-center-drop-card span {
+    color: var(--ui-tx2);
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .import-center-drop-overlay {
+        transition: none;
+    }
 }
 
 .import-workspace-section:not(.hidden) {
