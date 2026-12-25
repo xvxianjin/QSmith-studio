@@ -46,8 +46,8 @@ class DocumentTaskStore:
         with self.lock:
             self._write(self._path(task_id, ".json"), content)
 
-    def source(self, task_id, content=None):
-        path = self._path(task_id, ".source")
+    def _source(self, task_id, suffix, content=None):
+        path = self._path(task_id, suffix)
         with self.lock:
             if content is not None:
                 self._write(path, content)
@@ -58,9 +58,15 @@ class DocumentTaskStore:
                 raise ValueError("原文档恢复文件不可用。")
             return path.read_bytes()
 
-    def has_source(self, task_id):
+    def source(self, task_id, content=None):
+        return self._source(task_id, ".source", content)
+
+    def answer_source(self, task_id, content=None):
+        return self._source(task_id, ".answer", content)
+
+    def _has_source_file(self, task_id, suffix):
         try:
-            path = self._path(task_id, ".source")
+            path = self._path(task_id, suffix)
             if not path.is_symlink() and path.is_file():
                 return True
             from qsmith.storage.tiered_storage import get_storage
@@ -69,11 +75,18 @@ class DocumentTaskStore:
         except (OSError, ValueError):
             return False
 
+    def has_source(self, task_id):
+        return self._has_source_file(task_id, ".source")
+
+    def has_answer_source(self, task_id):
+        return self._has_source_file(task_id, ".answer")
+
     def remove(self, task_id):
         with self.lock:
             from qsmith.storage.tiered_storage import forget
             forget(self._path(task_id, ".source"))
-            for suffix in (".json", ".source"):
+            forget(self._path(task_id, ".answer"))
+            for suffix in (".json", ".source", ".answer"):
                 try:
                     self._path(task_id, suffix).unlink(missing_ok=True)
                 except OSError:

@@ -6,6 +6,7 @@
 
 - `document_requests.py`：判断文档/来源请求的 HTTP 状态是否属于可重试的瞬时错误；只分类状态，不自行发起重试、不改变调用方预算。`DOCUMENT_AI_TIMEOUT_SECONDS` 仍从 `qsmith.runtime.ai_timeouts` 读取。
 - `document_task_store.py`：为显式续跑的文档导入保存私有、原子、受限大小的检查点；使用现有任务管理器的终态和存储接口，不提供公开任务入口。
+- `answer_documents.py`：解析独立答案文档的明确题号块、`题号/答案` 表格、题号范围与紧凑选择题答案键，校验模型对齐结果必须逐字取自答案原文，只补充空白答案并保留已有答案与冲突报告；不发起模型请求、不写数据库。部分确定性匹配后仍会继续处理尚空白的题目，不因已匹配一部分而提前结束。
 - `import_classification.py`：在展示导入卡片前保守修复 AI 分类；普通 dict 的 `classification_review` 一律视为不可信并丢弃，只信任本进程产生的私有评审对象，JSON 往返后不恢复信任。
 - `import_review.py`：生成来源比较的只读建议和 Word 提取复核项；不把来源比较当作导入许可，不改变上传、查重、数据库或模型响应校验，也不自动替用户确认。
 - `paper_parse.py`：拆卷响应的严格解析、有限重试和来源答案收尾；重试只针对已准备的文本请求，不重复页面抽取或图片/OCR 工作。
@@ -16,6 +17,7 @@
 | --- | --- | --- |
 | `qsmith.ingestion.document_requests` | `is_retryable_document_http_status` | 瞬时文档 HTTP 状态分类 |
 | `qsmith.ingestion.document_task_store` | `DocumentTaskStore`, `DurableDocumentTasks` | 私有文档任务断点 |
+| `qsmith.ingestion.answer_documents` | `extract_numbered_answers`, `validate_alignment_payload`, `apply_answer_records` | 独立答案文档解析与保守合并 |
 | `qsmith.ingestion.import_classification` | `normalize_import_classifications`, `summarize_import_classifications` | AI 导入分类修复与摘要 |
 | `qsmith.ingestion.import_review` | `prepare_word_extraction_reviews`, `finalize_word_extraction_reviews`, `make_source_review_advisory` | Word 提取复核项与只读建议 |
 | `qsmith.ingestion.paper_parse` | `request_pdf_paper_completion`, `parse_paper_completion`, `finalize_source_answers` | 拆卷请求/解析/答案收尾 |

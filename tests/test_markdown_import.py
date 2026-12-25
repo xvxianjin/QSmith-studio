@@ -52,7 +52,8 @@ def _question(content, answer="", **extra):
 
 
 def _parse(client, headers, monkeypatch, source, questions, *, mapping=None,
-           source_format="markdown", inspect_request=None, generate_answers=False):
+           source_format="markdown", inspect_request=None, generate_answers=False,
+           answer_content="", answer_file=None):
     """Mock only the provider boundary; exercise actual parsing and reconciliation."""
     from qsmith.ai import ai_http
 
@@ -83,7 +84,12 @@ def _parse(client, headers, monkeypatch, source, questions, *, mapping=None,
     }
     if source_format is not None:
         form["source_format"] = source_format
-    response = client.post("/api/ai/parse-paper", data=form, headers=headers)
+    if answer_content:
+        form["answer_content"] = answer_content
+    request_kwargs = {"data": form, "headers": headers}
+    if answer_file is not None:
+        request_kwargs["files"] = {"answer_file": answer_file}
+    response = client.post("/api/ai/parse-paper", **request_kwargs)
     assert response.status_code == 200, response.text
     assert len(calls) == 1, "Splitting extracts original answers in a single request"
     return response.json()
@@ -164,6 +170,16 @@ def test_parse_paper_rejects_unknown_source_format_before_ai(client, headers):
     assert response.status_code == 400
 
 
+def test_parse_paper_rejects_answer_without_paper(client, headers):
+    response = client.post(
+        "/api/ai/parse-paper",
+        data={"latex_content": "   ", "answer_content": "1. 答案", "source_format": "markdown"},
+        headers=headers,
+    )
+    assert response.status_code == 400
+    assert "题目文档" in response.json()["message"]
+
+
 def test_markdown_parse_uses_own_prompt_and_restores_original_formulas(client, headers, monkeypatch):
     source = "# 公式保真试卷\n\n1. 利率 20%，已知 $x \\in \\mathbb{R}$，求 \\(x+1\\)。"
 
@@ -201,6 +217,52 @@ def test_markdown_original_answer_is_retained_in_its_own_formula_slots(client, h
     assert question["answer_markdown"] == "$2$。"
     assert not question.get("source_review", {}).get("required")
     assert data["tex_diagnostics"]["math_locks_restored"] == 2
+
+
+def test_markdown_answer_from_separate_document_section_is_retained(client, headers, monkeypatch):
+    source = "1. 已知 $x=1$，求 $x+1$。"
+    answer = "# 独立答案\n\n1. $2$，因为 $x=1$。"
+
+    def questions(request):
+        sent = request["messages"][1]["content"]
+        assert "# 参考答案与解析" in sent
+        assert "# 独立答案" in sent
+        lock_ids = re.findall(r'id="(MBM_[^\"]+)"', sent)
+        assert len(lock_ids) == 4
+        return [_question(
+            f"已知 [[{lock_ids[0]}]]，求 [[{lock_ids[1]}]]。",
+            f"[EXTRACTED_ORIGINAL] [[{lock_ids[2]}]]，因为 [[{lock_ids[3]}]]。",
+        )]
+
+    data = _parse(client, headers, monkeypatch, source, questions, answer_content=answer)
+    question = data["questions"][0]
+    assert question["answer_markdown"] == "$2$，因为 $x=1$。"
+    assert question["source"] == ""
+    assert not question.get("source_review", {}).get("required")
+
+
+def test_binary_answer_file_is_extracted_and_matched_by_source_number(client, headers, monkeypatch):
+    import qsmith.app as main
+
+    monkeypatch.setattr(
+        main,
+        "_extract_answer_document_text",
+        lambda *_args, **_kwargs: "1. 独立答案 $2$\n2. 其他答案",
+    )
+    data = _parse(
+        client,
+        headers,
+        monkeypatch,
+        "1. 已知 $x=1$，求 $x+1$。",
+        [_question("已知 $x=1$，求 $x+1$。", source_number=1)],
+        source_format="markdown",
+        answer_file=("answers.pdf", b"%PDF-1.4\n", "application/pdf"),
+    )
+    question = data["questions"][0]
+    assert question["answer_markdown"] == "独立答案 $2$"
+    report = data["tex_diagnostics"]["independent_answer_document"]
+    assert report["status"] == "partial"
+    assert report["matched"] == 1
 
 
 def test_markdown_answer_without_origin_marker_keeps_source_review(client, headers, monkeypatch):

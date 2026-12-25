@@ -2399,7 +2399,39 @@
                         <p id="importMarkdownNote" class="text-xs text-amber-600 mb-2" hidden>MD 格式支持尚不完善，拆分可能有误，请谨慎使用并逐题校对。</p>
                         <textarea id="importLatexContent" placeholder="在此粘贴试卷的 LaTeX 源代码..."
                                   class="w-full flex-1 p-3.5 border border-slate-200 rounded-xl outline-none focus:border-brand-500 focus:ring-1 focus:ring-brand-500 font-mono text-xs bg-slate-50/50 resize-none"></textarea>
-                        </details><p id="importFileSummary" class="import-file-summary hidden" role="status"></p>
+                        </details>
+                        <div id="importAnswerSourceSection" class="import-answer-section mt-3" hidden>
+                            <div class="import-answer-header">
+                                <div class="min-w-0">
+                                    <label for="importAnswerSourceInput" class="import-answer-title">独立答案文档（可选）</label>
+                                    <p class="import-answer-hint">支持 PDF、Word、TeX、Markdown，可与试卷使用不同格式；解析时按题号或内容匹配，保留已有答案。</p>
+                                </div>
+                                <span id="importAnswerSourceFormatBadge" class="import-answer-badge" hidden></span>
+                            </div>
+                            <div id="importAnswerDropzone" class="import-answer-dropzone" role="button" tabindex="0" aria-describedby="importAnswerSourceStatus">
+                                <div id="importAnswerDropzoneEmpty" class="import-answer-dropzone-body">
+                                    <i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i>
+                                    <div class="import-answer-dropzone-copy">
+                                        <strong>拖拽答案文件到这里，或点击选择</strong>
+                                        <span>可跨格式使用，解析时只补充空白答案</span>
+                                    </div>
+                                </div>
+                                <div id="importAnswerDropzoneSelected" class="import-answer-dropzone-body" hidden>
+                                    <i id="importAnswerFileIcon" class="fa-solid fa-file-lines import-answer-file-icon" aria-hidden="true"></i>
+                                    <div class="import-answer-dropzone-copy">
+                                        <strong id="importAnswerFileName" class="truncate"></strong>
+                                        <span id="importAnswerFileMeta"></span>
+                                    </div>
+                                    <span class="import-answer-replace">点击更换</span>
+                                </div>
+                            </div>
+                            <input id="importAnswerSourceInput" type="file" accept=".tex,.md,.MD,.pdf,.docx,.doc,text/markdown,application/x-tex,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword" class="hidden">
+                            <div class="import-answer-footer">
+                                <p id="importAnswerSourceStatus" class="import-answer-status" role="status" aria-live="polite">尚未选择答案文档。</p>
+                                <button id="clearImportAnswerSource" type="button" class="import-answer-remove hidden" aria-label="移除独立答案文档">移除</button>
+                            </div>
+                        </div>
+                        <p id="importFileSummary" class="import-file-summary hidden" role="status"></p>
                     </div>
 
                     <!-- Step 3: Optional assets referenced by single-file text sources -->

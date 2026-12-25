@@ -293,3 +293,102 @@ def test_tex_parse_route_maps_includegraphics_by_stable_basename(client):
     assert question["image_paths"] == ["/static/uploads/curve-local.png"]
     assert data["tex_diagnostics"]["unmapped_images"] == []
     assert data["tex_diagnostics"]["unassigned_source_images"] == []
+
+
+def test_tex_parse_route_merges_separate_answer_document(client):
+    headers = {"X-Local-Token": LOCAL_TOKEN}
+    source = r"""
+\documentclass{exam}
+\newcommand{\R}{\mathbb{R}}
+\title{独立答案测试卷}
+\begin{document}
+\question 已知 $x\in\R$，求集合。
+\end{document}
+"""
+    answer = r"""
+\documentclass{exam}
+\newcommand{\ans}{2}
+\title{参考答案}
+\begin{document}
+1. $x+1=\ans$
+\end{document}
+"""
+
+    def fake_post(_url, **kwargs):
+        sent = kwargs["json"]["messages"][1]["content"]
+        assert r"\documentclass" not in sent
+        assert r"\begin{document}" not in sent
+        assert r"\end{document}" not in sent
+        assert r"\section*{参考答案与解析}" in sent
+        assert r"$x\in\mathbb{R}$" in sent
+        assert r"$x+1=2$" in sent
+        lock_ids = re.findall(r'id="(MBM_[^"]+)"', sent)
+        assert len(lock_ids) == 2
+        payload = {
+            "questions": [{
+                "content": f"已知 [[{lock_ids[0]}]]，求集合。",
+                "answer_markdown": f"[EXTRACTED_ORIGINAL] [[{lock_ids[1]}]]",
+                "question_type": "detailed_answer",
+                "category_compulsory": "必修一",
+                "category_chapter": "1. 集合与常用逻辑用语",
+                "difficulty": "easy_error",
+                "source": None,
+                "referenced_images": [],
+            }]
+        }
+        response = MagicMock()
+        response.status_code = 200
+        response.json.return_value = {"choices": [{"message": {"content": json.dumps(payload, ensure_ascii=False)}}]}
+        return response
+
+    provider_env = {
+        "PREFER_PARSE_MODEL": "BAILIAN/qwen3.7-max",
+        "ALI_BAILIAN_API_KEY": "fake-bailian-key",
+        "ALI_BAILIAN_API_BASE": "https://bailian.example/v1/",
+    }
+    with patch.dict(os.environ, provider_env):
+        with patch("qsmith.ai.ai_http.robust_request_post", side_effect=fake_post):
+            response = client.post(
+                "/api/ai/parse-paper",
+                data={
+                    "latex_content": source,
+                    "answer_content": answer,
+                    "paper_title": "",
+                    "image_mapping_json": "{}",
+                    "generate_answers": "false",
+                },
+                headers=headers,
+            )
+
+    assert response.status_code == 200, response.text
+    data = response.json()
+    question = data["questions"][0]
+    assert question["answer_markdown"] == "$x+1=2$"
+    assert question["source"] == "独立答案测试卷"
+    assert data["tex_diagnostics"]["question_count_estimate"] == 1
+    assert data["tex_diagnostics"]["question_count_actual"] == 1
+
+
+def test_tex_parse_route_rejects_combined_source_over_limit(client, monkeypatch):
+    headers = {"X-Local-Token": LOCAL_TOKEN}
+    provider_env = {
+        "PREFER_PARSE_MODEL": "BAILIAN/qwen3.7-max",
+        "ALI_BAILIAN_API_KEY": "fake-bailian-key",
+        "ALI_BAILIAN_API_BASE": "https://bailian.example/v1/",
+    }
+    monkeypatch.setattr("qsmith.app.MAX_TEX_BYTES", 8)
+    with patch.dict(os.environ, provider_env):
+        response = client.post(
+            "/api/ai/parse-paper",
+            data={
+                "latex_content": "12345",
+                "answer_content": "67890",
+                "paper_title": "超限测试",
+                "image_mapping_json": "{}",
+                "generate_answers": "false",
+            },
+            headers=headers,
+        )
+
+    assert response.status_code == 413
+    assert "合计过大" in response.json()["message"]
