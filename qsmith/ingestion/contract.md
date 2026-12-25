@@ -41,7 +41,7 @@
 <!-- S5 id=169 source=AGENTS.md L220 owner=ingestion action=迁 type=契约 -->
 ### L220 · 契约
 
-- **TeX 安全预处理**：只接受单文件 `.tex`（≤5MB），展开无参/单参简单宏，规范 `choices` 结构，锁定 TeX 数学环境（`$...$`、`$$...$$` 等）。
+- **TeX 安全预处理**：只接受单文件 `.tex`（≤5MB；可另附同格式独立答案文档，题目与答案合计 ≤5MB），分别预处理主卷与答案后按“参考答案与解析”合并，展开无参/单参简单宏，规范 `choices` 结构，锁定 TeX 数学环境（`$...$`、`$$...$$` 等）。
 
 <!-- S5 id=172 source=AGENTS.md L223 owner=ingestion action=迁 type=契约 -->
 ### L223 · 契约

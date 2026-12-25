@@ -218,10 +218,36 @@ def upload_batch_images(files: _core.List[_core.UploadFile]=_core.File(...)):
     except (ValueError, OSError, _core.Image.DecompressionBombError) as e:
         return _core.JSONResponse(content={'status': 'error', 'message': f'批量图片上传失败: {str(e)}'}, status_code=400)
 
+def _merge_import_answer_result(tex_result: dict, answer_result: dict, source_format: str) -> None:
+    heading = '# 参考答案与解析' if source_format == 'markdown' else '\\section*{参考答案与解析}'
+    main_source = str(tex_result.get('model_source') or '').rstrip()
+    answer_source = str(answer_result.get('model_source') or '').lstrip()
+    tex_result['model_source'] = f'{main_source}\n\n{heading}\n\n{answer_source}'.strip()
+    target = tex_result.setdefault('diagnostics', {})
+    extra = answer_result.get('diagnostics') or {}
+    for key, value in extra.items():
+        if key in ('source_format', 'question_count_estimate', 'document_body_extracted'):
+            continue
+        if isinstance(value, list):
+            existing = target.get(key)
+            if not isinstance(existing, list):
+                existing = []
+            for item in value:
+                if key == 'warnings' and item == '未找到完整的 document 环境，已按正文片段处理':
+                    continue
+                if item not in existing:
+                    existing.append(item)
+            target[key] = existing
+        elif isinstance(value, int) and not isinstance(value, bool):
+            target[key] = int(target.get(key) or 0) + value
+    target['model_characters'] = len(tex_result['model_source'])
+
 @router.post('/api/ai/parse-paper')
-def ai_parse_paper(latex_content: str=_core.Form(...), paper_title: str=_core.Form(''), image_mapping_json: str=_core.Form('{}'), generate_answers: str=_core.Form('false'), source_format: str=_core.Form('tex'), course_id: str=_core.Form('cn_hs_math'), curriculum_id: _core.Optional[str]=_core.Form(None), expected_version_code: _core.Optional[str]=_core.Form(None)):
+def ai_parse_paper(latex_content: str=_core.Form(...), answer_content: str=_core.Form(''), paper_title: str=_core.Form(''), image_mapping_json: str=_core.Form('{}'), generate_answers: str=_core.Form('false'), source_format: str=_core.Form('tex'), course_id: str=_core.Form('cn_hs_math'), curriculum_id: _core.Optional[str]=_core.Form(None), expected_version_code: _core.Optional[str]=_core.Form(None)):
     if not isinstance(latex_content, str):
         latex_content = ''
+    if not isinstance(answer_content, str):
+        answer_content = ''
     if not isinstance(paper_title, str):
         paper_title = ''
     if not isinstance(image_mapping_json, str):
@@ -254,7 +280,14 @@ def ai_parse_paper(latex_content: str=_core.Form(...), paper_title: str=_core.Fo
     except Exception:
         image_mapping = {}
     try:
-        tex_result = _core.prepare_markdown_source(latex_content) if source_format == 'markdown' else _core.prepare_tex_source(latex_content)
+        if answer_content.strip() and not latex_content.strip():
+            return _core.JSONResponse(content={'status': 'error', 'message': '请先提供题目文档，再解析独立答案文档。'}, status_code=400)
+        if len(latex_content.encode('utf-8', errors='ignore')) + len(answer_content.encode('utf-8', errors='ignore')) > _core.MAX_TEX_BYTES:
+            return _core.JSONResponse(content={'status': 'error', 'message': f'题目与答案源码合计过大，请控制在 {_core.MAX_TEX_BYTES // (1024 * 1024)}MB 以内。'}, status_code=413)
+        prepare_source = _core.prepare_markdown_source if source_format == 'markdown' else _core.prepare_tex_source
+        tex_result = prepare_source(latex_content)
+        if answer_content.strip():
+            _merge_import_answer_result(tex_result, prepare_source(answer_content), source_format)
         tex_diagnostics = tex_result['diagnostics']
         model_source, math_locks = _core.lock_visible_math(tex_result['model_source'], ('MD_' if source_format == 'markdown' else 'TEX_') + _core.uuid.uuid4().hex[:16], literal_ranges=_core.markdown_literal_ranges(tex_result['model_source']) if source_format == 'markdown' else ())
         tex_diagnostics['math_locks_created'] = len(math_locks)

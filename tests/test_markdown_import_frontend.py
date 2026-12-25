@@ -59,6 +59,7 @@ class Element extends EventTarget {
 }
 const document={getElementById:id=>elements.get(id)||null};
 for (const id of ['texDropzone','texFileInput','texFileName','texFileIcon','importLatexContent',
+  'importAnswerSourceInput','importAnswerSourceStatus','clearImportAnswerSource',
   'importPaperTitle','importSourceFormat','importSourceLabel','importImagesLabel','importImagesHint',
   'importMarkdownNote','importSourceDetails','importFileSummary','texImagesSection','runParseBtn',
   'pdfPageRangeContainer','pdfPageRange','docxVerificationContainer','importPlaceholder',
@@ -66,7 +67,8 @@ for (const id of ['texDropzone','texFileInput','texFileName','texFileIcon','impo
   'importLoadingText','importProgressBarContainer','importWorkspaceSection',
   'importCenterDropOverlay']) elements.set(id,new Element());
 const el=id=>document.getElementById(id);
-const window={currentPdfFile:null,currentDocxFile:null,currentTexReadToken:null};
+const window={currentPdfFile:null,currentDocxFile:null,currentTexReadToken:null,
+  currentImportAnswerSource:null,currentAnswerReadToken:null};
 const localStorage={getItem:()=>''};
 const toasts=[],logs=[],requests=[];
 const showToast=message=>toasts.push(message);
@@ -87,6 +89,7 @@ function file(name,text='题 1. 计算 $x+1$，比例 50%。') {
   const value=new Blob([text]); Object.defineProperty(value,'name',{value:name}); return value;
 }
 function select(value) { el('texFileInput').files=[value];el('texFileInput').dispatchEvent(new Event('change')); }
+function selectAnswer(value) { el('importAnswerSourceInput').files=[value];el('importAnswerSourceInput').dispatchEvent(new Event('change')); }
 function format(value) { el('importSourceFormat').value=value;el('importSourceFormat').dispatchEvent(new Event('change')); }
 function success(request,source,title='') {
   request.resolve({ok:true,json:async()=>({status:'success',source,title,diagnostics:{warnings:[]}})});
@@ -232,6 +235,53 @@ const scenarios={
     assert.equal(requests.at(-1).options.body.get('source_format'),'tex');
     requests.at(-1).resolve({ok:true,json:async()=>({status:'success',questions:[]})});await flush();
   },
+  async separate_answer_document_is_sent_separately_and_bound_to_matching_format() {
+    select(file('questions.md','# 试卷\n\n1. 求 $x+1$。'));await flush();
+    success(requests.at(-1),'# 试卷\n\n1. 求 $x+1$。');await flush();
+    selectAnswer(file('answers.md','1. $2$，因为 $x=1$。'));await flush();
+    assert.equal(window.currentImportAnswerSource.format,'markdown');
+    assert.match(el('importAnswerSourceStatus').textContent,/answers\.md/);
+    runAIPaperParse();await flush();
+    const parse=requests.at(-1);
+    assert.equal(parse.url,'/api/ai/parse-paper');
+    assert.equal(parse.options.body.get('latex_content'),'# 试卷\n\n1. 求 $x+1$。');
+    assert.equal(parse.options.body.get('answer_content'),'1. $2$，因为 $x=1$。');
+    parse.resolve({ok:true,json:async()=>({status:'success',questions:[]})});await flush();
+
+    selectAnswer(file('wrong.tex','\\section*{答案}'));await flush();
+    assert.equal(window.currentImportAnswerSource,null);
+    assert.match(toasts.at(-1),/需与当前试卷同为/);
+  },
+  async changing_main_source_and_reset_clear_answer_document() {
+    select(file('questions.tex','\\title{题目}\n\\begin{document}题 1\\end{document}'));await flush();
+    success(requests.at(-1),'\\title{题目}\n\\begin{document}题 1\\end{document}');await flush();
+    selectAnswer(file('answers.tex','\\section*{参考答案}1. $2$'));await flush();
+    assert.ok(window.currentImportAnswerSource);
+    select(file('replacement.tex','新题目'));await flush();
+    assert.equal(window.currentImportAnswerSource,null);
+    assert.equal(el('importAnswerSourceInput').value,'');
+
+    selectAnswer(file('answers.tex','\\section*{参考答案}'));await flush();
+    assert.ok(window.currentImportAnswerSource);
+    clearAllImportInputs();
+    assert.equal(window.currentImportAnswerSource,null);
+    assert.equal(el('importAnswerSourceStatus').textContent,'尚未选择答案文档。');
+  },
+  async reset_discards_a_late_answer_document_read() {
+    select(file('questions.md','# 题目'));await flush();
+    success(requests.at(-1),'# 题目');await flush();
+    let resolveBuffer;
+    const pending=file('late.md');
+    pending.arrayBuffer=()=>new Promise(resolve=>{resolveBuffer=resolve;});
+    selectAnswer(pending);
+    assert.ok(window.currentAnswerReadToken);
+    clearAllImportInputs();
+    resolveBuffer(new TextEncoder().encode('迟到的答案内容').buffer);
+    await flush();
+    assert.equal(window.currentImportAnswerSource,null);
+    assert.equal(window.currentAnswerReadToken,null);
+    assert.equal(el('importAnswerSourceStatus').textContent,'尚未选择答案文档。');
+  },
 };
 scenarios[process.argv[2]]().catch(error=>{console.error(error);process.exitCode=1;});
 """
@@ -245,6 +295,9 @@ scenarios[process.argv[2]]().catch(error=>{console.error(error);process.exitCode
     "binary_selection_rejects_old_text", "reset_rejects_pending_local_decode",
     "format_change_rejects_pending_local_decode", "manual_edit_rejects_precheck",
     "markdown_fallback_and_parse_format",
+    "separate_answer_document_is_sent_separately_and_bound_to_matching_format",
+    "changing_main_source_and_reset_clear_answer_document",
+    "reset_discards_a_late_answer_document_read",
 ])
 def test_markdown_import_runtime(markdown_import_script, scenario):
     node = shutil.which("node")
