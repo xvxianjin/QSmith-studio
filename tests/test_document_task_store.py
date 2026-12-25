@@ -30,6 +30,31 @@ def test_restart_keeps_checkpoint_and_requires_explicit_resume(tmp_path):
         recovered.shutdown()
 
 
+def test_answer_source_round_trips_and_is_removed_with_task(tmp_path):
+    store = DocumentTaskStore(tmp_path)
+    manager = DurableDocumentTasks(store=store, max_workers=1, max_queue=0)
+    main = store.source("answer-source-task", b"main-paper")
+    answer = store.answer_source("answer-source-task", b"separate-answer")
+    manager.create(
+        "answer-source-task",
+        document_type="docx",
+        document_input={**main, "answer_source": {**answer, "filename": "answers.pdf"}},
+    )
+    manager.shutdown()
+
+    recovered = DurableDocumentTasks(store=store, max_workers=1, max_queue=0)
+    try:
+        assert store.has_source("answer-source-task")
+        assert store.has_answer_source("answer-source-task")
+        assert store.source("answer-source-task") == b"main-paper"
+        assert store.answer_source("answer-source-task") == b"separate-answer"
+        recovered.remove("answer-source-task")
+        assert not store.has_source("answer-source-task")
+        assert not store.has_answer_source("answer-source-task")
+    finally:
+        recovered.shutdown()
+
+
 def test_cancel_before_upload_creation_survives_restart(tmp_path):
     store = DocumentTaskStore(tmp_path)
     manager = DurableDocumentTasks(store=store, max_workers=1, max_queue=0)

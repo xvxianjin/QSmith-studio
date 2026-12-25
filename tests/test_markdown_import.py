@@ -53,7 +53,7 @@ def _question(content, answer="", **extra):
 
 def _parse(client, headers, monkeypatch, source, questions, *, mapping=None,
            source_format="markdown", inspect_request=None, generate_answers=False,
-           answer_content=""):
+           answer_content="", answer_file=None):
     """Mock only the provider boundary; exercise actual parsing and reconciliation."""
     from qsmith.ai import ai_http
 
@@ -86,7 +86,10 @@ def _parse(client, headers, monkeypatch, source, questions, *, mapping=None,
         form["source_format"] = source_format
     if answer_content:
         form["answer_content"] = answer_content
-    response = client.post("/api/ai/parse-paper", data=form, headers=headers)
+    request_kwargs = {"data": form, "headers": headers}
+    if answer_file is not None:
+        request_kwargs["files"] = {"answer_file": answer_file}
+    response = client.post("/api/ai/parse-paper", **request_kwargs)
     assert response.status_code == 200, response.text
     assert len(calls) == 1, "Splitting extracts original answers in a single request"
     return response.json()
@@ -236,6 +239,30 @@ def test_markdown_answer_from_separate_document_section_is_retained(client, head
     assert question["answer_markdown"] == "$2$，因为 $x=1$。"
     assert question["source"] == ""
     assert not question.get("source_review", {}).get("required")
+
+
+def test_binary_answer_file_is_extracted_and_matched_by_source_number(client, headers, monkeypatch):
+    import qsmith.app as main
+
+    monkeypatch.setattr(
+        main,
+        "_extract_answer_document_text",
+        lambda *_args, **_kwargs: "1. 独立答案 $2$\n2. 其他答案",
+    )
+    data = _parse(
+        client,
+        headers,
+        monkeypatch,
+        "1. 已知 $x=1$，求 $x+1$。",
+        [_question("已知 $x=1$，求 $x+1$。", source_number=1)],
+        source_format="markdown",
+        answer_file=("answers.pdf", b"%PDF-1.4\n", "application/pdf"),
+    )
+    question = data["questions"][0]
+    assert question["answer_markdown"] == "独立答案 $2$"
+    report = data["tex_diagnostics"]["independent_answer_document"]
+    assert report["status"] == "partial"
+    assert report["matched"] == 1
 
 
 def test_markdown_answer_without_origin_marker_keeps_source_review(client, headers, monkeypatch):

@@ -242,8 +242,49 @@ def _merge_import_answer_result(tex_result: dict, answer_result: dict, source_fo
             target[key] = int(target.get(key) or 0) + value
     target['model_characters'] = len(tex_result['model_source'])
 
+
+def _read_import_answer_document(file):
+    if file is None:
+        return None, ''
+    filename = str(file.filename or '')
+    lower_name = filename.lower()
+    if lower_name.endswith('.tex'):
+        limit, message = _core.MAX_TEX_BYTES, '独立答案 TeX 文件过大。'
+    elif lower_name.endswith('.md'):
+        limit, message = _core.MAX_MARKDOWN_BYTES, '独立答案 Markdown 文件过大。'
+    elif lower_name.endswith('.pdf'):
+        limit, message = _core.MAX_PDF_BYTES, '独立答案 PDF 文件过大。'
+    elif lower_name.endswith(('.docx', '.doc')):
+        limit, message = _core.MAX_PDF_BYTES, '独立答案 Word 文件过大。'
+    else:
+        raise _core.HTTPException(
+            status_code=400,
+            detail='独立答案文档仅支持 .tex、.md、.pdf、.docx 和 .doc。',
+        )
+    try:
+        content = _core.read_stream_limited(file.file, limit)
+    except _core.UploadTooLargeError as exc:
+        raise _core.HTTPException(status_code=413, detail=message) from exc
+    if not content:
+        raise _core.HTTPException(status_code=400, detail='独立答案文档为空。')
+    if lower_name.endswith('.pdf') and not content.lstrip().startswith(b'%PDF-'):
+        raise _core.HTTPException(status_code=400, detail='独立答案文件内容不是有效的 PDF 文档。')
+    if lower_name.endswith('.docx') and not content.startswith(b'PK\x03\x04'):
+        raise _core.HTTPException(status_code=400, detail='独立答案文件内容不是有效的 Word DOCX 压缩包。')
+    if lower_name.endswith('.doc'):
+        from qsmith.ingestion.word import doc_convert
+        if not doc_convert.is_supported_legacy_doc_bytes(content):
+            raise _core.HTTPException(status_code=400, detail='独立答案文件内容不是有效的 Word (.doc) 文档。')
+        if not doc_convert.is_docx_bytes(content) and doc_convert.find_doc_converter() is None:
+            raise _core.HTTPException(
+                status_code=400,
+                detail='当前环境未找到 Microsoft Word 或 LibreOffice，无法转换旧版独立答案 .doc 文件。',
+            )
+    return content, filename
+
+
 @router.post('/api/ai/parse-paper')
-def ai_parse_paper(latex_content: str=_core.Form(...), answer_content: str=_core.Form(''), paper_title: str=_core.Form(''), image_mapping_json: str=_core.Form('{}'), generate_answers: str=_core.Form('false'), source_format: str=_core.Form('tex'), course_id: str=_core.Form('cn_hs_math'), curriculum_id: _core.Optional[str]=_core.Form(None), expected_version_code: _core.Optional[str]=_core.Form(None)):
+def ai_parse_paper(latex_content: str=_core.Form(...), answer_content: str=_core.Form(''), answer_file: _core.Optional[_core.UploadFile]=_core.File(None), paper_title: str=_core.Form(''), image_mapping_json: str=_core.Form('{}'), generate_answers: str=_core.Form('false'), source_format: str=_core.Form('tex'), course_id: str=_core.Form('cn_hs_math'), curriculum_id: _core.Optional[str]=_core.Form(None), expected_version_code: _core.Optional[str]=_core.Form(None)):
     if not isinstance(latex_content, str):
         latex_content = ''
     if not isinstance(answer_content, str):
@@ -264,6 +305,21 @@ def ai_parse_paper(latex_content: str=_core.Form(...), answer_content: str=_core
         expected_version_code = None
     if source_format not in ('tex', 'markdown'):
         return _core.JSONResponse(content={'status': 'error', 'message': '源码格式仅支持 tex 或 markdown。'}, status_code=400)
+    answer_file_bytes, answer_file_name = _read_import_answer_document(answer_file)
+    if answer_content.strip() and answer_file_bytes is not None:
+        return _core.JSONResponse(content={'status': 'error', 'message': '一次只能提供一份独立答案文档。'}, status_code=400)
+    answer_file_prepared = False
+    if answer_file_bytes is not None:
+        lower_answer_name = answer_file_name.lower()
+        same_text_format = (
+            (source_format == 'tex' and lower_answer_name.endswith('.tex'))
+            or (source_format == 'markdown' and lower_answer_name.endswith('.md'))
+        )
+        if same_text_format:
+            decoder = (_core.decode_and_prepare_markdown if source_format == 'markdown'
+                       else _core.decode_and_prepare_tex)
+            answer_content = str(decoder(answer_file_bytes).get('source') or '')
+            answer_file_prepared = True
     generate_answers_bool = generate_answers.lower() in ('true', '1', 'yes')
     parse_model = _core.os.getenv('PREFER_PARSE_MODEL') or _core.os.getenv('DEEPSEEK_PARSE_MODEL', 'deepseek-flash')
     provider = _core.resolve_text_provider(parse_model)
@@ -288,6 +344,13 @@ def ai_parse_paper(latex_content: str=_core.Form(...), answer_content: str=_core
         tex_result = prepare_source(latex_content)
         if answer_content.strip():
             _merge_import_answer_result(tex_result, prepare_source(answer_content), source_format)
+        answer_document_text = None
+        if answer_file_bytes is not None and not answer_file_prepared:
+            answer_document_text = _core._extract_answer_document_text(
+                answer_file_bytes,
+                answer_file_name,
+                task_id=f"text-{_core.uuid.uuid4().hex[:12]}",
+            )
         tex_diagnostics = tex_result['diagnostics']
         model_source, math_locks = _core.lock_visible_math(tex_result['model_source'], ('MD_' if source_format == 'markdown' else 'TEX_') + _core.uuid.uuid4().hex[:16], literal_ranges=_core.markdown_literal_ranges(tex_result['model_source']) if source_format == 'markdown' else ())
         tex_diagnostics['math_locks_created'] = len(math_locks)
@@ -330,6 +393,14 @@ def ai_parse_paper(latex_content: str=_core.Form(...), answer_content: str=_core
         tex_diagnostics.update(lock_report)
         tex_diagnostics['warnings'] = previous_warnings + lock_report.get('warnings', [])
         _core.finalize_source_answers(parsed_questions, tex_result['model_source'])
+        if answer_document_text:
+            _core._apply_independent_answer_document(
+                parsed_questions,
+                answer_document_text,
+                answer_file_name,
+                diagnostics=tex_diagnostics,
+                model_config=parse_model,
+            )
         tex_diagnostics['source_review_count'] = sum((bool(q.get('source_review', {}).get('required')) for q in parsed_questions))
         tex_diagnostics['question_count_actual'] = len(parsed_questions)
         estimated_count = tex_diagnostics.get('question_count_estimate', 0)
@@ -454,7 +525,7 @@ def document_source_pages(payload: dict):
         return _core.JSONResponse(content={'status': 'error', 'message': '原文档页面渲染失败，请稍后重试。'}, status_code=500)
 
 @router.post('/api/upload/pdf-task')
-def upload_pdf_task(file: _core.UploadFile=_core.File(...), generate_answers: str=_core.Form('false'), page_range: _core.Optional[str]=_core.Form(None), pdf_strategy: str=_core.Form('native_preferred'), pdf_verify_suspicions: bool=_core.Form(True), client_request_id: str=_core.Form(''), paper_title: str=_core.Form(''), whole_page_ocr_dpi: int=_core.Form(150), pdf_mineru_figures: str=_core.Form('system'), pdf_ocr_engine: str=_core.Form('existing'), pdf_parse_model: str=_core.Form(''), course_id: str=_core.Form('cn_hs_math'), curriculum_id: _core.Optional[str]=_core.Form(None)):
+def upload_pdf_task(file: _core.UploadFile=_core.File(...), answer_file: _core.Optional[_core.UploadFile]=_core.File(None), generate_answers: str=_core.Form('false'), page_range: _core.Optional[str]=_core.Form(None), pdf_strategy: str=_core.Form('native_preferred'), pdf_verify_suspicions: bool=_core.Form(True), client_request_id: str=_core.Form(''), paper_title: str=_core.Form(''), whole_page_ocr_dpi: int=_core.Form(150), pdf_mineru_figures: str=_core.Form('system'), pdf_ocr_engine: str=_core.Form('existing'), pdf_parse_model: str=_core.Form(''), course_id: str=_core.Form('cn_hs_math'), curriculum_id: _core.Optional[str]=_core.Form(None)):
     try:
         from qsmith.ingestion.pdf.mineru_api import mineru_api_token
         course = _core.require_question_course(course_id)
@@ -482,6 +553,7 @@ def upload_pdf_task(file: _core.UploadFile=_core.File(...), generate_answers: st
             return _core.JSONResponse(content={'status': 'error', 'message': f'PDF 文件过大，请上传 {_core.MAX_PDF_BYTES // (1024 * 1024)}MB 以内的试卷文件！'}, status_code=413)
         if not content.lstrip().startswith(b'%PDF-'):
             return _core.JSONResponse(content={'status': 'error', 'message': '文件内容不是有效的 PDF 文档！'}, status_code=400)
+        answer_bytes, answer_filename = _read_import_answer_document(answer_file)
         options = dict(generate_answers=generate_answers_bool, page_range=page_range, pdf_strategy=pdf_strategy, pdf_verify_suspicions=bool(pdf_verify_suspicions) if pdf_strategy == 'layout_aware' else False, paper_title=paper_title.strip(), course_id=course['id'], curriculum_id=resolved_curriculum)
         visual_options = {}
         if whole_page_ocr_dpi != 150:
@@ -495,14 +567,16 @@ def upload_pdf_task(file: _core.UploadFile=_core.File(...), generate_answers: st
         options.update(visual_options)
         visual_options.update(course_id=course['id'], curriculum_id=resolved_curriculum)
         worker = _core.partial(_core.run_pdf_parsing_task, **visual_options)
-        return _core._queue_document_upload(content, filename, 'pdf', client_request_id, options, worker, (generate_answers_bool, page_range, pdf_strategy, options['pdf_verify_suspicions']))
+        queue_kwargs = ({'answer_bytes': answer_bytes, 'answer_filename': answer_filename}
+                        if answer_bytes is not None else {})
+        return _core._queue_document_upload(content, filename, 'pdf', client_request_id, options, worker, (generate_answers_bool, page_range, pdf_strategy, options['pdf_verify_suspicions']), **queue_kwargs)
     except _core.HTTPException:
         raise
     except Exception as e:
         return _core.JSONResponse(content={'status': 'error', 'message': f'创建 PDF 解析任务失败: {str(e)}'}, status_code=500)
 
 @router.post('/api/upload/docx-task')
-def upload_docx_task(file: _core.UploadFile=_core.File(...), generate_answers: str=_core.Form('false'), docx_verify_suspicions: str=_core.Form('true'), client_request_id: str=_core.Form(''), paper_title: str=_core.Form(''), course_id: str=_core.Form('cn_hs_math'), curriculum_id: _core.Optional[str]=_core.Form(None)):
+def upload_docx_task(file: _core.UploadFile=_core.File(...), answer_file: _core.Optional[_core.UploadFile]=_core.File(None), generate_answers: str=_core.Form('false'), docx_verify_suspicions: str=_core.Form('true'), client_request_id: str=_core.Form(''), paper_title: str=_core.Form(''), course_id: str=_core.Form('cn_hs_math'), curriculum_id: _core.Optional[str]=_core.Form(None)):
     try:
         course = _core.require_question_course(course_id)
         resolved_curriculum = _core.require_course_curriculum_version(None, course, curriculum_id)
@@ -528,8 +602,11 @@ def upload_docx_task(file: _core.UploadFile=_core.File(...), generate_answers: s
                     content={'status': 'error', 'message': '当前环境未找到 Microsoft Word 或 LibreOffice，无法转换旧版 .doc 文件，请先在 Word/WPS 中另存为 .docx 后再导入。'},
                     status_code=400,
                 )
+        answer_bytes, answer_filename = _read_import_answer_document(answer_file)
         options = dict(generate_answers=generate_answers_bool, docx_verify_suspicions=docx_verify_suspicions.lower() in ('true', '1', 'yes'), paper_title=paper_title.strip(), course_id=course['id'], curriculum_id=resolved_curriculum)
-        return _core._queue_document_upload(content, filename, 'docx', client_request_id, options, _core.run_docx_parsing_task, (generate_answers_bool, options['docx_verify_suspicions']), function_kwargs={'course_id': course['id'], 'curriculum_id': resolved_curriculum})
+        queue_kwargs = ({'answer_bytes': answer_bytes, 'answer_filename': answer_filename}
+                        if answer_bytes is not None else {})
+        return _core._queue_document_upload(content, filename, 'docx', client_request_id, options, _core.run_docx_parsing_task, (generate_answers_bool, options['docx_verify_suspicions']), function_kwargs={'course_id': course['id'], 'curriculum_id': resolved_curriculum}, **queue_kwargs)
     except _core.HTTPException:
         raise
     except Exception as e:
@@ -580,6 +657,15 @@ def resume_document_task(task_id: str):
     optional = _core.PDF_OPTIONAL_SETTINGS if source.get('document_type') == 'pdf' else frozenset()
     if source.get('document_type') not in {'pdf', 'docx'} or not isinstance(options, dict) or set(options) - optional not in (option_names, course_option_names) or (not isinstance(source.get('filename'), str)) or ('course_id' in options and (not isinstance(options.get('course_id'), str))) or ('curriculum_id' in options and (not isinstance(options.get('curriculum_id'), str))):
         raise _core.HTTPException(status_code=409, detail='原文档解析设置不完整，请重新上传。')
+    answer_source = source.get('answer_source')
+    if answer_source is not None and (
+            not isinstance(answer_source, dict)
+            or not isinstance(answer_source.get('filename'), str)
+            or not isinstance(answer_source.get('sha256'), str)
+            or type(answer_source.get('bytes')) is not int):
+        raise _core.HTTPException(status_code=409, detail='独立答案文档记录不完整，请重新上传。')
+    if not _core._document_answer_source_available(task_id, task):
+        raise _core.HTTPException(status_code=409, detail='独立答案文档已不可用，请重新上传。')
     if type(options.get('generate_answers')) is not bool or not isinstance(options.get('paper_title'), str) or (source['document_type'] == 'pdf' and (type(options.get('pdf_verify_suspicions')) is not bool or options.get('pdf_strategy') not in _core.PDF_STRATEGIES or type(options.get('whole_page_ocr_dpi', 150)) is not int or (options.get('whole_page_ocr_dpi', 150) not in {150, 300}) or (options.get('pdf_mineru_figures', 'system') not in _core.PDF_MINERU_FIGURE_MODES) or (options.get('pdf_ocr_engine', 'existing') not in _core.PDF_OCR_ENGINES) or (not _core._valid_pdf_split_model(options.get('pdf_parse_model', ''))) or (options.get('page_range') is not None and (not isinstance(options['page_range'], str))))) or (source['document_type'] == 'docx' and type(options.get('docx_verify_suspicions')) is not bool):
         raise _core.HTTPException(status_code=409, detail='原文档解析设置无效，请重新上传。')
     resume_course = _core.require_question_course(options.get('course_id') or 'cn_hs_math')
