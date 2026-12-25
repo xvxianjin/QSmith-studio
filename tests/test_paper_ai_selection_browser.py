@@ -29,11 +29,16 @@ def test_ai_selection_controls_retain_scope_and_stay_outside_exam(browser, width
           return new Response(JSON.stringify({status:'success',data:[{key:'mock2025',title:'2025年合成参考卷 <字面文本>',
             year:2025,question_count:19,type_counts:{single_choice:8},completeness_note:'合成测试范围'}]}),{status:200});
         }
-        if(url==='/api/paper/ai-select'){
+        if(url==='/api/paper/agent'){
           window.__selectionCalls++;window.__selectionPayload=JSON.parse(options.body);
-          return new Response(JSON.stringify({status:'success',data:[questions[0]],fallback:true,
-            ai_analysis:'合成选题依据：参考阶梯；课标参考为合成条目，书内第42页，PDF第45页。此段只在管理区显示。',warnings:['当前范围可用题不足设置题量。'],
-            selection_summary:{requested:2,selected:1,shortfall:1},reference_profile:{enabled:true,references:[{title:'2025年合成参考卷'}]}}),{status:200});
+          return new Response(JSON.stringify({status:'success',applied:true,action:'rebuild',data:[questions[0]],fallback:true,
+            assistant_message:'已按你的要求组好 1 道题（单选1）；目标新增 2 道，实际新增 1 道。此段只在管理区显示。',
+            warnings:['当前范围可用题不足设置题量。'],
+            paper_plan:{title:'合成物理练习卷',subtitle:'',replace_current:true,
+              questions:[{id:questions[0].id,score:5}],kept_ids:[],added_ids:[questions[0].id],
+              removed_ids:[],final_count:1,total_score:5},
+            selection_summary:{requested:2,selected:1,shortfall:1},
+            reference_profile:{enabled:true,references:[{title:'2025年合成参考卷'}]}}),{status:200});
         }
         return actualFetch(url,options);
       };
@@ -89,6 +94,7 @@ def test_ai_selection_controls_retain_scope_and_stay_outside_exam(browser, width
     browser.command("click", "#togglePaperAiBtn")
     assert browser.evaluate("document.getElementById('paperAdvancedFilters').hidden && document.getElementById('paperFilterConditions').children.length===2")
     browser.command("wait", "--fn", "PaperStore.aiReferenceLoaded&&!PaperStore.aiReferenceLoading")
+    browser.command("click", ".paper-agent-settings > summary")
     browser.command("fill", "#paperAiPromptInput", "函数专题，重视基础与迁移")
     browser.command("fill", "#paperAiLimitInput", "2")
     browser.command("select", "#paperAiReferenceKey", "mock2025")
@@ -99,7 +105,7 @@ def test_ai_selection_controls_retain_scope_and_stay_outside_exam(browser, width
       const ids=['paperAiPromptInput','paperAiLimitInput','paperAiReferenceMode','paperAiReferenceKey','paperAiSelectBtn'];
       return {values:ids.slice(0,4).map(id=>document.getElementById(id).value),calls:__referenceCalls,
         help:document.querySelector('#paperAiDetails .paper-ai-help').textContent,
-        inputCount:document.querySelectorAll('#paperAiDetails input,#paperAiDetails select').length,
+        inputCount:document.querySelectorAll('#paperAiDetails input,#paperAiDetails textarea,#paperAiDetails select').length,
         overflow:document.documentElement.scrollWidth>innerWidth+1,
         controls:ids.map(id=>{const rect=document.getElementById(id).getBoundingClientRect();return {id,left:rect.left,right:rect.right};})};
     })()""")
@@ -109,17 +115,27 @@ def test_ai_selection_controls_retain_scope_and_stay_outside_exam(browser, width
     assert all(control["left"] >= -1 and control["right"] <= width + 1 for control in observed["controls"])
     browser.command("scrollintoview", "#paperAiSelectBtn")
     browser.command("click", "#paperAiSelectBtn")
-    browser.command("wait", "--fn", "__selectionCalls===1&&!PaperStore.aiSelectionBusy&&PaperStore.cart.length===1")
-    selected = browser.evaluate("({payload:__selectionPayload,analysis:PaperStore.meta.ai_analysis,body:[...document.querySelectorAll('#a4PaperPreviewSheet .a4-paper-sheet')].map(node=>node.textContent).join('')})")
+    browser.command("wait", "--fn", "__selectionCalls===1&&!PaperStore.agentBusy&&PaperStore.cart.length===1")
+    selected = browser.evaluate(r"""({
+      payload:__selectionPayload,
+      analysis:PaperStore.meta.ai_analysis,
+      messages:[...document.querySelectorAll('#paperAgentMessages .paper-agent-message')].map(node=>node.textContent),
+      body:[...document.querySelectorAll('#a4PaperPreviewSheet .a4-paper-sheet')].map(node=>node.textContent).join('')
+    })""")
     assert selected["payload"]["limit"] == 2 and selected["payload"]["exclude_ids"] == []
     assert selected["payload"]["reference_key"] == "mock2025"
+    assert selected["payload"]["message"] == "函数专题，重视基础与迁移"
+    assert selected["payload"]["current_paper"]["questions"] == []
+    assert selected["payload"]["current_paper"]["paper_type"] == "exam"
     assert selected["payload"]["search_rules"] == [
         {"field": "answer_markdown", "operator": "include", "keyword": "换元"},
         {"field": "source", "operator": "exclude", "keyword": "旧卷"},
     ]
-    assert "新增 1 / 2" in selected["analysis"] and "可用题不足" in selected["analysis"]
-    assert "书内第42页" in selected["analysis"] and "课标参考" not in selected["body"]
-    assert "智能选题浏览器测试" in selected["body"] and "合成选题依据" not in selected["body"]
+    assert "实际新增 1 道" in selected["analysis"] and "可用题不足" in selected["analysis"]
+    assert any("函数专题，重视基础与迁移" in item for item in selected["messages"])
+    assert any("已按你的要求组好" in item for item in selected["messages"])
+    assert "类课标参考" not in selected["body"] and "管理区显示" not in selected["body"]
+    assert "智能选题浏览器测试" in selected["body"]
     browser.command("click", "#paperFilterConditions .is-exclusion")
     browser.command("wait", "--fn", "PaperStore.streamPagination.all.total===2")
     assert browser.evaluate("PaperStore.cart.map(q=>q.id)") == [selected_id]

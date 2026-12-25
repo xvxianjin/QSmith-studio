@@ -10,6 +10,9 @@
     // Local Storage Keys
     const STORAGE_KEY_CART = 'qsmith_paper_cart';
     const STORAGE_KEY_META = 'qsmith_paper_meta';
+    const STORAGE_KEY_AGENT_CONVERSATION = 'qsmith_paper_agent_conversation';
+    const PAPER_AGENT_HISTORY_LIMIT = 30;
+    const PAPER_AGENT_MESSAGE_LIMIT = 80;
     const PAPER_STREAM_PAGE_SIZE = 15;
     const PAPER_QUESTION_CACHE_LIMIT = 120;
     const PHYSICS_PAPER_TYPES = Object.freeze([
@@ -60,7 +63,7 @@
         isFilterCollapsed: true,
         keywordRules: [],
         aiSelectionPrompt: '',
-        aiSelectionLimit: 5,
+        aiSelectionLimit: 10,
         aiReferenceMode: 'recent_gaokao',
         aiReferenceKey: '',
         aiSelectionBusy: false,
@@ -68,6 +71,9 @@
         aiReferenceLoaded: false,
         aiReferenceLoading: false,
         aiReferenceError: '',
+        agentMessages: [],
+        agentScopeKey: '',
+        agentBusy: false,
         bankQuestions: [], // Current server-paginated question bank page
         streamPagination: {
             all: { page: 1, total: null, totalPages: 1, loading: false, error: '', retryPage: 1 },
@@ -568,6 +574,101 @@
         } catch (e) { }
     }
 
+    function paperAgentScopeKey() {
+        const active = window.QSmithCourse && window.QSmithCourse.active;
+        const courseId = (active && active.courseId) || document.body.dataset.courseId || '';
+        const curriculumId = (active && active.curriculumId) || window.activeCurriculumVersion || '';
+        return courseId && curriculumId ? `${courseId}:${curriculumId}` : '';
+    }
+
+    function clearPaperAiMetadata() {
+        const meta = window.PaperStore.meta;
+        delete meta.ai_analysis;
+        delete meta.ai_model_used;
+        delete meta.ai_selection_summary;
+        delete meta.ai_reference_profile;
+    }
+
+    function normalizePaperAgentMessages(value) {
+        if (!Array.isArray(value)) return [];
+        return value.filter(message => message && typeof message === 'object'
+            && (message.role === 'user' || message.role === 'assistant')
+            && typeof message.content === 'string'
+            && message.content.trim()
+            && !message.pending)
+            .slice(-PAPER_AGENT_MESSAGE_LIMIT)
+            .map(message => ({
+                id: String(message.id || ''),
+                role: message.role,
+                content: message.content.trim().slice(0, 8000),
+                at: typeof message.at === 'number' ? message.at : Date.now(),
+                error: Boolean(message.error),
+                retryText: typeof message.retryText === 'string' ? message.retryText.slice(0, 4000) : '',
+                plan: message.plan && typeof message.plan === 'object' ? message.plan : null,
+                warnings: Array.isArray(message.warnings)
+                    ? message.warnings.filter(item => typeof item === 'string').slice(0, 20)
+                    : []
+            }));
+    }
+
+    function loadPaperAgentConversation() {
+        try {
+            const raw = JSON.parse(localStorage.getItem(STORAGE_KEY_AGENT_CONVERSATION) || 'null');
+            if (!raw || typeof raw !== 'object') return;
+            const scopeKey = paperAgentScopeKey();
+            if (raw.scopeKey && scopeKey && raw.scopeKey !== scopeKey) return;
+            window.PaperStore.agentMessages = normalizePaperAgentMessages(raw.messages);
+            window.PaperStore.agentScopeKey = typeof raw.scopeKey === 'string'
+                ? raw.scopeKey : scopeKey;
+        } catch (error) {
+            window.PaperStore.agentMessages = [];
+        }
+    }
+
+    function savePaperAgentConversation() {
+        try {
+            const store = window.PaperStore;
+            const messages = normalizePaperAgentMessages(store.agentMessages)
+                .slice(-PAPER_AGENT_MESSAGE_LIMIT);
+            store.agentMessages = messages;
+            store.agentScopeKey = store.agentScopeKey || paperAgentScopeKey();
+            if (!messages.length) {
+                localStorage.removeItem(STORAGE_KEY_AGENT_CONVERSATION);
+                return;
+            }
+            localStorage.setItem(STORAGE_KEY_AGENT_CONVERSATION, JSON.stringify({
+                scopeKey: store.agentScopeKey,
+                messages
+            }));
+        } catch (error) { }
+    }
+
+    function resetPaperAgentConversation() {
+        cancelPaperAgentRequest();
+        const store = window.PaperStore;
+        store.agentMessages = [];
+        store.agentScopeKey = paperAgentScopeKey();
+        clearPaperAiMetadata();
+        saveMetaToStorage();
+        savePaperAgentConversation();
+        if (typeof window.renderPaperAgentConversation === 'function') {
+            window.renderPaperAgentConversation();
+        }
+    }
+
+    function ensurePaperAgentConversationScope() {
+        const scopeKey = paperAgentScopeKey();
+        const store = window.PaperStore;
+        if (scopeKey && store.agentScopeKey && store.agentScopeKey !== scopeKey) {
+            cancelPaperAgentRequest();
+            store.agentMessages = [];
+            clearPaperAiMetadata();
+            saveMetaToStorage();
+            savePaperAgentConversation();
+        }
+        if (scopeKey) store.agentScopeKey = scopeKey;
+    }
+
     function getQuestionFigAlign(q) {
         const defaultAlign = (window.PaperStore.meta.paper_type === 'quiz') ? 'bottom_right' : 'right';
         if (!q) return defaultAlign;
@@ -752,6 +853,7 @@
         if (confirm('确定要清空已加入试卷的所有题目吗？')) {
             window.PaperStore.cart = [];
             saveCartToStorage();
+            resetPaperAgentConversation();
             if (window.PaperStore.activeWorkspace === 'paper') {
                 renderPart3QuestionStream();
                 window.renderPaperCanvas();
@@ -1196,7 +1298,9 @@
         const pagination = window.PaperStore.streamPagination.all;
         Object.assign(pagination, {page:1, total:null, totalPages:1, loading:false, error:'', retryPage:1});
         window.PaperStore.bankQuestions = [];
+        resetPaperAgentConversation();
         renderPart2FilterSection();
+        if (window.PaperStore.activeWorkspace === 'paper') window.renderPaperCanvas();
         fetchBankQuestions(1).then(shouldRender => { if (shouldRender) renderPart3QuestionStream(); });
     };
 
@@ -1601,6 +1705,7 @@
 
     // Render Part 2: Config & 3-Level Cascade Filter Section
     function renderPart2FilterSection() {
+        ensurePaperAgentConversationScope();
         const meta = window.PaperStore.meta;
         const f = window.PaperStore.filters;
         const container = document.getElementById('paperFilterSection');
@@ -1729,14 +1834,25 @@
                     </div>
                 </section>
                 <section id="paperAiDetails" class="paper-configuration-panel paper-ai-details paper-control-section" aria-labelledby="togglePaperAiBtn" ${window.PaperStore.isAiExpanded ? '' : 'hidden'}>
-                    <div class="paper-ai-entry"><input type="text" id="paperAiPromptInput" aria-label="AI选题要求" value="${escapeHtml(window.PaperStore.aiSelectionPrompt || '')}" oninput="window.PaperStore.aiSelectionPrompt = this.value" onkeydown="if(event.key==='Enter'&&!event.isComposing) triggerAiPaperSelect()" class="glass-input" placeholder="例如：函数专题，兼顾基础、迁移与综合应用"><button type="button" id="paperAiSelectBtn" onclick="triggerAiPaperSelect()" aria-busy="${Boolean(window.PaperStore.aiSelectionBusy)}" ${window.PaperStore.aiSelectionBusy ? 'disabled' : ''} class="glass-btn-primary">${window.PaperStore.aiSelectionBusy ? '正在选题…' : '开始选题'}</button></div>
-                    <div class="paper-ai-options">
-                        <label>新增题量<input id="paperAiLimitInput" type="number" min="1" max="30" step="1" value="${escapeHtml(String(window.PaperStore.aiSelectionLimit))}" oninput="window.PaperStore.aiSelectionLimit = this.value" class="glass-input"></label>
-                        <label>风格参考<select id="paperAiReferenceMode" onchange="updatePaperAiReferenceMode(this.value)" class="glass-select"><option value="recent_gaokao" ${window.PaperStore.aiReferenceMode === 'recent_gaokao' ? 'selected' : ''}>近年高考真题</option><option value="none" ${window.PaperStore.aiReferenceMode === 'none' ? 'selected' : ''}>按选题要求</option></select></label>
-                        <label class="paper-ai-reference-field">参考试卷<select id="paperAiReferenceKey" onchange="window.PaperStore.aiReferenceKey = this.value" class="glass-select" ${window.PaperStore.aiReferenceMode === 'none' ? 'disabled' : ''}><option value="">自动参考近年真题</option></select></label>
+                    <div class="paper-agent-heading">
+                        <div><strong>组卷助手</strong><span>理解要求、检索题库，并直接修改右侧试卷</span></div>
+                        <span class="paper-agent-scope-note">多轮对话</span>
                     </div>
-                    <div class="paper-ai-reference-status"><span id="paperAiReferenceStatus" role="status"></span><button type="button" id="paperAiReferenceRetryBtn" onclick="loadPaperReferenceExams(true)" class="glass-btn" hidden>重新加载参考卷</button></div>
-                    <p class="paper-ai-help">在当前筛选范围内新增题目，保留已选题，自动参考相关课标要求。可在要求中说明已学进度；真题用于参考考查方式与难度梯度。明确题数优先，否则使用新增题量。</p>
+                    <div id="paperAgentMessages" class="paper-agent-messages" role="log" aria-live="polite" aria-atomic="false" aria-relevant="additions text" aria-label="组卷对话"></div>
+                    <div class="paper-ai-entry paper-agent-composer">
+                        <textarea id="paperAiPromptInput" rows="2" maxlength="4000" aria-label="向组卷助手说明要求" oninput="window.PaperStore.aiSelectionPrompt = this.value" onkeydown="if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();sendPaperAgentMessage();}" class="glass-input" placeholder="例如：帮我组一份高二物理必修三和选修二第一章综合性练习试卷">${escapeHtml(window.PaperStore.aiSelectionPrompt || '')}</textarea>
+                        <button type="button" id="paperAiSelectBtn" onclick="sendPaperAgentMessage()" aria-busy="${Boolean(window.PaperStore.agentBusy)}" ${window.PaperStore.agentBusy ? 'disabled' : ''} class="glass-btn-primary">${window.PaperStore.agentBusy ? '组卷中…' : '发送'}</button>
+                    </div>
+                    <details class="paper-agent-settings">
+                        <summary>本次组卷设置</summary>
+                        <div class="paper-ai-options">
+                            <label>默认题量<input id="paperAiLimitInput" type="number" min="1" max="60" step="1" value="${escapeHtml(String(window.PaperStore.aiSelectionLimit))}" oninput="window.PaperStore.aiSelectionLimit = this.value" class="glass-input"></label>
+                            <label>风格参考<select id="paperAiReferenceMode" onchange="updatePaperAiReferenceMode(this.value)" class="glass-select"><option value="recent_gaokao" ${window.PaperStore.aiReferenceMode === 'recent_gaokao' ? 'selected' : ''}>近年高考真题</option><option value="none" ${window.PaperStore.aiReferenceMode === 'none' ? 'selected' : ''}>按选题要求</option></select></label>
+                            <label class="paper-ai-reference-field">参考试卷<select id="paperAiReferenceKey" onchange="window.PaperStore.aiReferenceKey = this.value" class="glass-select" ${window.PaperStore.aiReferenceMode === 'none' ? 'disabled' : ''}><option value="">自动参考近年真题</option></select></label>
+                        </div>
+                        <div class="paper-ai-reference-status"><span id="paperAiReferenceStatus" role="status"></span><button type="button" id="paperAiReferenceRetryBtn" onclick="loadPaperReferenceExams(true)" class="glass-btn" hidden>重新加载参考卷</button></div>
+                    </details>
+                    <p class="paper-ai-help">直接告诉助手要组什么卷，或继续要求加题、删题、换题；结果会直接写入当前试卷。现有关键词和筛选仍作为约束，自动参考相关课标要求。</p>
                 </section>
             </div>`;
         const keywordInput = document.getElementById('paperFilterKeyword');
@@ -1746,6 +1862,7 @@
         mountKnowledgePointPicker('paper', document.getElementById('paperKnowledgePointPicker'));
         if (typeof window.renderSubKnowledgeOptions === 'function') window.renderSubKnowledgeOptions('paper', f.sub_knowledge || []);
         renderPaperAiReferenceOptions();
+        renderPaperAgentConversation();
         if (window.PaperStore.isAiExpanded) window.loadPaperReferenceExams();
         refreshPaperFilterSummary();
         document.getElementById('paperFilterScroll').scrollTop = filterScroll;
@@ -2117,11 +2234,622 @@
         }
     };
 
+    let paperAgentRequestInFlight = false;
+    let paperAgentRequestSequence = 0;
+    let paperAgentAbortController = null;
+    let paperAgentMessageSequence = 0;
+
+    function cancelPaperAgentRequest() {
+        paperAgentRequestSequence += 1;
+        if (paperAgentAbortController) {
+            paperAgentAbortController.abort();
+            paperAgentAbortController = null;
+        }
+        paperAgentRequestInFlight = false;
+        window.PaperStore.agentBusy = false;
+        updatePaperAgentComposerState();
+    }
+
+    function paperAgentMessageId(role) {
+        paperAgentMessageSequence += 1;
+        return `${role}-${Date.now()}-${paperAgentMessageSequence}`;
+    }
+
+    function paperAgentSamplePrompts() {
+        const physics = window.QSmithCourse && window.QSmithCourse.active
+            && window.QSmithCourse.active.subject === 'physics';
+        const samples = [
+            physics
+                ? '帮我组一份高二物理必修三和选修二第一章的综合性练习试卷'
+                : '帮我组一份函数专题练习，兼顾基础、易错和综合应用'
+        ];
+        if (window.PaperStore.cart.length) {
+            samples.push('再加两道基础题');
+            samples.push('把最后一道题换掉，难度提高一点');
+        } else {
+            samples.push('基础题、易错题和综合题都要有');
+        }
+        return samples.slice(0, 3);
+    }
+
+    function appendPaperAgentText(parent, tagName, className, text) {
+        const node = document.createElement(tagName);
+        if (className) node.className = className;
+        if (text !== undefined) node.textContent = text;
+        parent.appendChild(node);
+        return node;
+    }
+
+    window.usePaperAgentSample = function (index) {
+        const samples = paperAgentSamplePrompts();
+        const input = document.getElementById('paperAiPromptInput');
+        if (!input || !samples[index]) return;
+        input.value = samples[index];
+        window.PaperStore.aiSelectionPrompt = input.value;
+        input.focus();
+    };
+
+    function paperAgentMessageSignature(message) {
+        return JSON.stringify([
+            message.id || '', message.role, message.content,
+            Boolean(message.error), message.retryText || '',
+            message.plan || null, Array.isArray(message.warnings) ? message.warnings : []
+        ]);
+    }
+
+    function appendPaperAgentEmptyState(container) {
+        const empty = appendPaperAgentText(container, 'div', 'paper-agent-empty');
+        appendPaperAgentText(empty, 'strong', '', '可以直接描述整张试卷，也可以接着改当前试卷。');
+        appendPaperAgentText(empty, 'p', '', '我会确认教材范围、检索题库，并把选好的题直接写入右侧卷面。');
+        const samples = appendPaperAgentText(empty, 'div', 'paper-agent-samples');
+        paperAgentSamplePrompts().forEach((text, index) => {
+            const button = appendPaperAgentText(samples, 'button', 'paper-agent-sample', text);
+            button.type = 'button';
+            button.addEventListener('click', () => window.usePaperAgentSample(index));
+        });
+        return empty;
+    }
+
+    function appendPaperAgentMessageView(container, message) {
+        const article = appendPaperAgentText(
+            container, 'article',
+            `paper-agent-message is-${message.role}${message.error ? ' is-error' : ''}`,
+        );
+        const bubble = appendPaperAgentText(article, 'div', 'paper-agent-bubble');
+        appendPaperAgentText(bubble, 'p', '', message.content);
+        if (message.plan) {
+            const parts = [];
+            if (Number(message.plan.added) > 0) parts.push(`新增 ${Number(message.plan.added)} 题`);
+            if (Number(message.plan.removed) > 0) parts.push(`移除 ${Number(message.plan.removed)} 题`);
+            if (Number.isFinite(Number(message.plan.finalCount))) {
+                parts.push(`当前 ${Number(message.plan.finalCount)} 题`);
+            }
+            if (Number.isFinite(Number(message.plan.totalScore))) {
+                parts.push(`总分 ${Number(message.plan.totalScore)}`);
+            }
+            if (parts.length) {
+                appendPaperAgentText(bubble, 'div', 'paper-agent-result', parts.join(' · '));
+            }
+        }
+        if (Array.isArray(message.warnings) && message.warnings.length) {
+            const warning = appendPaperAgentText(bubble, 'div', 'paper-agent-warnings');
+            appendPaperAgentText(warning, 'strong', '', '提示');
+            const list = appendPaperAgentText(warning, 'ul', '');
+            message.warnings.forEach(item => appendPaperAgentText(list, 'li', '', item));
+        }
+        if (message.error && message.retryText) {
+            const retry = appendPaperAgentText(bubble, 'button', 'paper-agent-retry', '重新发送');
+            retry.type = 'button';
+            retry.addEventListener('click', () => retryPaperAgentMessage(message.id));
+        }
+        return article;
+    }
+
+    function appendPaperAgentPendingView(container) {
+        const pending = appendPaperAgentText(
+            container, 'article', 'paper-agent-message is-assistant is-pending',
+        );
+        const bubble = appendPaperAgentText(pending, 'div', 'paper-agent-bubble');
+        appendPaperAgentText(bubble, 'p', '', '正在理解要求、检索题库并生成试卷…');
+        return pending;
+    }
+
+    window.renderPaperAgentConversation = function () {
+        const container = document.getElementById('paperAgentMessages');
+        if (!container) return;
+        ensurePaperAgentConversationScope();
+        const store = window.PaperStore;
+        const messages = Array.isArray(store.agentMessages) ? store.agentMessages : [];
+        const previousSignatures = Array.isArray(container._qsmithAgentViewSignatures)
+            ? container._qsmithAgentViewSignatures : null;
+        const previousNodes = Array.isArray(container._qsmithAgentViewNodes)
+            ? container._qsmithAgentViewNodes : [];
+        const previousPendingNode = container._qsmithAgentPendingNode || null;
+        const previousEmptyNode = container._qsmithAgentEmptyNode || null;
+        const signatures = messages.map(paperAgentMessageSignature);
+        const savedScrollTop = Number(container.scrollTop) || 0;
+        const wasNearBottom = previousSignatures !== null && (
+            container.scrollHeight - savedScrollTop - (Number(container.clientHeight) || 0) <= 48
+        );
+        const canReuse = Boolean(
+            previousSignatures
+            && previousSignatures.length <= signatures.length
+            && previousNodes.length === previousSignatures.length
+            && previousSignatures.every((value, index) => value === signatures[index])
+            && (!previousPendingNode || typeof previousPendingNode.remove === 'function')
+        );
+        const appendedUser = canReuse && messages.slice(previousSignatures.length)
+            .some(message => message.role === 'user');
+        container._qsmithAgentPendingNode = null;
+
+        if (!messages.length && !store.agentBusy) {
+            container.replaceChildren();
+            container._qsmithAgentEmptyNode = appendPaperAgentEmptyState(container);
+            container._qsmithAgentViewSignatures = [];
+            container._qsmithAgentViewNodes = [];
+        } else {
+            if (previousEmptyNode && typeof previousEmptyNode.remove === 'function') {
+                previousEmptyNode.remove();
+            }
+            container._qsmithAgentEmptyNode = null;
+            let nodes;
+            if (canReuse) {
+                if (previousPendingNode) previousPendingNode.remove();
+                nodes = previousNodes.slice();
+                for (let index = previousSignatures.length; index < messages.length; index += 1) {
+                    nodes.push(appendPaperAgentMessageView(container, messages[index]));
+                }
+            } else {
+                container.replaceChildren();
+                nodes = messages.map(message => appendPaperAgentMessageView(container, message));
+            }
+            container._qsmithAgentViewSignatures = signatures;
+            container._qsmithAgentViewNodes = nodes;
+            if (store.agentBusy) {
+                container._qsmithAgentPendingNode = appendPaperAgentPendingView(container);
+            }
+        }
+        if (store.agentBusy) {
+            if (!container._qsmithAgentPendingNode) {
+                container._qsmithAgentPendingNode = appendPaperAgentPendingView(container);
+            }
+        }
+        if (previousSignatures === null || appendedUser || wasNearBottom) {
+            container.scrollTop = container.scrollHeight;
+        } else {
+            container.scrollTop = savedScrollTop;
+        }
+    };
+
+    function updatePaperAgentComposerState() {
+        const store = window.PaperStore;
+        const button = document.getElementById('paperAiSelectBtn');
+        const input = document.getElementById('paperAiPromptInput');
+        if (button) {
+            button.disabled = Boolean(store.agentBusy);
+            button.setAttribute('aria-busy', String(Boolean(store.agentBusy)));
+            button.textContent = store.agentBusy ? '组卷中…' : '发送';
+        }
+        if (input) input.disabled = Boolean(store.agentBusy);
+    }
+
+    function setPaperAgentBusy(busy) {
+        window.PaperStore.agentBusy = Boolean(busy);
+        updatePaperAgentComposerState();
+        window.renderPaperAgentConversation();
+    }
+
+    function paperAgentHistory(messages = window.PaperStore.agentMessages || []) {
+        const completed = [];
+        let pendingUser = null;
+        messages.forEach(message => {
+            if (!message || message.error || message.pending
+                    || (message.role !== 'user' && message.role !== 'assistant')) {
+                return;
+            }
+            if (message.role === 'user') {
+                pendingUser = { role: 'user', content: message.content };
+                return;
+            }
+            if (pendingUser) {
+                completed.push(pendingUser, {
+                    role: 'assistant', content: message.content,
+                });
+            }
+            pendingUser = null;
+        });
+        return completed.slice(-PAPER_AGENT_HISTORY_LIMIT);
+    }
+
+    function currentPaperAgentSnapshot() {
+        const store = window.PaperStore;
+        return {
+            title: String(store.meta.title || ''),
+            subtitle: String(store.meta.subtitle || ''),
+            paper_type: String(store.meta.paper_type || ''),
+            province_group_id: String(store.meta.province_group_id || ''),
+            questions: store.cart.map(item => {
+                const qid = Number(item.id);
+                const question = store.questionsMap[qid];
+                const rawScore = item.score;
+                let score = Number(rawScore);
+                if (rawScore === null || rawScore === ''
+                        || !Number.isFinite(score) || score < 0 || score > 1000) {
+                    score = question && question.question_type === 'detailed_answer' ? 12 : 5;
+                }
+                const result = { id: qid, score };
+                if (item.solution_space !== undefined && item.solution_space !== null) {
+                    result.solution_space = String(item.solution_space);
+                }
+                return result;
+            })
+        };
+    }
+
+    function getPaperAgentRequest(message, history) {
+        const base = getPaperAiSelectionRequest();
+        return {
+            ...base,
+            prompt: message,
+            message,
+            limit: Number(window.PaperStore.aiSelectionLimit),
+            conversation: history,
+            current_paper: currentPaperAgentSnapshot()
+        };
+    }
+
+    function paperAgentStateSignature() {
+        const store = window.PaperStore;
+        const meta = store.meta || {};
+        return JSON.stringify({
+            scope: paperAgentScopeKey(),
+            version: window.activeCurriculumVersion || null,
+            cart: store.cart,
+            meta: {
+                title: meta.title,
+                subtitle: meta.subtitle,
+                paper_type: meta.paper_type,
+                province_group_id: meta.province_group_id,
+                section_order: meta.section_order,
+                custom_sections: meta.custom_sections,
+                show_notice: meta.show_notice,
+                show_secret: meta.show_secret
+            },
+            filters: store.filters,
+            keywordRules: store.keywordRules,
+            knowledge: KnowledgePointState.filter('paper'),
+            defaultLimit: store.aiSelectionLimit,
+            referenceMode: store.aiReferenceMode,
+            referenceKey: store.aiReferenceKey,
+            workspace: store.activeWorkspace
+        });
+    }
+
+    function applyPaperAgentClearedFilters(data) {
+        const raw = data && data.agent_plan && data.agent_plan.clear_filters;
+        if (!Array.isArray(raw) || !raw.length) return false;
+        const keys = new Set(raw);
+        const store = window.PaperStore;
+        const f = store.filters || {};
+        let changed = false;
+        const clearField = field => {
+            if (f[field] !== '') {
+                f[field] = '';
+                changed = true;
+            }
+        };
+        if (keys.has('curriculum')) {
+            clearField('compulsory');
+            clearField('chapter');
+            clearField('knowledge');
+        }
+        if (keys.has('sub_knowledge')
+                && Array.isArray(f.sub_knowledge) && f.sub_knowledge.length) {
+            f.sub_knowledge = [];
+            changed = true;
+        }
+        for (const field of ['question_type', 'difficulty', 'exam_type', 'topic', 'keyword']) {
+            if (keys.has(field)) clearField(field);
+        }
+        if (keys.has('search_rules') && (store.keywordRules || []).length) {
+            store.keywordRules = [];
+            changed = true;
+        }
+        if (keys.has('knowledge_points')) {
+            const current = KnowledgePointState.filter('paper');
+            if ((current.knowledge_point_codes || []).length
+                    || current.knowledge_point_status !== 'all'
+                    || current.knowledge_point_unlabeled) {
+                KnowledgePointState.setFilter('paper', {
+                    knowledge_point_codes: [],
+                    knowledge_point_mode: 'any',
+                    knowledge_point_role: 'main',
+                    knowledge_point_status: 'all',
+                    knowledge_point_unlabeled: false
+                });
+                changed = true;
+            }
+        }
+        if (changed) {
+            renderPart2FilterSection();
+            reloadPaperFilterResults(true);
+        }
+        return changed;
+    }
+
+    function applyPaperAgentPlan(data) {
+        const plan = data && data.paper_plan;
+        if (!plan || !Array.isArray(plan.questions) || plan.questions.length > 200) {
+            return false;
+        }
+        const store = window.PaperStore;
+        const existingCart = new Map(
+            (store.cart || []).map(item => [Number(item.id), item])
+        );
+        const dataQuestions = new Map();
+        (Array.isArray(data.data) ? data.data : []).forEach(question => {
+            const qid = Number(question && question.id);
+            if (Number.isInteger(qid) && qid > 0) dataQuestions.set(qid, question);
+        });
+        const cart = [];
+        const seen = new Set();
+        for (const item of plan.questions) {
+            const qid = Number(item && item.id);
+            const rawScore = item && item.score;
+            const score = Number(rawScore);
+            if (!Number.isInteger(qid) || qid <= 0 || seen.has(qid)
+                    || rawScore === null || rawScore === ''
+                    || !Number.isFinite(score) || score < 0 || score > 1000
+                    || !dataQuestions.has(qid)) {
+                return false;
+            }
+            let solutionSpace = item && item.solution_space;
+            if (solutionSpace === undefined || solutionSpace === null || solutionSpace === '') {
+                solutionSpace = existingCart.get(qid)?.solution_space;
+            }
+            const nextItem = { id: qid, score };
+            if (solutionSpace !== undefined && solutionSpace !== null && solutionSpace !== '') {
+                const parsedSpace = Number(solutionSpace);
+                if (!Number.isFinite(parsedSpace) || parsedSpace < 0 || parsedSpace > 30) {
+                    return false;
+                }
+                nextItem.solution_space = parsedSpace.toFixed(1);
+            }
+            seen.add(qid);
+            cart.push(nextItem);
+        }
+        if (Number(plan.final_count) !== cart.length) return false;
+        const nextTitle = typeof plan.title === 'string' && plan.title.length <= 200
+            ? plan.title : store.meta.title;
+        const nextSubtitle = typeof plan.subtitle === 'string' && plan.subtitle.length <= 200
+            ? plan.subtitle : store.meta.subtitle;
+        let nextCustomSections = store.meta.custom_sections || [];
+        if (plan.replace_current) {
+            nextCustomSections = [];
+        } else if (typeof normalizeCustomSections === 'function') {
+            try {
+                nextCustomSections = normalizeCustomSections(nextCustomSections, cart);
+            } catch (error) {
+                return false;
+            }
+        }
+        const warnings = Array.isArray(data.warnings)
+            ? data.warnings.filter(item => typeof item === 'string' && item)
+            : [];
+        store.cart = cart;
+        dataQuestions.forEach((question, qid) => {
+            if (seen.has(qid)) store.questionsMap[qid] = question;
+        });
+        store.meta.title = nextTitle;
+        store.meta.subtitle = nextSubtitle;
+        store.meta.custom_sections = nextCustomSections;
+        const titleInput = document.getElementById('paperMetaTitle');
+        if (titleInput) titleInput.value = nextTitle;
+        const subtitleInput = document.getElementById('paperMetaSubtitle');
+        if (subtitleInput) subtitleInput.value = nextSubtitle;
+        const message = typeof data.assistant_message === 'string'
+            ? data.assistant_message.trim() : '';
+        store.meta.ai_analysis = [
+            message,
+            warnings.length ? `提示：\n${warnings.join('\n')}` : ''
+        ].filter(Boolean).join('\n\n');
+        store.meta.ai_model_used = data.fallback ? '本地规则选题' : (data.model_used || 'AI 组卷助手');
+        store.meta.ai_selection_summary = data.selection_summary || null;
+        store.meta.ai_reference_profile = data.reference_profile || null;
+        applyPaperAgentClearedFilters(data);
+        saveCartToStorage();
+        renderPart3QuestionStream();
+        window.renderPaperCanvas();
+        if (typeof renderPaperGroupsColumn === 'function') renderPaperGroupsColumn();
+        saveMetaToStorage();
+        return true;
+    }
+
+    function appendPaperAgentMessage(message) {
+        const store = window.PaperStore;
+        store.agentMessages = (store.agentMessages || []).concat(message)
+            .slice(-PAPER_AGENT_MESSAGE_LIMIT);
+        savePaperAgentConversation();
+        window.renderPaperAgentConversation();
+    }
+
+    async function runPaperAgentTurn(message, history, appendUser = true) {
+        if (paperAgentRequestInFlight) {
+            if (window.showToast) window.showToast('组卷助手正在处理上一轮要求，请稍候。', 'info');
+            return;
+        }
+        const limit = Number(window.PaperStore.aiSelectionLimit);
+        if (!Number.isInteger(limit) || limit < 1 || limit > 60) {
+            if (window.showToast) window.showToast('默认题量请输入 1 到 60 的整数。', 'warning');
+            return;
+        }
+        const store = window.PaperStore;
+        const signature = paperAgentStateSignature();
+        const request = getPaperAgentRequest(message, history);
+        const requestId = ++paperAgentRequestSequence;
+        const controller = typeof AbortController === 'function'
+            ? new AbortController() : null;
+        paperAgentAbortController = controller;
+        if (appendUser) {
+            appendPaperAgentMessage({
+                id: paperAgentMessageId('user'),
+                role: 'user',
+                content: message,
+                at: Date.now(),
+                error: false,
+                retryText: '',
+                plan: null,
+                warnings: []
+            });
+            store.aiSelectionPrompt = '';
+            const input = document.getElementById('paperAiPromptInput');
+            if (input) input.value = '';
+        }
+        paperAgentRequestInFlight = true;
+        setPaperAgentBusy(true);
+        try {
+            const response = await fetch('/api/paper/agent', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                signal: controller ? controller.signal : undefined,
+                body: JSON.stringify(window.QSmithCourse
+                    ? window.QSmithCourse.bodyData(request)
+                    : request)
+            });
+            let data = null;
+            try {
+                data = await response.json();
+            } catch (error) {
+                data = null;
+            }
+            if (requestId !== paperAgentRequestSequence) return;
+            if (paperAgentStateSignature() !== signature) {
+                appendPaperAgentMessage({
+                    id: paperAgentMessageId('assistant'),
+                    role: 'assistant',
+                    content: '卷面、筛选、课程或参考设置已变化，本轮结果没有应用。请按当前状态重新发送。',
+                    at: Date.now(),
+                    error: true,
+                    retryText: message,
+                    plan: null,
+                    warnings: []
+                });
+                if (window.showToast) window.showToast('当前组卷状态已变化，本次结果未应用。', 'warning');
+                return;
+            }
+            if (!response.ok) {
+                throw new Error(paperAiResponseMessage(data, `组卷请求失败（HTTP ${response.status}）`));
+            }
+            if (!data || data.status !== 'success'
+                    || typeof data.assistant_message !== 'string') {
+                throw new Error(paperAiResponseMessage(data, '组卷助手没有返回有效结果。'));
+            }
+            if (data.applied && !applyPaperAgentPlan(data)) {
+                throw new Error('组卷结果不完整，当前试卷保持不变，请重试。');
+            }
+            const warnings = Array.isArray(data.warnings)
+                ? data.warnings.filter(item => typeof item === 'string' && item)
+                : [];
+            const summary = data.applied ? (data.paper_plan || null) : null;
+            appendPaperAgentMessage({
+                id: paperAgentMessageId('assistant'),
+                role: 'assistant',
+                content: data.assistant_message.trim(),
+                at: Date.now(),
+                error: false,
+                retryText: '',
+                plan: summary ? {
+                    action: data.action || '',
+                    added: Array.isArray(summary.added_ids) ? summary.added_ids.length : 0,
+                    removed: Array.isArray(summary.removed_ids) ? summary.removed_ids.length : 0,
+                    finalCount: Number(summary.final_count) || 0,
+                    totalScore: Number(summary.total_score) || 0
+                } : null,
+                warnings
+            });
+            if (window.showToast) {
+                if (!data.applied) {
+                    window.showToast('助手已回复，当前试卷未改动。', 'info');
+                } else {
+                    window.showToast(
+                        warnings.length ? '试卷已更新，请查看助手提示。' : '试卷已更新。',
+                        warnings.length ? 'warning' : 'success'
+                    );
+                }
+            }
+        } catch (error) {
+            if (requestId !== paperAgentRequestSequence
+                    || (controller && controller.signal.aborted)) {
+                return;
+            }
+            appendPaperAgentMessage({
+                id: paperAgentMessageId('assistant'),
+                role: 'assistant',
+                content: error.message || '组卷请求异常，请重试。',
+                at: Date.now(),
+                error: true,
+                retryText: message,
+                plan: null,
+                warnings: []
+            });
+            if (window.showToast) {
+                window.showToast(error.message || '组卷请求异常，请重试。', 'error');
+            }
+        } finally {
+            if (requestId === paperAgentRequestSequence) {
+                paperAgentAbortController = null;
+                paperAgentRequestInFlight = false;
+                setPaperAgentBusy(false);
+                const details = document.getElementById('paperAiDetails');
+                const active = document.activeElement;
+                if (window.PaperStore.activeWorkspace === 'paper'
+                        && details && !details.hidden
+                        && (!active || active === document.body || details.contains(active))) {
+                    document.getElementById('paperAiPromptInput')?.focus({ preventScroll: true });
+                }
+            }
+        }
+    }
+
+    window.sendPaperAgentMessage = async function () {
+        if (paperAgentRequestInFlight) {
+            if (window.showToast) window.showToast('组卷助手正在处理上一轮要求，请稍候。', 'info');
+            return;
+        }
+        const input = document.getElementById('paperAiPromptInput');
+        const message = (input ? input.value : (window.PaperStore.aiSelectionPrompt || '')).trim();
+        if (!message) {
+            if (window.showToast) window.showToast('请先告诉助手要组什么卷。', 'warning');
+            input?.focus();
+            return;
+        }
+        if (message.length > 4000) {
+            if (window.showToast) window.showToast('单条要求不能超过 4000 字。', 'warning');
+            return;
+        }
+        const history = paperAgentHistory();
+        await runPaperAgentTurn(message, history, true);
+    };
+
+    async function retryPaperAgentMessage(messageId) {
+        if (paperAgentRequestInFlight) return;
+        const messages = window.PaperStore.agentMessages || [];
+        const errorIndex = messages.findIndex(message => message.id === messageId && message.error);
+        if (errorIndex < 0 || !messages[errorIndex].retryText) return;
+        let userIndex = errorIndex - 1;
+        while (userIndex >= 0 && messages[userIndex].role !== 'user') userIndex -= 1;
+        if (userIndex < 0) return;
+        const retryText = messages[errorIndex].retryText;
+        const history = paperAgentHistory(messages.slice(0, userIndex));
+        messages.splice(errorIndex, 1);
+        window.PaperStore.agentMessages = messages;
+        savePaperAgentConversation();
+        window.renderPaperAgentConversation();
+        await runPaperAgentTurn(retryText, history, false);
+    }
+
     window.clearAiAnalysis = function () {
-        delete window.PaperStore.meta.ai_analysis;
-        delete window.PaperStore.meta.ai_model_used;
-        delete window.PaperStore.meta.ai_selection_summary;
-        delete window.PaperStore.meta.ai_reference_profile;
+        clearPaperAiMetadata();
         saveMetaToStorage();
         window.renderPaperCanvas();
     };
@@ -5183,6 +5911,7 @@
                 };
                 saveCartToStorage();
                 saveMetaToStorage();
+                resetPaperAgentConversation();
 
                 // Close through the shared manager so background inert/aria state is restored.
                 window.closeSavedPapersModal();
@@ -6152,6 +6881,7 @@
     document.addEventListener('DOMContentLoaded', function () {
         initPaperSplitResizer();
         loadStateFromStorage();
+        loadPaperAgentConversation();
         updateCartBadges();
     });
 

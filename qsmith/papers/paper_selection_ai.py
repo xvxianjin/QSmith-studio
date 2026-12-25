@@ -10,7 +10,14 @@ from collections import Counter
 from qsmith.ingestion.pdf.pdf_vision_request import completion_content
 from qsmith.questions.source_comments import strip_source_attribution_comment
 from qsmith.questions.source_review_results import parse_review_response
-from qsmith.papers.paper_selection import _content_key
+from qsmith.papers.paper_selection import (
+    AGENT_ALLOWED_DIFFICULTIES,
+    AGENT_CLEARABLE_FILTERS,
+    AGENT_MAX_ADDITIONS,
+    AGENT_MAX_SELECTION_SCOPES,
+    QUESTION_TYPES,
+    _content_key,
+)
 from qsmith.ai.ai_providers import supports_classification_images
 from qsmith.storage.asset_security import (InvalidImageError, UploadTooLargeError, normalize_raster_image,
                              read_stream_limited, resolve_upload_asset)
@@ -268,6 +275,96 @@ def parse_selection_response(body):
     if not isinstance(parsed.get("ai_analysis", ""), str):
         raise ValueError("AI选题说明格式无效。")
     return parsed
+
+
+def parse_paper_agent_plan_response(body):
+    """Parse a bounded plan; all IDs and catalog scopes are checked by callers."""
+    raw = completion_content(body, "组卷助手", max_chars=30000, allow_missing_finish=True)
+    plan = parse_review_response(raw)
+    if not isinstance(plan, dict):
+        raise ValueError("组卷助手未返回有效计划。")
+    intent = plan.get("intent")
+    if intent not in {"build", "edit", "reply", "clarify"}:
+        raise ValueError("组卷助手返回了不支持的意图。")
+    if type(plan.get("replace_current", False)) is not bool:
+        raise ValueError("组卷助手的试卷替换标志无效。")
+    remove_ids = plan.get("remove_ids", [])
+    if not isinstance(remove_ids, list) or len(remove_ids) > 200:
+        raise ValueError("组卷助手返回的待移除题号无效。")
+    normalized_removed = []
+    for value in remove_ids:
+        if type(value) is int and value > 0:
+            normalized_removed.append(value)
+        elif isinstance(value, str) and re.fullmatch(r"[1-9]\d{0,18}", value):
+            normalized_removed.append(int(value))
+        else:
+            raise ValueError("组卷助手返回的待移除题号无效。")
+    add_count = plan.get("add_count", 0)
+    if type(add_count) is not int or not 0 <= add_count <= AGENT_MAX_ADDITIONS:
+        raise ValueError("组卷助手返回的新增题量无效。")
+    raw_counts = plan.get("type_counts", {})
+    if not isinstance(raw_counts, dict) or len(raw_counts) > len(QUESTION_TYPES):
+        raise ValueError("组卷助手返回的题型配额无效。")
+    type_counts = {}
+    for kind, count in raw_counts.items():
+        if kind not in QUESTION_TYPES or type(count) is not int or count < 0:
+            raise ValueError("组卷助手返回的题型配额无效。")
+        if count:
+            type_counts[kind] = count
+    if sum(type_counts.values()) > AGENT_MAX_ADDITIONS:
+        raise ValueError("组卷助手返回的新增题量超过上限。")
+    if type_counts and sum(type_counts.values()) != add_count:
+        raise ValueError("组卷助手返回的题型配额与新增题量不一致。")
+    def allowed_types(key):
+        value = plan.get(key, [])
+        if not isinstance(value, list) or len(value) > len(QUESTION_TYPES):
+            raise ValueError("组卷助手返回的题型条件无效。")
+        if any(not isinstance(kind, str) or kind not in QUESTION_TYPES for kind in value):
+            raise ValueError("组卷助手返回的题型条件无效。")
+        return [kind for kind in QUESTION_TYPES if kind in value]
+    scope_ids = plan.get("scope_ids", [])
+    if (not isinstance(scope_ids, list) or len(scope_ids) > AGENT_MAX_SELECTION_SCOPES
+            or any(not isinstance(value, str) or not re.fullmatch(r"s\d{3}", value)
+                   for value in scope_ids)):
+        raise ValueError("组卷助手返回的教材范围标识无效。")
+    difficulty = plan.get("difficulty", "")
+    if not isinstance(difficulty, str) or (difficulty and difficulty not in AGENT_ALLOWED_DIFFICULTIES):
+        raise ValueError("组卷助手返回的难度条件无效。")
+    topic = plan.get("topic", "")
+    if not isinstance(topic, str) or len(topic) > 100:
+        raise ValueError("组卷助手返回的专题条件无效。")
+    for field in ("title", "subtitle"):
+        value = plan.get(field, "")
+        if not isinstance(value, str) or len(value) > 200:
+            raise ValueError("组卷助手返回的试卷标题无效。")
+    reply = plan.get("reply", "")
+    if not isinstance(reply, str) or len(reply) > 4000:
+        raise ValueError("组卷助手返回的说明无效。")
+    clear_filters = plan.get("clear_filters", [])
+    if (not isinstance(clear_filters, list)
+            or len(clear_filters) > len(AGENT_CLEARABLE_FILTERS)
+            or any(not isinstance(key, str) or key not in AGENT_CLEARABLE_FILTERS
+                   for key in clear_filters)):
+        raise ValueError("组卷助手返回的筛选清除范围无效。")
+    normalized = {
+        "intent": intent,
+        "replace_current": plan.get("replace_current", False),
+        "remove_ids": list(dict.fromkeys(normalized_removed)),
+        "add_count": add_count,
+        "type_counts": type_counts,
+        "question_types": allowed_types("question_types"),
+        "excluded_question_types": allowed_types("excluded_question_types"),
+        "difficulty": difficulty,
+        "topic": topic.strip(),
+        "scope_ids": list(dict.fromkeys(scope_ids)),
+        "clear_filters": [
+            key for key in AGENT_CLEARABLE_FILTERS if key in set(clear_filters)
+        ],
+        "title": plan.get("title", "").strip(),
+        "subtitle": plan.get("subtitle", "").strip(),
+        "reply": reply.strip(),
+    }
+    return normalized
 
 
 def checked_selection(candidates, raw_ids, *, limit, type_counts=None):

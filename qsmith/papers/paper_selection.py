@@ -19,6 +19,19 @@ from qsmith.questions.source_comments import strip_source_attribution_comment
 MAX_CANDIDATES = 120
 MAX_REFERENCE_ROWS = 6000
 QUESTION_TYPES = ("single_choice", "multi_choice", "fill_in_blank", "detailed_answer")
+AGENT_MAX_ADDITIONS = 60
+AGENT_MAX_SCOPES = 240
+AGENT_MAX_SELECTION_SCOPES = 12
+AGENT_MAX_HISTORY = 30
+AGENT_MAX_MESSAGE_CHARS = 4000
+AGENT_CLEARABLE_FILTERS = (
+    "curriculum", "sub_knowledge", "knowledge_points",
+    "question_type", "difficulty", "exam_type", "topic",
+    "keyword", "search_rules",
+)
+AGENT_ALLOWED_DIFFICULTIES = (
+    "normal", "easy_error", "challenge", "qiangji", "medium", "hard", "easy",
+)
 _TOPIC_ALIASES = {
     "集合": ("集合",), "复数": ("复数",), "函数": ("函数",),
     "导数": ("导数", "导函数"), "数列": ("数列",),
@@ -27,6 +40,14 @@ _TOPIC_ALIASES = {
     "概率": ("概率",), "统计": ("统计",), "排列组合": ("排列", "组合", "计数原理"),
     "解析几何": ("解析几何", "圆锥曲线", "椭圆", "双曲线", "抛物线", "直线与圆"),
     "圆锥曲线": ("圆锥曲线", "椭圆", "双曲线", "抛物线"), "不等式": ("不等式",),
+}
+_BOOK_ALIASES = {
+    "必修一": ("必修一", "必修第一册", "必修1", "必修第一册"),
+    "必修二": ("必修二", "必修第二册", "必修2", "必修第二册"),
+    "必修三": ("必修三", "必修第三册", "必修3", "必修第三册"),
+    "选修一": ("选修一", "选修第一册", "选修一", "选择性必修一", "选择性必修第一册", "选必一", "选必第一册"),
+    "选修二": ("选修二", "选修第二册", "选修二", "选择性必修二", "选择性必修第二册", "选必二", "选必第二册"),
+    "选修三": ("选修三", "选修第三册", "选修三", "选择性必修三", "选择性必修第三册", "选必三", "选必第三册"),
 }
 _TYPE_WORDS = {
     "single_choice": ("单选", "单项选择"), "multi_choice": ("多选", "多项选择"),
@@ -76,6 +97,70 @@ def _negated_at(prompt, start):
     return bool(re.search(rf"(?:不要|不选|排除|不含|不考){tail}$", prefix))
 
 
+def _agent_action_negated(message, start, end):
+    before = re.split(
+        r"[，。；;,.!?！？\n]", message[:start],
+    )[-1]
+    before = re.split(r"(?:但|不过|而是|改为|改成|只要|而要)", before)[-1]
+    if re.search(r"(?:不要|别|无需|不用|勿|暂不|先别|不建议|不需要)", before):
+        return True
+    after = re.split(r"[，。；;,.!?！？\n]", message[end:])[0].lstrip()
+    return bool(re.match(r"^(?:先|暂时|这件事|这个)?(?:不要|算了|暂不)", after))
+
+
+def _agent_action_present(message, pattern):
+    return any(
+        not _agent_action_negated(message, match.start(), match.end())
+        for match in re.finditer(pattern, message)
+    )
+
+
+def _agent_action_is_negated(message, pattern):
+    return any(
+        _agent_action_negated(message, match.start(), match.end())
+        for match in re.finditer(pattern, message)
+    )
+
+
+def _agent_scope_negated(message, start, end):
+    before = re.split(
+        r"[，。；;,.!?！？\n]", message[:start],
+    )[-1]
+    before = re.split(r"(?:但|不过|而是|改为|改成|只要|而要)", before)[-1]
+    if re.search(r"(?:不要|不选|排除|不含|避开|略过|不考虑|不用|无需|不是)", before):
+        return True
+    after = re.split(r"[，。；;,.!?！？\n]", message[end:])[0].lstrip()
+    return bool(re.match(r"^(?:不要|不算|排除|不考虑)", after))
+
+
+def _agent_phrase_present(message, phrase):
+    return any(
+        not _agent_scope_negated(message, match.start(), match.end())
+        for match in re.finditer(re.escape(phrase), message)
+    )
+
+
+def _agent_has_negated_scope(message, scopes):
+    for scope in scopes or []:
+        if scope.get("kind") == "book":
+            phrases = _book_aliases(scope.get("compulsory", ""))
+        elif scope.get("kind") == "chapter":
+            phrases = (scope.get("chapter", ""),)
+        elif scope.get("kind") == "knowledge":
+            phrases = (scope.get("knowledge", ""),)
+        else:
+            phrases = ()
+        for phrase in phrases:
+            if not phrase:
+                continue
+            if any(
+                _agent_scope_negated(message, match.start(), match.end())
+                for match in re.finditer(re.escape(phrase), message)
+            ):
+                return True
+    return False
+
+
 def _question_type_intents(prompt):
     positive, negative = set(), set()
     spans = []
@@ -114,11 +199,14 @@ def extract_selection_topics(prompt):
     return topics
 
 
-def parse_selection_request(payload):
+def parse_selection_request(payload, *, max_count=30):
     prompt = payload.get("prompt", "")
     if not isinstance(prompt, str) or len(prompt) > 4000:
         raise ValueError("组卷要求须为不超过4000字的文字。")
-    limit = _positive_integer(payload.get("limit", 5), "题数")
+    max_count = _positive_integer(
+        max_count, "题数上限", maximum=AGENT_MAX_ADDITIONS,
+    )
+    limit = _positive_integer(payload.get("limit", 5), "题数", maximum=max_count)
     # Only an overall count is inferred. Per-type numbers do not redefine it.
     matches = [match for match in re.finditer(r"(?<![第零一二两三四五六七八九十\d])([零一二两三四五六七八九十\d]+)\s*(?:道|题)(?![型目])", prompt)
                if not _negated_at(prompt, match.start())]
@@ -129,7 +217,9 @@ def parse_selection_request(payload):
     if count_match is not None:
         inferred = _cn_number(count_match.group(1))
         if inferred is not None:
-            limit = _positive_integer(inferred, "要求中的题数")
+            limit = _positive_integer(
+                inferred, "要求中的题数", maximum=max_count,
+            )
     counts = payload.get("type_counts") or {}
     if not isinstance(counts, dict) or len(counts) > 12:
         raise ValueError("题型配额须为题型和非负整数的映射。")
@@ -147,13 +237,14 @@ def parse_selection_request(payload):
             counts = inferred_counts
     normalized_counts = {}
     for kind, count in counts.items():
-        if not isinstance(kind, str) or not kind or len(kind) > 50 or type(count) is not int or not 0 <= count <= 30:
-            raise ValueError("题型配额须为题型和0至30的整数。")
+        if (not isinstance(kind, str) or not kind or len(kind) > 50
+                or type(count) is not int or not 0 <= count <= max_count):
+            raise ValueError(f"题型配额须为题型和0至{max_count}的整数。")
         if count:
             normalized_counts[kind] = count
     if normalized_counts:
         total = sum(normalized_counts.values())
-        _positive_integer(total, "配额总题数")
+        _positive_integer(total, "配额总题数", maximum=max_count)
         limit = total
     excluded = payload.get("exclude_ids") or []
     if not isinstance(excluded, list) or len(excluded) > 2000 or any(type(qid) is not int or qid <= 0 for qid in excluded):
@@ -425,3 +516,401 @@ def select_local_candidates(candidates, limit, topics=(), review=False, type_cou
         type_used[question.question_type] += 1
         covered.update(row.point_code for row in getattr(question, "knowledge_points", ()) if row.role == "main")
     return selected
+
+
+def _scope_book_key(book):
+    text = re.sub(r"\s+", "", str(book or ""))
+    if "选择性必修" in text:
+        for word, number in (("第一", "一"), ("第二", "二"), ("第三", "三")):
+            if word in text:
+                return "选修" + number
+        for number in ("一", "二", "三"):
+            if text.endswith(number):
+                return "选修" + number
+    if "必修" in text:
+        for word, number in (("第一", "一"), ("第二", "二"), ("第三", "三")):
+            if word in text:
+                return "必修" + number
+        for number in ("一", "二", "三"):
+            if text.endswith(number):
+                return "必修" + number
+    return text
+
+
+def _book_aliases(book):
+    key = _scope_book_key(book)
+    return tuple(dict.fromkeys((key, *_BOOK_ALIASES.get(key, ()), str(book or ""))))
+
+
+def paper_agent_scopes(tree, *, max_scopes=AGENT_MAX_SCOPES):
+    """Return bounded, addressable curriculum scopes for agent planning."""
+    if not isinstance(tree, dict):
+        return []
+    books, chapters, knowledge = [], [], []
+    for book_index, (book, chapter_map) in enumerate(tree.items(), start=1):
+        if not isinstance(chapter_map, dict):
+            continue
+        books.append({
+            "id": "", "kind": "book", "label": str(book), "compulsory": str(book),
+            "chapter": "", "knowledge": "", "book_index": book_index,
+            "chapter_index": 0, "children": [],
+        })
+        for chapter_index, (chapter, points) in enumerate(chapter_map.items(), start=1):
+            chapter_item = {
+                "kind": "chapter", "label": f"{book} · {chapter}",
+                "compulsory": str(book), "chapter": str(chapter), "knowledge": "",
+                "book_index": book_index, "chapter_index": chapter_index,
+                "children": [],
+            }
+            chapters.append(chapter_item)
+            books[-1]["children"].append(chapter_item)
+            if not isinstance(points, list):
+                continue
+            for point in points[:40]:
+                if not isinstance(point, str) or not point.strip():
+                    continue
+                point_item = {
+                    "kind": "knowledge", "label": f"{book} · {chapter} · {point}",
+                    "compulsory": str(book), "chapter": str(chapter),
+                    "knowledge": point, "book_index": book_index,
+                    "chapter_index": chapter_index, "children": [],
+                }
+                knowledge.append(point_item)
+                chapter_item["children"].append(point_item)
+    ordered = books + chapters + knowledge
+    scopes = []
+    for index, item in enumerate(ordered[:max_scopes], start=1):
+        scopes.append({
+            "id": f"s{index:03d}", **{key: item[key] for key in (
+                "kind", "label", "compulsory", "chapter", "knowledge",
+                "book_index", "chapter_index",
+            )},
+        })
+    return scopes
+
+
+def _agent_book_segments(message, scopes):
+    book_scopes = [scope for scope in scopes if scope.get("kind") == "book"]
+    alias_rows = []
+    for scope in book_scopes:
+        for alias in _book_aliases(scope["compulsory"]):
+            alias_rows.append((alias, scope))
+    alias_rows.sort(key=lambda item: len(item[0]), reverse=True)
+    matches = []
+    occupied = []
+    for alias, scope in alias_rows:
+        for match in re.finditer(re.escape(alias), message):
+            span = (match.start(), match.end())
+            if _agent_scope_negated(message, span[0], span[1]):
+                continue
+            if any(span[0] < right and span[1] > left for left, right in occupied):
+                continue
+            occupied.append(span)
+            matches.append((span, scope))
+    matches.sort(key=lambda item: item[0][0])
+    segments = []
+    for index, (span, scope) in enumerate(matches):
+        end = matches[index + 1][0][0] if index + 1 < len(matches) else len(message)
+        segments.append((scope, message[span[1]:end]))
+    return segments
+
+
+def resolve_local_agent_scopes(message, scopes):
+    """Resolve common textbook and chapter phrases without a model call."""
+    if not isinstance(message, str):
+        return []
+    ids = []
+    chapter_scopes = [scope for scope in scopes if scope.get("kind") == "chapter"]
+    knowledge_scopes = [scope for scope in scopes if scope.get("kind") == "knowledge"]
+    book_segments = _agent_book_segments(message, scopes)
+    for book_scope, tail in book_segments:
+        chapter_match = re.search(
+            r"第?\s*([一二三四五六七八九十\d]{1,2})\s*章", tail
+        )
+        chosen = None
+        if chapter_match:
+            number = _cn_number(chapter_match.group(1))
+            chosen = next((
+                scope for scope in chapter_scopes
+                if scope["compulsory"] == book_scope["compulsory"]
+                and scope["chapter_index"] == number
+            ), None)
+        ids.append((chosen or book_scope)["id"])
+    if not ids:
+        for scope in sorted(knowledge_scopes, key=lambda item: len(item["label"]), reverse=True):
+            if scope["knowledge"] and _agent_phrase_present(message, scope["knowledge"]):
+                ids.append(scope["id"])
+                break
+    if not ids:
+        for scope in sorted(chapter_scopes, key=lambda item: len(item["chapter"]), reverse=True):
+            if scope["chapter"] and _agent_phrase_present(message, scope["chapter"]):
+                ids.append(scope["id"])
+                break
+    return list(dict.fromkeys(ids))
+
+
+def _explicit_question_count(message):
+    matches = [
+        match for match in re.finditer(
+            r"(?<![第零一二两三四五六七八九十\d])([零一二两三四五六七八九十\d]+)\s*(?:道|题)(?![型目])",
+            message,
+        ) if not _negated_at(message, match.start())
+    ]
+    for match in matches:
+        if re.search(r"(?:共|一共|总共|合计|选|选题|组|出|加|增加|补充|换|替换)\s*$",
+                     message[max(0, match.start() - 8):match.start()]):
+            number = _cn_number(match.group(1))
+            if number is not None and 1 <= number <= AGENT_MAX_ADDITIONS:
+                return number
+    if len(matches) == 1:
+        number = _cn_number(matches[0].group(1))
+        if number is not None and 1 <= number <= AGENT_MAX_ADDITIONS:
+            return number
+    return None
+
+
+def _agent_type_mentions(message):
+    requested, excluded = _question_type_intents(message)
+    return requested, excluded
+
+
+def _agent_removal_negated(message, start, end):
+    before = message[max(0, start - 12):start]
+    after = message[end:min(len(message), end + 12)]
+    if re.search(
+        r"(?:保留|留着|不要|别|无需|不用|勿)\s*(?:把|将)?\s*"
+        r"(?:删掉?|删除|删去|去掉|移除|动)?\s*$",
+        before,
+    ):
+        return True
+    return bool(re.match(
+        r"^\s*(?:不要|别|无需|不用|勿|保留|留着)\s*"
+        r"(?:删掉?|删除|删去|去掉|移除|动)?",
+        after,
+    ))
+
+
+def _agent_type_removal_requested(message, requested):
+    if not requested:
+        return False
+    for clause in re.split(r"[，。；;,.!?！？]", message):
+        if re.search(r"不要|别|无需|不用|勿|保留|留着", clause):
+            continue
+        if not re.search(r"删|去掉|移除", clause):
+            continue
+        if any(
+            word in clause
+            for kind in requested
+            for word in _TYPE_WORDS.get(kind, ())
+        ):
+            return True
+    return False
+
+
+def _agent_removed_ids(message, current_items):
+    ids = []
+    items = list(current_items or [])
+    for match in re.finditer(r"第\s*([一二两三四五六七八九十\d]{1,3})\s*题", message):
+        if _agent_removal_negated(message, match.start(), match.end()):
+            continue
+        number = _cn_number(match.group(1))
+        if number and 1 <= number <= len(items):
+            ids.append(items[number - 1]["id"])
+    for match in re.finditer(r"最后\s*([一二两三四五六七八九十\d]{1,3})\s*(?:道|题)", message):
+        if _agent_removal_negated(message, match.start(), match.end()):
+            continue
+        number = _cn_number(match.group(1)) or 1
+        if number > 0:
+            ids.extend(item["id"] for item in items[-number:])
+    for match in re.finditer(r"前\s*([一二两三四五六七八九十\d]{1,3})\s*(?:道|题)", message):
+        if _agent_removal_negated(message, match.start(), match.end()):
+            continue
+        number = _cn_number(match.group(1)) or 1
+        if number > 0:
+            ids.extend(item["id"] for item in items[:number])
+    requested, _excluded = _agent_type_mentions(message)
+    if _agent_type_removal_requested(message, requested):
+        ids.extend(item["id"] for item in items if item.get("question_type") in requested)
+    return list(dict.fromkeys(ids))
+
+
+def _agent_difficulty_override(message):
+    if re.search(r"强基", message):
+        return "qiangji"
+    if re.search(r"易错", message):
+        return "easy_error"
+    if re.search(r"压轴|挑战|更难|难度(?:高|提高|提高一点|增加|提升)|难一点|高难度", message):
+        return "challenge"
+    if re.search(r"基础|简单|容易", message):
+        return "normal"
+    return ""
+
+
+def _agent_clear_filters(message):
+    rules = (
+        ("curriculum", r"(?:不限|不限制|不要限制|清空|清除|忽略).{0,8}(?:教材|范围|章节|册次|目录)"),
+        ("sub_knowledge", r"(?:不限|不限制|不要限制|清空|清除|忽略).{0,8}附加章节"),
+        ("knowledge_points", r"(?:不限|不限制|不要限制|清空|清除|忽略).{0,8}知识点"),
+        ("question_type", r"(?:不限|不限制|不要限制|清空|清除|忽略).{0,8}题型"),
+        ("difficulty", r"(?:不限|不限制|不要限制|清空|清除|忽略).{0,8}难度"),
+        ("exam_type", r"(?:不限|不限制|不要限制|清空|清除|忽略).{0,8}(?:真题类型|真题要求)"),
+        ("topic", r"(?:不限|不限制|不要限制|清空|清除|忽略).{0,8}专题"),
+        ("keyword", r"(?:不限|不限制|不要限制|清空|清除|忽略).{0,8}关键词"),
+        ("search_rules", r"(?:不限|不限制|不要限制|清空|清除|忽略).{0,8}(?:关键词条件|搜索条件|排除条件)"),
+    )
+    selected = {
+        key for key, pattern in rules if re.search(pattern, message)
+    }
+    if "curriculum" in selected:
+        selected.update({"sub_knowledge", "knowledge_points"})
+    if re.search(r"(?:不限|清空|清除|忽略).{0,4}(?:全部|所有)?(?:筛选|过滤条件)", message):
+        selected.update(AGENT_CLEARABLE_FILTERS)
+    return [key for key in AGENT_CLEARABLE_FILTERS if key in selected]
+
+
+def local_paper_agent_plan(
+    message, scopes, current_items, *, default_limit=10,
+):
+    """Deterministic fallback plan for common chat build/edit requests."""
+    if not isinstance(message, str) or not message.strip():
+        raise ValueError("请输入组卷要求。")
+    message = message.strip()
+    current_items = list(current_items or [])
+    parsed = parse_selection_request(
+        {"prompt": message, "limit": default_limit},
+        max_count=AGENT_MAX_ADDITIONS,
+    )
+    scope_ids = resolve_local_agent_scopes(message, scopes)
+    remove_ids = _agent_removed_ids(message, current_items)
+    build_pattern = (
+        r"帮我组|组一份|组一套|组个|重新组|重新选|换一套|另组|"
+        r"生成.*(?:试卷|练习)|来(?:一份|一套|个).*(?:试卷|练习|题)"
+    )
+    append_pattern = r"再加|增加|额外|补充|追加|加\s*[一二两三四五六七八九十\d]+\s*道"
+    replace_pattern = r"替换|换掉|更换|换成|改换"
+    remove_pattern = r"删掉|删除|删去|去掉|移除"
+    replace_words = _agent_action_present(message, replace_pattern)
+    remove_words = _agent_action_present(message, remove_pattern)
+    append_words = _agent_action_present(message, append_pattern)
+    build_words = _agent_action_present(message, build_pattern)
+    negated_action = any(
+        _agent_action_is_negated(message, pattern)
+        for pattern in (
+            build_pattern, append_pattern, replace_pattern, remove_pattern,
+        )
+    )
+    explicit_count = _explicit_question_count(message)
+    requested_types, excluded_types = _agent_type_mentions(message)
+    type_counts = dict(parsed.get("type_counts") or {})
+    remove_and_add = bool(remove_ids and append_words)
+    clear_filters = _agent_clear_filters(message)
+    negated_scope = _agent_has_negated_scope(message, scopes)
+
+    intent = "edit"
+    replace_current = False
+    add_count = 0
+    if negated_scope and not scope_ids:
+        return {
+            "intent": "clarify",
+            "replace_current": False,
+            "remove_ids": [],
+            "add_count": 0,
+            "type_counts": {},
+            "question_types": [],
+            "excluded_question_types": excluded_types,
+            "difficulty": "",
+            "topic": "",
+            "scope_ids": [],
+            "clear_filters": clear_filters,
+            "title": "",
+            "subtitle": "",
+            "reply": "请说明要使用的教材范围；被排除的范围不会作为本轮候选题。",
+        }
+    if build_words:
+        intent = "build"
+        replace_current = True
+        add_count = explicit_count or default_limit
+    elif append_words and not remove_ids:
+        intent = "edit"
+        add_count = explicit_count or 2
+    elif replace_words and not remove_ids:
+        return {
+            "intent": "clarify",
+            "replace_current": False,
+            "remove_ids": [],
+            "add_count": 0,
+            "type_counts": {},
+            "question_types": [],
+            "excluded_question_types": [],
+            "difficulty": "",
+            "topic": "",
+            "scope_ids": scope_ids,
+            "clear_filters": clear_filters,
+            "title": "",
+            "subtitle": "",
+            "reply": "请明确要替换哪一道题，例如“把第 2 题换成一道解答题”。",
+        }
+    elif remove_ids or replace_words or remove_words:
+        intent = "edit"
+        add_count = (
+            explicit_count or len(remove_ids)
+        ) if (replace_words or remove_and_add) else 0
+    elif negated_action:
+        intent = "edit"
+        add_count = 0
+    else:
+        return {
+            "intent": "clarify",
+            "replace_current": False,
+            "remove_ids": [],
+            "add_count": 0,
+            "type_counts": {},
+            "question_types": [],
+            "excluded_question_types": [],
+            "difficulty": "",
+            "topic": "",
+            "scope_ids": scope_ids,
+            "clear_filters": clear_filters,
+            "title": "",
+            "subtitle": "",
+            "reply": "请说明要增加、删除或替换哪些题，以及所需的教材范围、题量或题型。",
+        }
+    if type_counts:
+        add_count = sum(type_counts.values())
+    return {
+        "intent": intent,
+        "replace_current": replace_current,
+        "remove_ids": [] if replace_current else remove_ids,
+        "add_count": add_count,
+        "type_counts": type_counts,
+        "question_types": requested_types if not type_counts else [],
+        "excluded_question_types": excluded_types,
+        "difficulty": _agent_difficulty_override(message),
+        "topic": "",
+        "scope_ids": scope_ids,
+        "clear_filters": clear_filters,
+        "title": "",
+        "subtitle": "",
+        "reply": "",
+    }
+
+
+def normalize_paper_agent_history(value):
+    """Keep only bounded text turns from the browser conversation."""
+    if value in (None, []):
+        return []
+    if not isinstance(value, list):
+        raise ValueError("对话历史格式不正确。")
+    result = []
+    for item in value[-AGENT_MAX_HISTORY:]:
+        if not isinstance(item, dict):
+            raise ValueError("对话历史格式不正确。")
+        role = item.get("role")
+        content = item.get("content")
+        if role not in {"user", "assistant"} or not isinstance(content, str):
+            raise ValueError("对话历史格式不正确。")
+        content = content.strip()
+        if not content:
+            continue
+        result.append({"role": role, "content": content[:AGENT_MAX_MESSAGE_CHARS]})
+    return result

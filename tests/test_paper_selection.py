@@ -9,7 +9,8 @@ from sqlalchemy.orm import sessionmaker
 from qsmith.storage.database import Base, KnowledgePoint, Question, QuestionKnowledgePoint
 from qsmith.papers.paper_selection import (
     MAX_CANDIDATES, build_reference_context, collect_candidates, list_reference_exams,
-    parse_gaokao_source, parse_selection_request, select_local_candidates,
+    local_paper_agent_plan, parse_gaokao_source, parse_selection_request,
+    resolve_local_agent_scopes, select_local_candidates,
 )
 
 
@@ -53,6 +54,47 @@ def test_revision_is_not_repeated_question_intent_and_negation_is_not_positive_t
     assert parse_selection_request({"prompt": "重做五道旧题"})["review"] is True
     assert parse_selection_request({"prompt": "函数专题，不要导数"})["topics"] == ["函数"]
     assert parse_selection_request({"prompt": "三角函数专项"})["topics"] == ["三角函数"]
+
+
+def test_local_agent_negated_actions_do_not_become_changes_and_clear_filters():
+    scopes = [
+        {
+            "id": "s001", "kind": "book", "label": "必修第三册",
+            "compulsory": "必修第三册", "chapter": "", "chapter_index": 0,
+        },
+        {
+            "id": "s002", "kind": "book", "label": "选择性必修第二册",
+            "compulsory": "选择性必修第二册", "chapter": "", "chapter_index": 0,
+        },
+    ]
+    current = [{"id": 1, "question_type": "single_choice"}]
+
+    protected = local_paper_agent_plan("先不要重新组卷", scopes, current)
+    assert protected["intent"] == "edit"
+    assert protected["replace_current"] is False
+    assert protected["add_count"] == 0
+
+    no_add = local_paper_agent_plan("不要加3道题", scopes, current)
+    assert no_add["add_count"] == 0
+    assert resolve_local_agent_scopes(
+        "组一份5道物理题，不要必修第三册", scopes,
+    ) == []
+    negated_scope = local_paper_agent_plan(
+        "组一份5道物理题，不要必修第三册", scopes, [],
+    )
+    assert negated_scope["intent"] == "clarify"
+
+    filtered_add = local_paper_agent_plan(
+        "再加3道物理题，不要选择题", scopes, current,
+    )
+    assert filtered_add["add_count"] == 3
+    assert filtered_add["excluded_question_types"] == [
+        "single_choice", "multi_choice",
+    ]
+    cleared = local_paper_agent_plan(
+        "帮我组一份2道，不限题型和难度", scopes, [],
+    )
+    assert cleared["clear_filters"] == ["question_type", "difficulty"]
 
 
 @pytest.mark.parametrize("source,key,number", [
