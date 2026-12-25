@@ -112,11 +112,11 @@ def limit_override_updates(values):
     for field in EDITABLE_LIMIT_FIELDS:
         if field not in values:
             continue
-        name, _default, minimum, maximum, unit = LIMIT_SPECS[field]
+        name, _default, minimum, maximum, _unit = LIMIT_SPECS[field]
         raw = values[field]
         text = str(raw).strip() if isinstance(raw, (int, str)) and not isinstance(raw, bool) else ""
         if (not text or len(text) > len(str(maximum)) or not text.isascii()
                 or not text.isdecimal() or not minimum <= int(text) <= maximum):
             raise ValueError(f"{name} 必须是 {minimum} 到 {maximum} 之间的整数")
-        updates[name] = str(int(text) * unit)
+        updates[name] = str(int(text))
     return updates

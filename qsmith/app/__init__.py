@@ -3742,6 +3742,12 @@ def _ensure_document_page_images(task_id, search_text="", page_number=None):
     except (OSError, KeyError, ValueError) as exc:
         raise ValueError("原 Word 文件已不可用，请重新导入。") from exc
 
+    from qsmith.ingestion.word import doc_convert
+    if not doc_convert.is_docx_bytes(content):
+        content = doc_convert.convert_doc_bytes_to_docx(
+            content, filename=str(task.get("filename") or "source.doc"),
+        )
+
     from qsmith.ingestion.word.docx_source_evidence import prepare_docx_source_evidence
 
     def register_asset(url):
@@ -5681,6 +5687,18 @@ def run_docx_parsing_task(
         )
     try:
         DOCUMENT_TASKS.check_cancelled(task_id)
+        from qsmith.ingestion.word import doc_convert
+        if not doc_convert.is_docx_bytes(file_bytes):
+            DOCUMENT_TASKS.update(
+                task_id,
+                status="extracting_docx",
+                progress=15,
+                log="检测到旧版 Word (.doc)，正在安全转换为 .docx...",
+                document_type="docx",
+                temp_assets=[],
+            )
+            file_bytes = doc_convert.convert_doc_bytes_to_docx(file_bytes, filename=filename)
+            DOCUMENT_TASKS.check_cancelled(task_id)
         DOCUMENT_TASKS.update(
             task_id,
             status="extracting_docx",

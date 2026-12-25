@@ -62,12 +62,36 @@ def test_editable_limit_options_cover_web_settings_and_validate_overrides():
     assert options['document_upload_bytes']['unit'] == 'MiB'
     assert limit_override_updates({'pdf_pages': '120'}) == {'QSMITH_MAX_PDF_PAGES': '120'}
     assert limit_override_updates({'document_upload_bytes': 64}) == {
-        'QSMITH_MAX_DOCUMENT_MIB': str(64 * 1024 * 1024)}
+        'QSMITH_MAX_DOCUMENT_MIB': '64'}
     with pytest.raises(ValueError, match='QSMITH_PDF_OCR_CONCURRENCY'):
         limit_override_updates({'pdf_ocr_workers': 13})
     with pytest.raises(ValueError) as captured:
         limit_override_updates({'pdf_pages': 'PRIVATE_TOKEN_OR_PATH'})
     assert 'PRIVATE_TOKEN_OR_PATH' not in str(captured.value)
+
+
+def test_limit_override_updates_round_trip_without_warnings():
+    import warnings
+    from qsmith.runtime.processing_limits import EDITABLE_LIMIT_FIELDS, limit_override_updates
+
+    submitted = {
+        'pdf_ocr_workers': 6,
+        'document_upload_bytes': 64,
+        'pdf_pages': 120,
+        'image_upload_bytes': 16,
+        'image_pixels': 45,
+        'document_workers': 3,
+        'document_queue': 8,
+    }
+    assert set(submitted) == set(EDITABLE_LIMIT_FIELDS)
+    env_updates = limit_override_updates(submitted)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        resolved = resolve_processing_limits(env_updates)
+    assert caught == []
+    for field, raw_value in submitted.items():
+        _name, _default, _low, _high, unit = LIMIT_SPECS[field]
+        assert getattr(resolved, field) == raw_value * unit
 
 
 @pytest.mark.parametrize('mode,name,default', [('quick','MATHBANK_CLASSIFY_QUICK_MAX_TOKENS',4096),

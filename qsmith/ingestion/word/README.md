@@ -12,6 +12,7 @@ Word（DOCX）领域：安全保真拆分、原生 OMML/MathML/MathType MTEF 公
 
 ## 职责
 
+- `doc_convert.py`：旧版 Word（`.doc`、RTF/HTML 伪装 `.doc` 及伪装后缀的 `.docx`）识别与隔离临时目录转换，禁用宏后优先调用本机 Microsoft Word（Windows）或 LibreOffice 转为无宏 `.docx`，保持 `docx_helper` 无子进程契约。
 - `docx_helper.py`：DOCX ZIP 安全校验、段落/表格/文本框/编号与图片提取；原生 OMML 结构化转换；无法安全转换的 MathType 对象保留 Word 预览图并标记复核，不猜测公式。
 - `docx_text_images.py`：只检查独立成段的小图，由视觉模型判定是否纯文字/公式并转录；示意图、表格、照片和任何不确定结果都保留原图，不无差别 OCR。
 - `docx_source_assets.py`：为确有需要的空白小栅格资产记录进程内来源证明和图片上下文；不生成或替换用户图片。
@@ -32,6 +33,7 @@ Word（DOCX）领域：安全保真拆分、原生 OMML/MathML/MathType MTEF 公
 
 | 模块 | 主要入口 | 用途 |
 | --- | --- | --- |
+| `qsmith.ingestion.word.doc_convert` | `is_docx_bytes`, `is_supported_legacy_doc_bytes`, `find_doc_converter`, `convert_doc_bytes_to_docx` | 旧版 `.doc` 安全转 `.docx` |
 | `qsmith.ingestion.word.docx_helper` | `extract_docx_markdown` | DOCX 保真提取 |
 | `qsmith.ingestion.word.docx_source_assets` | `record_empty_raster`, `finalize_word_asset_evidence`, `verified_empty_asset_urls` | 空白小资产证明 |
 | `qsmith.ingestion.word.docx_source_evidence` | `find_docx_renderer`, `prepare_docx_source_evidence`, `validate_docx_body_render_evidence` | 原生页证据 |

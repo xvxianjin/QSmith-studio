@@ -5606,10 +5606,10 @@
             texDrop.addEventListener('drop', (e) => {
                 const file = e.dataTransfer.files[0];
                 const lowerFileName = file ? file.name.toLowerCase() : '';
-                if (file && (lowerFileName.endsWith('.tex') || lowerFileName.endsWith('.md') || lowerFileName.endsWith('.pdf') || lowerFileName.endsWith('.docx'))) {
+                if (file && (lowerFileName.endsWith('.tex') || lowerFileName.endsWith('.md') || lowerFileName.endsWith('.pdf') || lowerFileName.endsWith('.docx') || lowerFileName.endsWith('.doc'))) {
                     handleTexFileSelect(file);
                 } else {
-                    showToast('请拖入有效的 .tex、.md、.pdf 或 .docx (Word) 格式试卷文件！', 'warning');
+                    showToast('请拖入有效的 .tex、.md、.pdf、.docx 或 .doc (Word) 格式试卷文件！', 'warning');
                 }
             });
 
@@ -5682,8 +5682,9 @@
             function handleTexFileSelect(file) {
                 if (!file) return;
                 const lowerFileName = file.name.toLowerCase();
-                if (!lowerFileName.endsWith('.tex') && !lowerFileName.endsWith('.md') && !lowerFileName.endsWith('.pdf') && !lowerFileName.endsWith('.docx')) {
-                    showToast('仅支持 .tex、.md、.pdf 或 .docx 试卷文件。', 'warning');
+                const isWordFile = lowerFileName.endsWith('.docx') || lowerFileName.endsWith('.doc');
+                if (!lowerFileName.endsWith('.tex') && !lowerFileName.endsWith('.md') && !lowerFileName.endsWith('.pdf') && !isWordFile) {
+                    showToast('仅支持 .tex、.md、.pdf、.docx 或 .doc 试卷文件。', 'warning');
                     texInput.value = '';
                     return;
                 }
@@ -5692,16 +5693,19 @@
                 invalidateImportTextRead();
                 setImportTextSourceFormat(sourceFormat);
                 window.currentTexDiagnostics = null;
-                updateImportSourceView(lowerFileName.endsWith('.pdf') ? 'pdf' : lowerFileName.endsWith('.docx') ? 'docx' : sourceFormat);
+                updateImportSourceView(lowerFileName.endsWith('.pdf') ? 'pdf' : isWordFile ? 'docx' : sourceFormat);
                 const texImagesSection = document.getElementById('texImagesSection');
                 
-                if (lowerFileName.endsWith('.docx')) {
+                if (isWordFile) {
+                    const isLegacyDoc = lowerFileName.endsWith('.doc');
                     window.currentDocxFile = file;
                     window.currentPdfFile = null;
                     texFileName.textContent = file.name;
                     texFileName.className = "text-xs text-brand-600 font-bold";
                     texFileIcon.className = "fa-solid fa-file-word text-blue-600 text-xl mb-1.5 animate-bounce";
-                    latexTextarea.value = `[Word (.docx) 试卷已成功载入: ${file.name}]\n系统将安全提取 OMML 公式与高清插图；MathType 公式无法可靠转换时会保留原预览图并标记人工核对。`;
+                    latexTextarea.value = isLegacyDoc
+                        ? `[Word (.doc) 试卷已成功载入: ${file.name}]\n系统将在后台安全转换为 .docx 后提取正文、公式与高清插图；MathType 公式无法可靠转换时会保留原预览图并标记人工核对。`
+                        : `[Word (.docx) 试卷已成功载入: ${file.name}]\n系统将安全提取 OMML 公式与高清插图；MathType 公式无法可靠转换时会保留原预览图并标记人工核对。`;
                     latexTextarea.disabled = true;
                     
                     const titleInput = document.getElementById('importPaperTitle');
@@ -5999,10 +6003,13 @@
             const generateAnswersCheckbox = document.getElementById('importGenerateAnswers');
             const generateAnswers = generateAnswersCheckbox ? generateAnswersCheckbox.checked : false;
 
-            // Handle Word (.docx) branch
+            // Handle Word (.docx / .doc) branch
             if (window.currentDocxFile) {
-                document.getElementById('importLoadingText').textContent = '正在上传 Word 试卷并安全提取公式与高清插图...';
-                appendImportLog('开始上传 Word (.docx) 试卷文件...', 'current');
+                const isLegacyDoc = (window.currentDocxFile.name || '').toLowerCase().endsWith('.doc');
+                document.getElementById('importLoadingText').textContent = isLegacyDoc
+                    ? '正在上传旧版 Word (.doc) 试卷并安全转换提取公式与高清插图...'
+                    : '正在上传 Word 试卷并安全提取公式与高清插图...';
+                appendImportLog(isLegacyDoc ? '开始上传旧版 Word (.doc) 试卷文件...' : '开始上传 Word (.docx) 试卷文件...', 'current');
                 document.getElementById('importProgressBarContainer').classList.remove('hidden');
                 document.getElementById('importProgressBar').style.width = '0%';
 
@@ -6845,7 +6852,7 @@
             const texFileName = document.getElementById('texFileName');
             const texFileIcon = document.getElementById('texFileIcon');
             if (texFileName) {
-                texFileName.textContent = "点击或拖放 .tex / .md / .pdf / .docx 试卷文件";
+                texFileName.textContent = "点击或拖放 .tex / .md / .pdf / .docx / .doc 试卷文件";
                 texFileName.className = "text-xs text-slate-600 font-medium";
             }
             if (texFileIcon) {

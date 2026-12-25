@@ -25,23 +25,42 @@ def test_settings_exposes_editable_limits(client):
 
 
 def test_limits_are_written_to_env_without_live_mutation(client, monkeypatch, tmp_path):
+    import warnings
     import qsmith.app as main
-    from qsmith.runtime.processing_limits import LIMITS
+    from qsmith.runtime.processing_limits import LIMITS, MIB, resolve_processing_limits
     path = tmp_path / '.env'
     path.write_text('UNRELATED_SETTING=keep\nQSMITH_MAX_PDF_PAGES=80\n')
     monkeypatch.setattr(main, 'ENV_FILE', path)
     before = LIMITS.pdf_pages
 
     reply = client.post('/api/settings/save', headers=_headers(main),
-                        data={'limits': json.dumps({'pdf_pages': 120, 'pdf_ocr_workers': 6})})
+                        data={'limits': json.dumps({
+                            'pdf_pages': 120,
+                            'pdf_ocr_workers': 6,
+                            'document_upload_bytes': 40,
+                            'image_upload_bytes': 16,
+                            'image_pixels': 45,
+                        })})
 
     assert reply.status_code == 200, reply.text
     assert reply.json()['restart_required'] is True
     text = path.read_text()
     assert 'QSMITH_MAX_PDF_PAGES=120\n' in text
     assert 'QSMITH_PDF_OCR_CONCURRENCY=6\n' in text
+    assert 'QSMITH_MAX_DOCUMENT_MIB=40\n' in text
+    assert 'QSMITH_MAX_IMAGE_MIB=16\n' in text
+    assert 'QSMITH_MAX_IMAGE_MEGAPIXELS=45\n' in text
     assert 'UNRELATED_SETTING=keep\n' in text
     assert LIMITS.pdf_pages == before
+
+    parsed_env = dict(line.split('=', 1) for line in text.splitlines() if '=' in line)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        reloaded = resolve_processing_limits(parsed_env)
+    assert caught == []
+    assert reloaded.document_upload_bytes == 40 * MIB
+    assert reloaded.image_upload_bytes == 16 * MIB
+    assert reloaded.image_pixels == 45_000_000
 
 
 @pytest.mark.parametrize('limits,message', [

@@ -476,14 +476,25 @@ def upload_docx_task(file: _core.UploadFile=_core.File(...), generate_answers: s
         client_request_id = _core._document_request_id(client_request_id)
         generate_answers_bool = generate_answers.lower() in ('true', '1', 'yes')
         filename = file.filename or ''
-        if not filename.lower().endswith('.docx'):
-            return _core.JSONResponse(content={'status': 'error', 'message': '上传文件格式不正确，必须为 .docx 格式！'}, status_code=400)
+        lower_filename = filename.lower()
+        if not lower_filename.endswith(('.docx', '.doc')):
+            return _core.JSONResponse(content={'status': 'error', 'message': '上传文件格式不正确，必须为 .docx 或 .doc 格式！'}, status_code=400)
         try:
             content = _core.read_stream_limited(file.file, _core.MAX_PDF_BYTES)
         except _core.UploadTooLargeError:
             return _core.JSONResponse(content={'status': 'error', 'message': f'Word 文件过大，请上传 {_core.MAX_PDF_BYTES // (1024 * 1024)}MB 以内的试卷文件！'}, status_code=413)
-        if len(content) < 4 or content[:4] != b'PK\x03\x04':
-            return _core.JSONResponse(content={'status': 'error', 'message': '文件内容不是有效的 Word DOCX 压缩包！'}, status_code=400)
+        if lower_filename.endswith('.docx'):
+            if len(content) < 4 or content[:4] != b'PK\x03\x04':
+                return _core.JSONResponse(content={'status': 'error', 'message': '文件内容不是有效的 Word DOCX 压缩包！'}, status_code=400)
+        else:
+            from qsmith.ingestion.word import doc_convert
+            if not doc_convert.is_supported_legacy_doc_bytes(content):
+                return _core.JSONResponse(content={'status': 'error', 'message': '文件内容不是有效的 Word (.doc) 文档！'}, status_code=400)
+            if not doc_convert.is_docx_bytes(content) and doc_convert.find_doc_converter() is None:
+                return _core.JSONResponse(
+                    content={'status': 'error', 'message': '当前环境未找到 Microsoft Word 或 LibreOffice，无法转换旧版 .doc 文件，请先在 Word/WPS 中另存为 .docx 后再导入。'},
+                    status_code=400,
+                )
         options = dict(generate_answers=generate_answers_bool, docx_verify_suspicions=docx_verify_suspicions.lower() in ('true', '1', 'yes'), paper_title=paper_title.strip(), course_id=course['id'], curriculum_id=resolved_curriculum)
         return _core._queue_document_upload(content, filename, 'docx', client_request_id, options, _core.run_docx_parsing_task, (generate_answers_bool, options['docx_verify_suspicions']), function_kwargs={'course_id': course['id'], 'curriculum_id': resolved_curriculum})
     except _core.HTTPException:

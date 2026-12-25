@@ -2,9 +2,11 @@
 
 ## 导出
 
-本包公开模块为 `docx_helper`、`docx_source_assets`、`docx_source_evidence`、`docx_source_scopes`、`docx_source_verify`、`mathml_helper`、`mtef_helper`、`omml_helper`、`source_hybrid_request`、`source_metadata`、`source_metadata_request`、`word_classification_scope`、`word_hybrid_plan`、`word_hybrid_request`、`word_source_dependencies`。
+本包公开模块为 `doc_convert`、`docx_helper`、`docx_source_assets`、`docx_source_evidence`、`docx_source_scopes`、`docx_source_verify`、`mathml_helper`、`mtef_helper`、`omml_helper`、`source_hybrid_request`、`source_metadata`、`source_metadata_request`、`word_classification_scope`、`word_hybrid_plan`、`word_hybrid_request`、`word_source_dependencies`。
 
 ## DOCX 拆分与公式
+
+- `doc_convert` 只在明确调用转换时使用隔离临时目录，强制禁用宏并只读打开旧版 `.doc` 转为无宏 `.docx`；不修改原文件、不将客户端文件名拼入系统路径、不在 import 时启动外部进程。
 
 - `extract_docx_markdown` 必须先做 ZIP/路径/大小/符号链接/外部关系安全校验，再按原文档结构提取段落、表格、编号、文本框、公式和图片；保留来源文本、图片锚点和诊断。不得执行宏、外部链接、Word 或任意子进程。
 - 原生 OMML 通过 `omml_helper` 做结构转换；MathML 通过 `mathml_helper`；MathType OLE 优先 `mtef_helper`。无法安全解码的公式保留可核对的预览图/原文并标记复核，不得猜测公式内容或把失败静默当作成功。

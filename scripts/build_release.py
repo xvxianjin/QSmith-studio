@@ -185,6 +185,7 @@ COURSE_RUNTIME_FILES = frozenset({
     "qsmith/ingestion/import_review.py",
     "qsmith/ingestion/paper_parse.py",
     "qsmith/ingestion/word/__init__.py",
+    "qsmith/ingestion/word/doc_convert.py",
     "qsmith/ingestion/word/docx_helper.py",
     "qsmith/ingestion/word/docx_source_assets.py",
     "qsmith/ingestion/word/docx_source_evidence.py",
