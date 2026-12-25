@@ -485,15 +485,156 @@ def _content_key(question):
     return hashlib.sha256(material.encode("utf-8")).hexdigest()
 
 
-def select_local_candidates(candidates, limit, topics=(), review=False, type_counts=None):
+_EXPERIMENT_PATTERN = re.compile(
+    r"实验|探究|测量|电表|多用电表|游标卡尺|螺旋测微器|打点计时器|伏安法|欧姆表|纸带|示波器|传感器|校准|改装电表|测电源|测电阻"
+)
+_DIFFICULTY_ORDER = {
+    "easy": 0, "normal": 1, "": 1, None: 1,
+    "medium": 2, "easy_error": 2,
+    "hard": 3, "challenge": 3,
+    "qiangji": 4,
+}
+_TYPE_LABELS_CN = {
+    "single_choice": "单选题",
+    "multi_choice": "多选题",
+    "fill_in_blank": "填空/实验题",
+    "detailed_answer": "解答/计算题",
+}
+_CN_PHYSICS_BLUEPRINTS = {
+    "cn_physics_standard_100": {
+        "source": "physics_exam",
+        "label": "物理考试卷（100分标准卷）",
+        "total_count": 15,
+        "total_score": 100,
+        "type_counts": {
+            "single_choice": 7,
+            "multi_choice": 3,
+            "fill_in_blank": 2,
+            "detailed_answer": 3,
+        },
+        "scores_by_type": {
+            "single_choice": [4, 4, 4, 4, 4, 4, 4],
+            "multi_choice": [6, 6, 6],
+            "fill_in_blank": [8, 10],
+            "detailed_answer": [10, 12, 14],
+        },
+        "experiment_count": 2,
+        "strict_type_counts": False,
+    },
+    "cn_physics_northwest_2026": {
+        "source": "cn_physics_northwest_2026",
+        "label": "西北联合卷（晋陕宁青，100分）",
+        "total_count": 16,
+        "total_score": 100,
+        "type_counts": {
+            "single_choice": 7,
+            "multi_choice": 6,
+            "fill_in_blank": 1,
+            "detailed_answer": 2,
+        },
+        "scores_by_type": {
+            "single_choice": [4, 4, 4, 4, 4, 4, 4],
+            "multi_choice": [5, 5, 5, 5, 5, 5],
+            "fill_in_blank": [10],
+            "detailed_answer": [14, 18],
+        },
+        "experiment_count": 1,
+        "strict_type_counts": False,
+    },
+    "cn_physics_northeast_2026": {
+        "source": "cn_physics_northeast_2026",
+        "label": "东北联合卷（黑吉辽蒙，100分）",
+        "total_count": 15,
+        "total_score": 100,
+        "type_counts": {
+            "single_choice": 7,
+            "multi_choice": 3,
+            "fill_in_blank": 2,
+            "detailed_answer": 3,
+        },
+        "scores_by_type": {
+            "single_choice": [4, 4, 4, 4, 4, 4, 4],
+            "multi_choice": [6, 6, 6],
+            "fill_in_blank": [10, 12],
+            "detailed_answer": [8, 10, 14],
+        },
+        "experiment_count": 2,
+        "strict_type_counts": False,
+    },
+    "cn_physics_shandong_2026": {
+        "source": "cn_physics_shandong_2026",
+        "label": "山东卷（100分）",
+        "total_count": 18,
+        "total_score": 100,
+        "type_counts": {
+            "single_choice": 8,
+            "multi_choice": 4,
+            "fill_in_blank": 2,
+            "detailed_answer": 4,
+        },
+        "scores_by_type": {
+            "single_choice": [3, 3, 3, 3, 3, 3, 3, 3],
+            "multi_choice": [4, 4, 4, 4],
+            "fill_in_blank": [8, 10],
+            "detailed_answer": [8, 8, 12, 14],
+        },
+        "experiment_count": 2,
+        "strict_type_counts": False,
+    },
+}
+_MATH_EXAM_19_BLUEPRINT = {
+    "source": "exam_19",
+    "label": "19题高考卷（150分）",
+    "total_count": 19,
+    "total_score": 150,
+    "type_counts": {
+        "single_choice": 8,
+        "multi_choice": 3,
+        "fill_in_blank": 3,
+        "detailed_answer": 5,
+    },
+    "scores_by_type": {
+        "single_choice": [5, 5, 5, 5, 5, 5, 5, 5],
+        "multi_choice": [6, 6, 6],
+        "fill_in_blank": [5, 5, 5],
+        "detailed_answer": [13, 15, 15, 17, 17],
+    },
+    "strict_type_counts": False,
+}
+
+
+def is_physics_experiment_question(question):
+    """Detect physics experiment items from metadata, knowledge points, or stem."""
+    points = " ".join(
+        row.point.name for row in getattr(question, "knowledge_points", ())
+        if getattr(row, "point", None)
+    )
+    metadata = " ".join(
+        str(getattr(question, field, "") or "")
+        for field in ("category_chapter", "category_knowledge", "tags")
+    )
+    stem = strip_source_attribution_comment(getattr(question, "content", "") or "")[:600]
+    return bool(_EXPERIMENT_PATTERN.search(f"{points} {metadata} {stem}"))
+
+
+def select_local_candidates(
+    candidates, limit, topics=(), review=False, type_counts=None,
+    *, prefer_experiment_fill=False,
+):
     """Conservative deterministic fallback with content de-duplication."""
     terms = _topic_terms(topics)
     def rank(question):
         points = " ".join(row.point.name for row in getattr(question, "knowledge_points", ()) if row.role == "main" and row.point)
         metadata = " ".join(str(getattr(question, field, "") or "") for field in ("category_chapter", "category_knowledge", "tags"))
         relevance = sum(5 * (term in points) + 3 * (term in metadata) + (term in (question.content or "")) for term in terms)
+        experiment_boost = (
+            1 if prefer_experiment_fill
+            and question.question_type == "fill_in_blank"
+            and is_physics_experiment_question(question)
+            else 0
+        )
         usage = question.usage_count or 0
-        return (-relevance, -usage if review else usage, -question.id)
+        return (-experiment_boost, -relevance, -usage if review else usage, -question.id)
     ordered = sorted(candidates, key=rank)
     selected, seen, type_used = [], set(), Counter()
     # Distinct main targets break ties in local mode; they are not invented labels.
@@ -502,8 +643,8 @@ def select_local_candidates(candidates, limit, topics=(), review=False, type_cou
         eligible = [question for question in ordered if not type_counts or type_used[question.question_type] < type_counts.get(question.question_type, 0)]
         if not eligible:
             break
-        best_rank = rank(eligible[0])[0]
-        tied = [question for question in eligible if rank(question)[0] == best_rank]
+        best_rank = rank(eligible[0])[:2]
+        tied = [question for question in eligible if rank(question)[:2] == best_rank]
         def new_points(question):
             return len({row.point_code for row in getattr(question, "knowledge_points", ()) if row.role == "main"} - covered)
         question = max(tied, key=new_points)
@@ -649,7 +790,7 @@ def resolve_local_agent_scopes(message, scopes):
     return list(dict.fromkeys(ids))
 
 
-def _explicit_question_count(message):
+def explicit_question_count(message):
     matches = [
         match for match in re.finditer(
             r"(?<![第零一二两三四五六七八九十\d])([零一二两三四五六七八九十\d]+)\s*(?:道|题)(?![型目])",
@@ -735,6 +876,12 @@ def _agent_removed_ids(message, current_items):
 
 
 def _agent_difficulty_override(message):
+    if re.search(
+        r"难度递进|由浅入深|梯度|比例|占比|占\s*\d|基础.{0,10}(?:综合|挑战|压轴|提高)|"
+        r"(?:综合|挑战|压轴|提高).{0,10}基础",
+        message,
+    ):
+        return ""
     if re.search(r"强基", message):
         return "qiangji"
     if re.search(r"易错", message):
@@ -744,6 +891,213 @@ def _agent_difficulty_override(message):
     if re.search(r"基础|简单|容易", message):
         return "normal"
     return ""
+
+
+def _clone_blueprint(raw):
+    cloned = dict(raw)
+    cloned["type_counts"] = dict(raw.get("type_counts") or {})
+    if "scores_by_type" in raw:
+        cloned["scores_by_type"] = {
+            kind: list(scores) for kind, scores in raw["scores_by_type"].items()
+        }
+    return cloned
+
+
+def template_paper_blueprint(paper_type, course, *, exam=None, province_group_id=None):
+    """Return structured question-count and score blueprints for exam templates."""
+    if paper_type == "ap_exam" and isinstance(exam, dict):
+        choice_count = exam.get("multiple_choice")
+        written_count = exam.get("free_response")
+        if type(choice_count) is int and type(written_count) is int:
+            return {
+                "source": "ap_exam",
+                "total_count": choice_count + written_count,
+                "type_counts": {},
+                "type_groups": {
+                    "choice": {"count": choice_count, "question_types": [
+                        "single_choice", "multi_choice",
+                    ]},
+                    "written": {"count": written_count, "question_types": [
+                        "detailed_answer", "fill_in_blank",
+                    ]},
+                },
+            }
+    if course.get("subject") == "math" and paper_type == "exam_19":
+        return _clone_blueprint(_MATH_EXAM_19_BLUEPRINT)
+    if course.get("id") == "cn_hs_physics" and (
+            paper_type == "physics_exam"
+            or (paper_type == "exam" and province_group_id)):
+        profile_id = None
+        if province_group_id:
+            from qsmith.curriculum.physics_groups import (
+                PhysicsGroupError, load_physics_groups,
+            )
+            try:
+                groups = load_physics_groups()["groups"]
+            except PhysicsGroupError:
+                groups = []
+            matched = next(
+                (row for row in groups if row["id"] == province_group_id), None,
+            )
+            if matched:
+                profile_id = matched.get("exam_profile_id")
+        chosen = _CN_PHYSICS_BLUEPRINTS.get(
+            profile_id, _CN_PHYSICS_BLUEPRINTS["cn_physics_standard_100"],
+        )
+        return _clone_blueprint(chosen)
+    return None
+
+
+def resolve_blueprint_type_counts(blueprint, candidates):
+    """Fit a soft-quota blueprint to available candidates while keeping total_count."""
+    desired = dict((blueprint or {}).get("type_counts") or {})
+    if not desired:
+        return {}, []
+    total_target = int(blueprint.get("total_count") or sum(desired.values()))
+    available = Counter(question.question_type for question in candidates)
+    if all(available[kind] >= count for kind, count in desired.items()):
+        return desired, []
+    total_available = sum(available[kind] for kind in QUESTION_TYPES)
+    if total_available < total_target:
+        return desired, []
+    allocated = {
+        kind: min(count, available[kind])
+        for kind, count in desired.items()
+    }
+    remaining = {
+        kind: max(0, available[kind] - allocated.get(kind, 0))
+        for kind in QUESTION_TYPES
+    }
+    fallback_order = {
+        "single_choice": ("multi_choice", "fill_in_blank", "detailed_answer"),
+        "multi_choice": ("single_choice", "fill_in_blank", "detailed_answer"),
+        "fill_in_blank": ("detailed_answer", "single_choice", "multi_choice"),
+        "detailed_answer": ("fill_in_blank", "multi_choice", "single_choice"),
+    }
+    warnings = []
+    for kind, target_count in desired.items():
+        shortfall = target_count - allocated.get(kind, 0)
+        if shortfall <= 0:
+            continue
+        substituted = []
+        for donor in fallback_order.get(kind, QUESTION_TYPES):
+            take = min(shortfall, remaining.get(donor, 0))
+            if take <= 0:
+                continue
+            allocated[donor] = allocated.get(donor, 0) + take
+            remaining[donor] -= take
+            shortfall -= take
+            substituted.append(f"{_TYPE_LABELS_CN.get(donor, donor)}{take}道")
+            if shortfall == 0:
+                break
+        if substituted:
+            warnings.append(
+                f"当前筛选范围内{_TYPE_LABELS_CN.get(kind, kind)}仅有{available[kind]}道"
+                f"（模板标准为{target_count}道），已用{'、'.join(substituted)}补足，"
+                f"保持整卷{total_target}题。"
+            )
+    resolved = {kind: count for kind, count in allocated.items() if count > 0}
+    return resolved, warnings
+
+
+def assign_blueprint_scores(questions, blueprint, *, score_by_id=None, full_rebuild=False):
+    """Assign realistic exam scores matching blueprint total_score on full rebuilds."""
+    score_by_id = score_by_id or {}
+    scores_by_type = (blueprint or {}).get("scores_by_type") or {}
+    target_total = (blueprint or {}).get("total_score")
+    if not scores_by_type:
+        return [
+            score_by_id.get(
+                question.id, 12 if question.question_type == "detailed_answer" else 5,
+            )
+            for question in questions
+        ]
+    if not (full_rebuild and target_total and len(questions) == blueprint.get("total_count")):
+        result = []
+        for question in questions:
+            if question.id in score_by_id:
+                result.append(score_by_id[question.id])
+                continue
+            type_scores = scores_by_type.get(question.question_type)
+            if type_scores:
+                result.append(int(type_scores[0]))
+            else:
+                result.append(12 if question.question_type == "detailed_answer" else 5)
+        return result
+
+    assigned = [0] * len(questions)
+    by_type = {}
+    for index, question in enumerate(questions):
+        by_type.setdefault(question.question_type, []).append(index)
+    for kind, indexes in by_type.items():
+        ordered_indexes = sorted(
+            indexes,
+            key=lambda idx: (
+                _DIFFICULTY_ORDER.get(getattr(questions[idx], "difficulty", None), 1),
+                idx,
+            ),
+        )
+        template_scores = list(scores_by_type.get(kind) or [])
+        fallback_score = (
+            template_scores[-1] if template_scores
+            else (12 if kind == "detailed_answer" else 5)
+        )
+        for slot, idx in enumerate(ordered_indexes):
+            assigned[idx] = int(
+                template_scores[slot] if slot < len(template_scores) else fallback_score
+            )
+    diff = int(target_total) - sum(assigned)
+    if diff != 0:
+        written_indexes = [
+            idx for idx, question in enumerate(questions)
+            if question.question_type == "detailed_answer"
+        ] + [
+            idx for idx, question in enumerate(questions)
+            if question.question_type == "fill_in_blank"
+        ]
+        adjust_pool = list(reversed(written_indexes)) if written_indexes else list(
+            reversed(range(len(questions)))
+        )
+        step = 1 if diff > 0 else -1
+        guard = abs(diff) * max(1, len(adjust_pool)) + len(adjust_pool)
+        cursor = 0
+        while diff != 0 and guard > 0 and adjust_pool:
+            idx = adjust_pool[cursor % len(adjust_pool)]
+            cursor += 1
+            guard -= 1
+            if step < 0 and assigned[idx] <= 1:
+                continue
+            assigned[idx] += step
+            diff -= step
+    return assigned
+
+
+def template_type_counts(blueprint, candidates, requested=None):
+    """Allocate a template's broad sections across available question types."""
+    groups = (blueprint or {}).get("type_groups") or {}
+    if not groups:
+        return dict((blueprint or {}).get("type_counts") or {})
+    available = Counter(question.question_type for question in candidates)
+    if requested:
+        if any(available[kind] < count for kind, count in requested.items()):
+            return None
+        for group in groups.values():
+            if sum(requested.get(kind, 0) for kind in group["question_types"]) != group["count"]:
+                return None
+        return dict(requested)
+    required = Counter()
+    for group in groups.values():
+        remaining = group["count"]
+        for question_type in group["question_types"]:
+            count = min(remaining, available[question_type])
+            if count:
+                required[question_type] += count
+                remaining -= count
+            if not remaining:
+                break
+        if remaining:
+            return None
+    return dict(required)
 
 
 def _agent_clear_filters(message):
@@ -769,7 +1123,7 @@ def _agent_clear_filters(message):
 
 
 def local_paper_agent_plan(
-    message, scopes, current_items, *, default_limit=10,
+    message, scopes, current_items, *, default_limit=10, blueprint=None,
 ):
     """Deterministic fallback plan for common chat build/edit requests."""
     if not isinstance(message, str) or not message.strip():
@@ -799,7 +1153,7 @@ def local_paper_agent_plan(
             build_pattern, append_pattern, replace_pattern, remove_pattern,
         )
     )
-    explicit_count = _explicit_question_count(message)
+    explicit_count = explicit_question_count(message)
     requested_types, excluded_types = _agent_type_mentions(message)
     type_counts = dict(parsed.get("type_counts") or {})
     remove_and_add = bool(remove_ids and append_words)
@@ -829,7 +1183,9 @@ def local_paper_agent_plan(
     if build_words:
         intent = "build"
         replace_current = True
-        add_count = explicit_count or default_limit
+        add_count = explicit_count or (
+            blueprint["total_count"] if blueprint else default_limit
+        )
     elif append_words and not remove_ids:
         intent = "edit"
         add_count = explicit_count or 2
@@ -877,6 +1233,10 @@ def local_paper_agent_plan(
         }
     if type_counts:
         add_count = sum(type_counts.values())
+    elif (replace_current and blueprint and blueprint["type_counts"]
+          and not explicit_count):
+        type_counts = dict(blueprint["type_counts"])
+        add_count = blueprint["total_count"]
     return {
         "intent": intent,
         "replace_current": replace_current,

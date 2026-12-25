@@ -80,7 +80,10 @@ const window = {
     aiSelectionLimit:10, aiSelectionPrompt:'', aiReferenceMode:'none', aiReferenceKey:'',
     aiSelectionBusy:false, agentMessages:[], agentScopeKey:'', agentBusy:false
   },
-  showToast(){}, renderPaperCanvas(){}, renderPaperAgentConversation:null
+  showToast(){}, renderPaperCanvas(){}, renderPaperAgentConversation:null,
+  syncPaperConfiguration(kind,open){
+    if(kind==='ai'){this.isAiExpanded=open;nodes.paperAiDetails.hidden=!open;}
+  }
 };
 const KnowledgePointState={current:{knowledge_point_codes:[],knowledge_point_mode:'any',
   knowledge_point_role:'main',knowledge_point_status:'all',knowledge_point_unlabeled:false},
@@ -142,6 +145,7 @@ def test_chat_turn_sends_current_paper_and_applies_complete_plan():
   assert(window.PaperStore.meta.ai_analysis.includes('已组好2道题'));
   assert.equal(window.PaperStore.agentMessages.length,2);
   assert.equal(window.PaperStore.agentMessages[1].plan.finalCount,2);
+  assert.equal(nodes.paperAiDetails.hidden,true);
   assert.equal(savedMeta,1);assert.equal(savedCart,1);
   assert.equal(streamRenders,1);assert.equal(canvasRenders,1);
 })().catch(error=>{console.error(error);process.exitCode=1;});
@@ -249,6 +253,8 @@ def test_failed_user_turn_is_not_replayed_as_valid_history():
   nodes.paperAiPromptInput.value='把最后一题换掉';
   await window.sendPaperAgentMessage();
   assert(window.PaperStore.agentMessages.at(-1).error);
+  assert.equal(nodes.paperAiPromptInput.value,'把最后一题换掉');
+  assert.equal(window.PaperStore.aiSelectionPrompt,'把最后一题换掉');
 
   let followUp=null;
   global.fetch=async(url,options)=>{
@@ -281,6 +287,9 @@ def test_noop_response_does_not_render_an_applied_result():
   assert.equal(reply.plan,null);
   assert.deepEqual(window.PaperStore.cart,[{id:61,score:5}]);
   assert.equal(reply.warnings[0],'题量不足');
+  assert.equal(nodes.paperAiPromptInput.value,'重新组一份2道题');
+  assert.equal(window.PaperStore.aiSelectionPrompt,'重新组一份2道题');
+  assert.equal(nodes.paperAiDetails.hidden,false);
 })().catch(error=>{console.error(error);process.exitCode=1;});
 """)
 

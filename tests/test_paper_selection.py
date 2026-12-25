@@ -8,10 +8,13 @@ from sqlalchemy.orm import sessionmaker
 
 from qsmith.storage.database import Base, KnowledgePoint, Question, QuestionKnowledgePoint
 from qsmith.papers.paper_selection import (
-    MAX_CANDIDATES, build_reference_context, collect_candidates, list_reference_exams,
-    local_paper_agent_plan, parse_gaokao_source, parse_selection_request,
+    MAX_CANDIDATES, assign_blueprint_scores, build_reference_context,
+    collect_candidates, list_reference_exams, local_paper_agent_plan,
+    parse_gaokao_source, parse_selection_request, resolve_blueprint_type_counts,
     resolve_local_agent_scopes, select_local_candidates,
+    template_paper_blueprint, template_type_counts,
 )
+from qsmith.papers.paper_selection_ai import selection_summary
 
 
 @pytest.fixture
@@ -95,6 +98,174 @@ def test_local_agent_negated_actions_do_not_become_changes_and_clear_filters():
         "帮我组一份2道，不限题型和难度", scopes, [],
     )
     assert cleared["clear_filters"] == ["question_type", "difficulty"]
+
+
+def test_ap_exam_blueprint_uses_course_counts_without_inventing_single_multi_split():
+    blueprint = template_paper_blueprint(
+        "ap_exam", {"id": "ap_physics_c_em", "subject": "physics"},
+        exam={"multiple_choice": 42, "free_response": 4},
+    )
+    plan = local_paper_agent_plan(
+        "帮我组一份 AP 2027 仿真卷", [], [], default_limit=10,
+        blueprint=blueprint,
+    )
+
+    assert blueprint == {
+        "source": "ap_exam", "total_count": 46, "type_counts": {},
+        "type_groups": {
+            "choice": {"count": 42, "question_types": [
+                "single_choice", "multi_choice",
+            ]},
+            "written": {"count": 4, "question_types": [
+                "detailed_answer", "fill_in_blank",
+            ]},
+        },
+    }
+    assert plan["add_count"] == 46
+    assert plan["type_counts"] == {}
+    candidates = [
+        type("Question", (), {"question_type": "single_choice"})()
+        for _ in range(30)
+    ] + [
+        type("Question", (), {"question_type": "multi_choice"})()
+        for _ in range(22)
+    ] + [
+        type("Question", (), {"question_type": "detailed_answer"})()
+        for _ in range(4)
+    ]
+    assert template_type_counts(blueprint, candidates) == {
+        "single_choice": 30, "multi_choice": 12, "detailed_answer": 4,
+    }
+    assert template_type_counts(
+        blueprint, candidates,
+        requested={"single_choice": 20, "multi_choice": 22, "detailed_answer": 4},
+    ) == {"single_choice": 20, "multi_choice": 22, "detailed_answer": 4}
+    assert template_type_counts(
+        blueprint, candidates,
+        requested={"single_choice": 20, "multi_choice": 20, "detailed_answer": 6},
+    ) is None
+
+
+def test_local_difficulty_planning_keeps_mixed_and_gradient_requests_unfiltered():
+    plan = local_paper_agent_plan(
+        "帮我组一套物理卷，从基础到综合逐步加难，并穿插易错题",
+        [], [], default_limit=8,
+    )
+
+    assert plan["difficulty"] == ""
+
+
+def test_selected_difficulty_distribution_is_reported_from_actual_question_labels():
+    questions = [
+        type("Question", (), {"question_type": "single_choice", "difficulty": "normal",
+                               "knowledge_points": []})(),
+        type("Question", (), {"question_type": "detailed_answer", "difficulty": "challenge",
+                               "knowledge_points": []})(),
+        type("Question", (), {"question_type": "detailed_answer", "difficulty": None,
+                               "knowledge_points": []})(),
+    ]
+    summary = selection_summary(questions, requested=3, candidate_count=8)
+
+    assert summary["difficulty_counts"] == {
+        "normal": 1, "challenge": 1, "未标注": 1,
+    }
+
+
+def test_cn_physics_exam_and_province_blueprints_define_100_point_structures():
+    physics_course = {"id": "cn_hs_physics", "subject": "physics"}
+    standard = template_paper_blueprint("physics_exam", physics_course)
+    assert standard["total_count"] == 15
+    assert standard["total_score"] == 100
+    assert standard["type_counts"] == {
+        "single_choice": 7, "multi_choice": 3,
+        "fill_in_blank": 2, "detailed_answer": 3,
+    }
+    assert sum(sum(v) for v in standard["scores_by_type"].values()) == 100
+
+    shandong = template_paper_blueprint(
+        "physics_exam", physics_course, province_group_id="group_shandong_2026",
+    )
+    assert shandong["total_count"] == 18
+    assert shandong["total_score"] == 100
+    assert shandong["type_counts"] == {
+        "single_choice": 8, "multi_choice": 4,
+        "fill_in_blank": 2, "detailed_answer": 4,
+    }
+    assert sum(sum(v) for v in shandong["scores_by_type"].values()) == 100
+
+    northeast = template_paper_blueprint(
+        "exam", physics_course, province_group_id="group_northeast_2026",
+    )
+    assert northeast["total_count"] == 15
+    assert northeast["total_score"] == 100
+    assert sum(sum(v) for v in northeast["scores_by_type"].values()) == 100
+
+    northwest = template_paper_blueprint(
+        "physics_exam", physics_course, province_group_id="group_northwest_2026",
+    )
+    assert northwest["total_count"] == 16
+    assert northwest["total_score"] == 100
+    assert sum(sum(v) for v in northwest["scores_by_type"].values()) == 100
+
+    assert template_paper_blueprint("exam", physics_course) is None
+
+    math_19 = template_paper_blueprint(
+        "exam_19", {"id": "cn_hs_math", "subject": "math"},
+    )
+    assert math_19["total_count"] == 19
+    assert math_19["total_score"] == 150
+    assert math_19["type_counts"] == {
+        "single_choice": 8, "multi_choice": 3,
+        "fill_in_blank": 3, "detailed_answer": 5,
+    }
+    assert sum(sum(v) for v in math_19["scores_by_type"].values()) == 150
+
+
+def test_blueprint_adaptive_fallback_and_score_allocation_preserve_full_score():
+    blueprint = template_paper_blueprint(
+        "physics_exam", {"id": "cn_hs_physics", "subject": "physics"},
+    )
+    candidates = [
+        type("Question", (), {"id": i + 1, "question_type": "single_choice", "difficulty": "normal"})()
+        for i in range(7)
+    ] + [
+        type("Question", (), {"id": 20 + i, "question_type": "multi_choice", "difficulty": "easy_error"})()
+        for i in range(3)
+    ] + [
+        type("Question", (), {"id": 30, "question_type": "fill_in_blank", "difficulty": "normal"})()
+    ] + [
+        type("Question", (), {"id": 40 + i, "question_type": "detailed_answer", "difficulty": "challenge"})()
+        for i in range(5)
+    ]
+    resolved, warnings = resolve_blueprint_type_counts(blueprint, candidates)
+    assert resolved == {
+        "single_choice": 7, "multi_choice": 3,
+        "fill_in_blank": 1, "detailed_answer": 4,
+    }
+    assert warnings and "填空/实验题" in warnings[0]
+    selected = candidates[:11] + candidates[11:15]
+    scores = assign_blueprint_scores(selected, blueprint, full_rebuild=True)
+    assert sum(scores) == 100
+    assert all(score >= 1 for score in scores)
+
+
+def test_local_selection_prioritizes_physics_experiment_fill_questions():
+    ordinary = type("Question", (), {
+        "id": 1, "question_type": "fill_in_blank", "usage_count": 0,
+        "content": "求导体棒所受安培力大小。", "category_chapter": "安培力",
+        "category_knowledge": "", "tags": "", "knowledge_points": [],
+    })()
+    experiment = type("Question", (), {
+        "id": 2, "question_type": "fill_in_blank", "usage_count": 3,
+        "content": "某同学用伏安法测量待测电阻阻值，记录电流表和电压表示数。",
+        "category_chapter": "电路及其应用", "category_knowledge": "实验：导体电阻率的测量",
+        "tags": "", "knowledge_points": [],
+    })()
+    selected = select_local_candidates(
+        [ordinary, experiment], 1,
+        type_counts={"fill_in_blank": 1}, prefer_experiment_fill=True,
+    )
+    assert [item.id for item in selected] == [2]
 
 
 @pytest.mark.parametrize("source,key,number", [

@@ -127,6 +127,7 @@ def test_ai_selection_controls_retain_scope_and_stay_outside_exam(browser, width
     assert selected["payload"]["message"] == "函数专题，重视基础与迁移"
     assert selected["payload"]["current_paper"]["questions"] == []
     assert selected["payload"]["current_paper"]["paper_type"] == "exam"
+    assert browser.evaluate("document.getElementById('paperAiDetails').hidden")
     assert selected["payload"]["search_rules"] == [
         {"field": "answer_markdown", "operator": "include", "keyword": "换元"},
         {"field": "source", "operator": "exclude", "keyword": "旧卷"},
@@ -134,6 +135,7 @@ def test_ai_selection_controls_retain_scope_and_stay_outside_exam(browser, width
     assert "实际新增 1 道" in selected["analysis"] and "可用题不足" in selected["analysis"]
     assert any("函数专题，重视基础与迁移" in item for item in selected["messages"])
     assert any("已按你的要求组好" in item for item in selected["messages"])
+    assert browser.evaluate("document.getElementById('paperAiDetails').hidden")
     assert "类课标参考" not in selected["body"] and "管理区显示" not in selected["body"]
     assert "智能选题浏览器测试" in selected["body"]
     browser.command("click", "#paperFilterConditions .is-exclusion")

@@ -395,12 +395,16 @@ def checked_selection(candidates, raw_ids, *, limit, type_counts=None):
 
 def selection_summary(questions, *, requested, candidate_count, type_counts=None):
     types = dict(Counter(q.question_type for q in questions))
+    difficulties = dict(Counter(
+        question.difficulty or "未标注" for question in questions
+    ))
     main, auxiliary = Counter(), Counter()
     for question in questions:
         for role, target in (("main", main), ("auxiliary", auxiliary)):
             target.update({row.point.name for row in question.knowledge_points if row.role == role})
     return {"requested": requested, "selected": len(questions), "candidate_count": candidate_count,
-            "type_counts": types, "requested_type_counts": type_counts or {},
+            "type_counts": types, "difficulty_counts": difficulties,
+            "requested_type_counts": type_counts or {},
             "main_knowledge_counts": dict(main.most_common(24)),
             "auxiliary_knowledge_counts": dict(auxiliary.most_common(16)),
             "shortfall": max(0, requested - len(questions))}

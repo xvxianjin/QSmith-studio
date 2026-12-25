@@ -16,10 +16,10 @@
     const PAPER_STREAM_PAGE_SIZE = 15;
     const PAPER_QUESTION_CACHE_LIMIT = 120;
     const PHYSICS_PAPER_TYPES = Object.freeze([
-        {value: 'exam', label: '物理常规试卷'},
-        {value: 'quiz', label: '物理日常小练'},
-        {value: 'physics_custom', label: '物理日常小练（自定义）'},
-        {value: 'physics_exam', label: '物理考试卷'},
+        {value: 'physics_exam', label: '物理考试卷（100分标准卷）'},
+        {value: 'exam', label: '物理常规试卷（自定义题量）'},
+        {value: 'quiz', label: '物理日常小练（自定义题量）'},
+        {value: 'physics_custom', label: '物理日常小练（按知识点分组）'},
     ]);
     const AP_PAPER_TYPES = Object.freeze([
         {value: 'ap_exam', label: 'AP 2027 仿真卷（42 选择 + 4 自由作答）'},
@@ -175,9 +175,9 @@
         }
         if (active && active.subject === 'physics') return PHYSICS_PAPER_TYPES;
         return [
-            {value: 'exam_19', label: '19题高考卷（含答题卡）'},
-            {value: 'exam', label: '常规试卷'},
-            {value: 'quiz', label: '日常小练'},
+            {value: 'exam_19', label: '19题高考卷（150分，含答题卡）'},
+            {value: 'exam', label: '常规试卷（自定义题量）'},
+            {value: 'quiz', label: '日常小练（自定义题量）'},
         ];
     }
 
@@ -1703,11 +1703,49 @@
         window.renderPaperCanvas();
     };
 
+    function hasFixedPaperBlueprint(meta) {
+        const type = meta && meta.paper_type;
+        if (type === 'exam_19' || type === 'ap_exam' || type === 'physics_exam') {
+            return true;
+        }
+        return Boolean(type === 'exam' && meta && meta.province_group_id);
+    }
+
+    function paperBlueprintBarHtml(meta) {
+        const type = meta && meta.paper_type;
+        const limit = escapeHtml(String(window.PaperStore.aiSelectionLimit || 10));
+        let summary = '';
+        let actionHtml = `<button type="button" class="paper-agent-template-btn" onclick="syncPaperConfiguration('meta', true)">切换模板</button>`;
+        if (isCnPhysicsCourse() && (type === 'physics_exam' || (type === 'exam' && meta.province_group_id))) {
+            const profiles = {
+                group_northwest_2026: '西北联合卷 · 16题 / 100分（7单选×4 + 6多选×5 + 1实验10分 + 2计算32分）',
+                group_northeast_2026: '东北联合卷 · 15题 / 100分（7单选×4 + 3多选×6 + 2实验22分 + 3解答32分）',
+                group_shandong_2026: '山东卷 · 18题 / 100分（8单选×3 + 4多选×4 + 2实验18分 + 4计算42分）',
+            };
+            summary = profiles[meta.province_group_id]
+                || '物理考试卷 · 15题 / 100分（7单选×4 + 3多选×6 + 2实验18分 + 3计算36分）';
+            actionHtml = `<button type="button" class="paper-agent-template-btn" onclick="syncPaperConfiguration('meta', true)">更换模板/省份卷</button>`;
+        } else if (type === 'exam_19') {
+            summary = '19题高考卷 · 19题 / 150分（8单选×5 + 3多选×6 + 3填空×5 + 5解答77分）';
+        } else if (type === 'ap_exam') {
+            summary = 'AP 2027 仿真卷 · 46题（42选择 + 4自由作答，各占50%）';
+        } else {
+            const matched = paperTypeChoices().find(item => item.value === type);
+            const name = (matched ? matched.label : '当前模板').replace(/（自定义题量）$/, '');
+            summary = `${name}（无固定题量，默认 ${limit} 题）`;
+            if (isCnPhysicsCourse()) {
+                actionHtml = `<button type="button" class="paper-agent-template-btn" onclick="updatePaperMeta('paper_type', 'physics_exam')">切为100分考试卷</button>`;
+            }
+        }
+        return `<div id="paperAgentBlueprintBar" class="paper-agent-blueprint"><span>当前模板：${escapeHtml(summary)}</span>${actionHtml}</div>`;
+    }
+
     // Render Part 2: Config & 3-Level Cascade Filter Section
     function renderPart2FilterSection() {
         ensurePaperAgentConversationScope();
         const meta = window.PaperStore.meta;
         const f = window.PaperStore.filters;
+        const hasTemplateQuestionCount = hasFixedPaperBlueprint(meta);
         const container = document.getElementById('paperFilterSection');
         if (!container) return;
         const focusId = container.contains(document.activeElement) ? document.activeElement.id : '';
@@ -1838,6 +1876,7 @@
                         <div><strong>组卷助手</strong><span>理解要求、检索题库，并直接修改右侧试卷</span></div>
                         <span class="paper-agent-scope-note">多轮对话</span>
                     </div>
+                    ${paperBlueprintBarHtml(meta)}
                     <div id="paperAgentMessages" class="paper-agent-messages" role="log" aria-live="polite" aria-atomic="false" aria-relevant="additions text" aria-label="组卷对话"></div>
                     <div class="paper-ai-entry paper-agent-composer">
                         <textarea id="paperAiPromptInput" rows="2" maxlength="4000" aria-label="向组卷助手说明要求" oninput="window.PaperStore.aiSelectionPrompt = this.value" onkeydown="if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();sendPaperAgentMessage();}" class="glass-input" placeholder="例如：帮我组一份高二物理必修三和选修二第一章综合性练习试卷">${escapeHtml(window.PaperStore.aiSelectionPrompt || '')}</textarea>
@@ -1846,7 +1885,7 @@
                     <details class="paper-agent-settings">
                         <summary>本次组卷设置</summary>
                         <div class="paper-ai-options">
-                            <label>默认题量<input id="paperAiLimitInput" type="number" min="1" max="60" step="1" value="${escapeHtml(String(window.PaperStore.aiSelectionLimit))}" oninput="window.PaperStore.aiSelectionLimit = this.value" class="glass-input"></label>
+                            ${hasTemplateQuestionCount ? '' : `<label>模板无固定题量时<input id="paperAiLimitInput" type="number" min="1" max="60" step="1" value="${escapeHtml(String(window.PaperStore.aiSelectionLimit))}" oninput="window.PaperStore.aiSelectionLimit = this.value" class="glass-input"></label>`}
                             <label>风格参考<select id="paperAiReferenceMode" onchange="updatePaperAiReferenceMode(this.value)" class="glass-select"><option value="recent_gaokao" ${window.PaperStore.aiReferenceMode === 'recent_gaokao' ? 'selected' : ''}>近年高考真题</option><option value="none" ${window.PaperStore.aiReferenceMode === 'none' ? 'selected' : ''}>按选题要求</option></select></label>
                             <label class="paper-ai-reference-field">参考试卷<select id="paperAiReferenceKey" onchange="window.PaperStore.aiReferenceKey = this.value" class="glass-select" ${window.PaperStore.aiReferenceMode === 'none' ? 'disabled' : ''}><option value="">自动参考近年真题</option></select></label>
                         </div>
@@ -2013,6 +2052,8 @@
             saveCartToStorage();
             renderPart2FilterSection();
             renderPart3QuestionStream();
+        } else if (key === 'province_group_id') {
+            renderPart2FilterSection();
         }
         saveMetaToStorage();
 
@@ -2326,6 +2367,17 @@
             }
             if (Number.isFinite(Number(message.plan.totalScore))) {
                 parts.push(`总分 ${Number(message.plan.totalScore)}`);
+            }
+            const difficultyNames = {
+                normal: '常规', easy: '简单', easy_error: '易错',
+                medium: '中等', challenge: '挑战', hard: '较难',
+                qiangji: '强基', unlabelled: '未标注', '未标注': '未标注'
+            };
+            const difficultyParts = Object.entries(
+                message.plan.difficultyCounts || {}
+            ).map(([name, count]) => `${difficultyNames[name] || name} ${count}`);
+            if (difficultyParts.length) {
+                parts.push(`难度 ${difficultyParts.join(' / ')}`);
             }
             if (parts.length) {
                 appendPaperAgentText(bubble, 'div', 'paper-agent-result', parts.join(' · '));
@@ -2662,6 +2714,10 @@
         window.renderPaperCanvas();
         if (typeof renderPaperGroupsColumn === 'function') renderPaperGroupsColumn();
         saveMetaToStorage();
+        const aiPanel = document.getElementById('paperAiDetails');
+        if (aiPanel && store.activeWorkspace === 'paper') {
+            window.syncPaperConfiguration('ai', false);
+        }
         return true;
     }
 
@@ -2679,11 +2735,16 @@
             return;
         }
         const limit = Number(window.PaperStore.aiSelectionLimit);
-        if (!Number.isInteger(limit) || limit < 1 || limit > 60) {
+        const paperType = window.PaperStore.meta.paper_type;
+        const hasTemplateQuestionCount = ['exam_19', 'ap_exam', 'physics_exam'].includes(paperType)
+            || (paperType === 'exam' && Boolean(window.PaperStore.meta.province_group_id));
+        if (!hasTemplateQuestionCount
+                && (!Number.isInteger(limit) || limit < 1 || limit > 60)) {
             if (window.showToast) window.showToast('默认题量请输入 1 到 60 的整数。', 'warning');
             return;
         }
         const store = window.PaperStore;
+        let applied = false;
         const signature = paperAgentStateSignature();
         const request = getPaperAgentRequest(message, history);
         const requestId = ++paperAgentRequestSequence;
@@ -2744,8 +2805,11 @@
                     || typeof data.assistant_message !== 'string') {
                 throw new Error(paperAiResponseMessage(data, '组卷助手没有返回有效结果。'));
             }
-            if (data.applied && !applyPaperAgentPlan(data)) {
-                throw new Error('组卷结果不完整，当前试卷保持不变，请重试。');
+            if (data.applied) {
+                if (!applyPaperAgentPlan(data)) {
+                    throw new Error('组卷结果不完整，当前试卷保持不变，请重试。');
+                }
+                applied = true;
             }
             const warnings = Array.isArray(data.warnings)
                 ? data.warnings.filter(item => typeof item === 'string' && item)
@@ -2763,7 +2827,9 @@
                     added: Array.isArray(summary.added_ids) ? summary.added_ids.length : 0,
                     removed: Array.isArray(summary.removed_ids) ? summary.removed_ids.length : 0,
                     finalCount: Number(summary.final_count) || 0,
-                    totalScore: Number(summary.total_score) || 0
+                    totalScore: Number(summary.total_score) || 0,
+                    difficultyCounts: data.selection_summary
+                        && data.selection_summary.difficulty_counts || {}
                 } : null,
                 warnings
             });
@@ -2800,6 +2866,11 @@
                 paperAgentAbortController = null;
                 paperAgentRequestInFlight = false;
                 setPaperAgentBusy(false);
+                if (!applied) {
+                    store.aiSelectionPrompt = message;
+                    const input = document.getElementById('paperAiPromptInput');
+                    if (input) input.value = message;
+                }
                 const details = document.getElementById('paperAiDetails');
                 const active = document.activeElement;
                 if (window.PaperStore.activeWorkspace === 'paper'
@@ -4330,7 +4401,10 @@
                 } else if (qType === 'multi_choice') {
                     secHeaderText = `${secNum}、多选题：本题共 ${count} 小题，每小题 ${unitScore} 分，共 ${secScore} 分。在每小题给出的四个选项中，有多项符合题目要求。全部选对的得 ${unitScore} 分，部分选对的得部分分，有选错的得 0 分。`;
                 } else if (qType === 'fill_in_blank') {
-                    secHeaderText = `${secNum}、填空题：本题共 ${count} 小题，每小题 ${unitScore} 分，共 ${secScore} 分。`;
+                    const sameFillScore = items.every(it => (parseInt(it.score, 10) || 5) === unitScore);
+                    secHeaderText = sameFillScore
+                        ? `${secNum}、填空题：本题共 ${count} 小题，每小题 ${unitScore} 分，共 ${secScore} 分。`
+                        : `${secNum}、填空题：本题共 ${count} 小题，共 ${secScore} 分。`;
                 } else {
                     secHeaderText = `${secNum}、${qType === 'detailed_answer' ? '解答题' : typeLabel}：本题共 ${count} 小题，共 ${secScore} 分。解答应写出文字说明、证明过程或演算步骤。`;
                 }

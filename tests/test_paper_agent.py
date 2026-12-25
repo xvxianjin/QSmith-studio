@@ -589,7 +589,7 @@ def test_ap_exam_rebuild_assigns_equal_section_scores(client, db_session):
         client,
         course_id='ap_physics_c_em', curriculum_id='ap_c_em',
         paper_type='ap_exam',
-        message='帮我组一份AP物理电磁学2027整卷，42道单选、4道解答',
+        message='帮我组一份AP物理电磁学2027整卷',
     )
 
     assert response.status_code == 200, response.text
@@ -608,7 +608,213 @@ def test_ap_exam_rebuild_assigns_equal_section_scores(client, db_session):
         if data_types[qid] not in {'single_choice', 'multi_choice'}
     )
     assert len(questions) == 46
+    assert payload['selection_summary']['requested'] == 46
     assert choice_total == written_total == 84
+
+
+def test_model_ap_plan_uses_template_count_when_prompt_has_no_number(
+    client, db_session, monkeypatch,
+):
+    questions = [
+        add_question(
+            db_session, f'AP模型整卷单选题{index}',
+            course_id='ap_physics_c_em', book='Unit 1', chapter='Topic 1',
+        )
+        for index in range(42)
+    ]
+    questions.extend(
+        add_question(
+            db_session, f'AP模型整卷解答题{index}', kind='detailed_answer',
+            course_id='ap_physics_c_em', book='Unit 1', chapter='Topic 1',
+        )
+        for index in range(4)
+    )
+    plan = {
+        'intent': 'build', 'replace_current': True,
+        'remove_ids': [], 'add_count': 2, 'type_counts': {},
+        'question_types': [], 'excluded_question_types': [],
+        'difficulty': '', 'topic': '', 'scope_ids': [],
+        'clear_filters': [], 'title': '', 'subtitle': '', 'reply': '',
+    }
+    calls = mock_agent_model(monkeypatch, [
+        plan,
+        {
+            'selected_ids': [question.id for question in questions],
+            'ai_analysis': '按AP模板构成选题。', 'standards_alignment': [],
+        },
+    ])
+    response = agent(
+        client,
+        course_id='ap_physics_c_em', curriculum_id='ap_c_em',
+        paper_type='ap_exam', message='帮我组一份 AP 2027 仿真卷',
+    )
+
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload['applied'] is True
+    assert len(payload['paper_plan']['questions']) == 46
+    assert payload['selection_summary']['requested'] == 46
+    assert len(calls) == 2
+
+
+def test_exam_19_template_supplies_nineteen_questions_without_manual_count(
+    client, db_session,
+):
+    questions = [
+        add_question(
+            db_session, f'19题模板合成题{index}',
+            course_id='cn_hs_math', subject='math', book='', chapter='',
+        )
+        for index in range(19)
+    ]
+    response = agent(
+        client, course_id='cn_hs_math', curriculum_id='A',
+        paper_type='exam_19', message='帮我组一份高考卷',
+    )
+
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload['applied'] is True
+    assert payload['paper_plan']['final_count'] == 19
+    assert payload['paper_plan']['total_score'] == 150
+    assert {item['id'] for item in payload['paper_plan']['questions']} == {
+        question.id for question in questions
+    }
+
+
+def test_math_exam_19_builds_exact_150_point_gaokao_structure(
+    client, db_session,
+):
+    for index in range(10):
+        add_question(
+            db_session, f'数学单选{index}', kind='single_choice',
+            course_id='cn_hs_math', subject='math', book='', chapter='',
+        )
+    for index in range(5):
+        add_question(
+            db_session, f'数学多选{index}', kind='multi_choice',
+            course_id='cn_hs_math', subject='math', book='', chapter='',
+        )
+    for index in range(5):
+        add_question(
+            db_session, f'数学填空{index}', kind='fill_in_blank',
+            course_id='cn_hs_math', subject='math', book='', chapter='',
+        )
+    for index in range(6):
+        add_question(
+            db_session, f'数学解答{index}', kind='detailed_answer',
+            course_id='cn_hs_math', subject='math', book='', chapter='',
+        )
+    response = agent(
+        client, course_id='cn_hs_math', curriculum_id='A',
+        paper_type='exam_19', message='帮我组一份新高考数学模拟卷',
+    )
+
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload['applied'] is True
+    assert payload['paper_plan']['final_count'] == 19
+    assert payload['paper_plan']['total_score'] == 150
+    assert payload['selection_summary']['type_counts'] == {
+        'single_choice': 8,
+        'multi_choice': 3,
+        'fill_in_blank': 3,
+        'detailed_answer': 5,
+    }
+
+
+def test_physics_exam_builds_full_100_point_exam_with_experiments(
+    client, db_session,
+):
+    for index in range(9):
+        add_question(
+            db_session, f'物理单选{index}', kind='single_choice',
+            book='必修第三册', chapter='静电场及其应用',
+        )
+    for index in range(4):
+        add_question(
+            db_session, f'物理多选{index}', kind='multi_choice',
+            book='必修第三册', chapter='电路及其应用',
+        )
+    add_question(
+        db_session, '普通填空题：计算等效电阻值。', kind='fill_in_blank',
+        book='必修第三册', chapter='电路及其应用',
+    )
+    exp1 = add_question(
+        db_session, '实验题：用伏安法测量电源电动势和内阻。', kind='fill_in_blank',
+        book='必修第三册', chapter='电能 能量守恒定律',
+    )
+    exp2 = add_question(
+        db_session, '实验探究：用多用电表测量定值电阻阻值。', kind='fill_in_blank',
+        book='必修第三册', chapter='电路及其应用',
+    )
+    for index in range(4):
+        add_question(
+            db_session, f'物理计算解答{index}', kind='detailed_answer',
+            book='选择性必修第二册', chapter='安培力与洛伦兹力',
+        )
+    response = agent(
+        client,
+        paper_type='physics_exam',
+        message='帮我组一份高二物理必修三和选修二第一章的综合性练习试卷，按照期末考试难度选题',
+    )
+
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload['applied'] is True
+    assert payload['paper_plan']['final_count'] == 15
+    assert payload['paper_plan']['total_score'] == 100
+    assert payload['selection_summary']['type_counts'] == {
+        'single_choice': 7,
+        'multi_choice': 3,
+        'fill_in_blank': 2,
+        'detailed_answer': 3,
+    }
+    selected_ids = {item['id'] for item in payload['paper_plan']['questions']}
+    assert {exp1.id, exp2.id} <= selected_ids
+
+
+def test_physics_shandong_province_group_builds_18_question_100_point_exam(
+    client, db_session,
+):
+    for index in range(10):
+        add_question(
+            db_session, f'山东单选{index}', kind='single_choice',
+            book='必修第三册', chapter='静电场及其应用',
+        )
+    for index in range(5):
+        add_question(
+            db_session, f'山东多选{index}', kind='multi_choice',
+            book='必修第三册', chapter='静电场及其应用',
+        )
+    for index in range(3):
+        add_question(
+            db_session, f'山东实验{index}：探究电容器充放电实验', kind='fill_in_blank',
+            book='必修第三册', chapter='静电场及其应用',
+        )
+    for index in range(5):
+        add_question(
+            db_session, f'山东计算{index}', kind='detailed_answer',
+            book='必修第三册', chapter='静电场及其应用',
+        )
+    response = agent(
+        client,
+        paper_type='physics_exam',
+        province_group_id='group_shandong_2026',
+        message='帮我组一份物理必修第三册综合考试卷',
+    )
+
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload['applied'] is True
+    assert payload['paper_plan']['final_count'] == 18
+    assert payload['paper_plan']['total_score'] == 100
+    assert payload['selection_summary']['type_counts'] == {
+        'single_choice': 8,
+        'multi_choice': 4,
+        'fill_in_blank': 2,
+        'detailed_answer': 4,
+    }
 
 
 def test_large_single_choice_pool_does_not_hide_requested_multi_choice(

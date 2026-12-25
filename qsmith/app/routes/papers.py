@@ -248,9 +248,12 @@ def paper_agent_chat(payload: dict, db: _core.Session=_core.Depends(_core.get_db
     from qsmith.papers.paper_selection import (
         AGENT_CLEARABLE_FILTERS, AGENT_MAX_ADDITIONS, AGENT_MAX_MESSAGE_CHARS,
         AGENT_MAX_SELECTION_SCOPES, QUESTION_TYPES,
-        build_reference_context, collect_candidates, extract_selection_topics,
-        local_paper_agent_plan, normalize_paper_agent_history, paper_agent_scopes,
-        parse_selection_request, select_local_candidates,
+        assign_blueprint_scores, build_reference_context, collect_candidates,
+        extract_selection_topics, local_paper_agent_plan,
+        normalize_paper_agent_history, paper_agent_scopes,
+        explicit_question_count, parse_selection_request,
+        resolve_blueprint_type_counts, select_local_candidates,
+        template_paper_blueprint, template_type_counts,
     )
     from qsmith.papers.paper_selection_ai import (
         MAX_REVIEW_CANDIDATES, candidate_prompt_items, candidate_revision,
@@ -373,6 +376,13 @@ def paper_agent_chat(payload: dict, db: _core.Session=_core.Depends(_core.get_db
             filtered_payload['exam_profile'] = (
                 curriculum_catalog(course, resolved_curriculum).get('exam')
             )
+        blueprint = template_paper_blueprint(
+            paper_type, course,
+            exam=filtered_payload.get('exam_profile'),
+            province_group_id=province_group_id,
+        )
+        if blueprint:
+            filtered_payload['template_blueprint'] = blueprint
         reference_mode = payload.get('reference_mode', 'recent_gaokao')
         if reference_mode not in {'recent_gaokao', 'none'}:
             raise ValueError("请选择近年高考参考或不使用参考。")
@@ -382,6 +392,10 @@ def paper_agent_chat(payload: dict, db: _core.Session=_core.Depends(_core.get_db
         if not isinstance(reference_key, str) or len(reference_key) > 100:
             raise ValueError("参考卷标识无效。")
         default_count = payload.get('limit', 10)
+        if blueprint and (
+                type(default_count) is not int
+                or not 1 <= default_count <= AGENT_MAX_ADDITIONS):
+            default_count = 10
         if type(default_count) is not int or not 1 <= default_count <= AGENT_MAX_ADDITIONS:
             raise ValueError(f"默认题量须为1至{AGENT_MAX_ADDITIONS}的整数。")
     except (ValueError, TypeError) as exc:
@@ -551,11 +565,47 @@ def paper_agent_chat(payload: dict, db: _core.Session=_core.Depends(_core.get_db
             plan = validate_plan(
                 local_paper_agent_plan(
                     message, scopes, current_items, default_limit=default_count,
+                    blueprint=blueprint,
                 ),
                 from_model=False,
             )
         except (ValueError, TypeError) as exc:
             raise _core.HTTPException(status_code=400, detail=str(exc)) from exc
+
+    explicit_type_counts = {}
+    using_blueprint_defaults = False
+    if plan['intent'] == 'build':
+        explicit_type_counts = parse_selection_request(
+            {'prompt': message, 'limit': default_count},
+            max_count=AGENT_MAX_ADDITIONS,
+        )['type_counts']
+        explicit_count = explicit_question_count(message)
+        if explicit_type_counts:
+            plan['type_counts'] = explicit_type_counts
+            plan['question_types'] = []
+            plan['add_count'] = sum(explicit_type_counts.values())
+        elif explicit_count is not None:
+            plan['type_counts'] = {}
+            plan['add_count'] = explicit_count
+        elif blueprint:
+            using_blueprint_defaults = True
+            plan['add_count'] = blueprint['total_count']
+            if blueprint['type_counts']:
+                plan['type_counts'] = dict(blueprint['type_counts'])
+                plan['question_types'] = []
+            elif blueprint.get('type_groups'):
+                plan['type_counts'] = {}
+                plan['question_types'] = []
+        if blueprint and blueprint.get('type_groups'):
+            requested_count = sum(explicit_type_counts.values()) or explicit_count
+            if requested_count is not None and requested_count != blueprint['total_count']:
+                raise _core.HTTPException(
+                    status_code=400,
+                    detail=(
+                        f"当前模板要求完整 {blueprint['total_count']} 道题，"
+                        "如需较少题量请切换到专题练习模板。"
+                    ),
+                )
 
     if plan['intent'] in {'reply', 'clarify'}:
         return {
@@ -679,7 +729,11 @@ def paper_agent_chat(payload: dict, db: _core.Session=_core.Depends(_core.get_db
                 sub_knowledge_mode=effective_filters['sub_knowledge_mode'],
                 version_code=resolved_curriculum,
             )
-        if selected_types:
+        if using_blueprint_defaults and effective_filters['question_type']:
+            query = query.filter(
+                _core.Question.question_type == effective_filters['question_type']
+            )
+        elif selected_types:
             query = query.filter(_core.Question.question_type.in_(selected_types))
         elif effective_filters['question_type']:
             query = query.filter(
@@ -759,6 +813,30 @@ def paper_agent_chat(payload: dict, db: _core.Session=_core.Depends(_core.get_db
                     break
             if len(candidates) >= 120:
                 break
+        if blueprint and blueprint.get('type_groups'):
+            counts = template_type_counts(
+                blueprint, candidates,
+                requested=explicit_type_counts or None,
+            )
+            if counts is None:
+                raise _core.HTTPException(
+                    status_code=409,
+                    detail=(
+                        f"当前筛选下无法凑齐模板要求的 {blueprint['total_count']} 道题，"
+                        "请扩大教材/题型范围或调整筛选条件。当前卷面未修改。"
+                    ),
+                )
+            plan['type_counts'] = counts
+            plan['question_types'] = []
+        elif (using_blueprint_defaults and blueprint
+              and blueprint.get('type_counts')
+              and not blueprint.get('strict_type_counts', True)):
+            resolved_counts, blueprint_warnings = resolve_blueprint_type_counts(
+                blueprint, candidates,
+            )
+            plan['type_counts'] = resolved_counts
+            counts = dict(resolved_counts) or None
+            warnings.extend(blueprint_warnings)
 
     candidate_revisions = {
         question.id: candidate_revision(question, version_code=resolved_curriculum)
@@ -829,6 +907,15 @@ def paper_agent_chat(payload: dict, db: _core.Session=_core.Depends(_core.get_db
             'excluded_count': len(excluded_ids),
             'agent_action': 'build' if plan['replace_current'] else 'edit',
         }
+        if blueprint:
+            selection_plan['template_blueprint'] = {
+                'source': blueprint.get('source', ''),
+                'label': blueprint.get('label', ''),
+                'total_count': blueprint.get('total_count'),
+                'total_score': blueprint.get('total_score'),
+                'experiment_count': blueprint.get('experiment_count', 0),
+                'type_counts': counts or {},
+            }
         system_prompt, user_content = build_paper_selection_prompts(
             teacher_prompt=teacher_prompt, limit=requested_count,
             candidates=items, is_review_intent=review_intent,
@@ -958,9 +1045,13 @@ def paper_agent_chat(payload: dict, db: _core.Session=_core.Depends(_core.get_db
                 screening, phase='shortlist', requested_count=shortlist_limit,
             )
             candidates = refresh_candidates()
+            prefer_experiment_fill = bool(
+                blueprint and blueprint.get('experiment_count')
+            )
             local_order = select_local_candidates(
                 candidates, len(candidates), topics=prompt_topics,
                 review=review_intent, type_counts=counts,
+                prefer_experiment_fill=prefer_experiment_fill,
             )
             shortlist = review_shortlist(
                 candidates, parsed['selected_ids'], limit=plan['add_count'],
@@ -1041,6 +1132,9 @@ def paper_agent_chat(payload: dict, db: _core.Session=_core.Depends(_core.get_db
         local = select_local_candidates(
             candidates, len(candidates), topics=prompt_topics,
             review=review_intent, type_counts=counts,
+            prefer_experiment_fill=bool(
+                blueprint and blueprint.get('experiment_count')
+            ),
         )
         if len(added) < plan['add_count']:
             initial_count = len(added)
@@ -1099,7 +1193,7 @@ def paper_agent_chat(payload: dict, db: _core.Session=_core.Depends(_core.get_db
         requested_add > 0
         and len(found_added) < requested_add
         and (plan['replace_current'] or plan['remove_ids'])
-        and current_sequence
+        and (current_sequence or blueprint)
     )
     rebuild_empty_noop = bool(
         plan['replace_current'] and requested_add > 0 and not found_added
@@ -1159,11 +1253,13 @@ def paper_agent_chat(payload: dict, db: _core.Session=_core.Depends(_core.get_db
         spec['id']: spec['solution_space']
         for spec in current_specs if 'solution_space' in spec
     }
+    assigned_scores = assign_blueprint_scores(
+        final_questions, blueprint,
+        score_by_id=score_by_id,
+        full_rebuild=bool(plan['replace_current'] and using_blueprint_defaults),
+    )
     final_cart = []
-    for question in final_questions:
-        score = score_by_id.get(
-            question.id, 12 if question.question_type == 'detailed_answer' else 5,
-        )
+    for question, score in zip(final_questions, assigned_scores):
         item = {"id": question.id, "score": score}
         if question.id in space_by_id:
             item["solution_space"] = space_by_id[question.id]

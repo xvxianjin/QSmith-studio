@@ -7215,12 +7215,17 @@ button[aria-disabled="true"]:hover,
 #paperMetaDetails:is(input, select) { color: var(--text-primary); font-weight: 500; }
 .paper-configuration-panel[hidden] { display: none; }
 .paper-ai-details { padding: 10px; border-top: 1px solid var(--workspace-border); }
-.paper-ai-details.paper-control-section { display: flex; flex-direction: column; max-height: min(58vh, 560px); overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
+.paper-ai-details.paper-control-section { display: flex; flex-direction: column; max-height: min(42vh, 400px); overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
+.paper-ai-details.paper-control-section[hidden] { display: none; }
 .paper-agent-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
 .paper-agent-heading > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .paper-agent-heading strong { color: var(--ui-tx, var(--text-primary)); font-size: 14px; }
 .paper-agent-heading span:not(.paper-agent-scope-note) { color: var(--ui-tx2, var(--text-secondary)); font-size: 12px; line-height: 1.45; }
 .paper-agent-scope-note { flex: none; padding: 3px 8px; border: 1px solid var(--ui-ac-border, rgba(var(--brand-500-rgb), .25)); border-radius: 999px; background: var(--ui-ac-soft, rgba(var(--brand-500-rgb), .1)); color: rgb(var(--brand-500-rgb)); font-size: 11px; font-weight: 650; }
+.paper-agent-blueprint { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; padding: 6px 10px; border: 1px solid var(--ui-line, var(--workspace-border)); border-radius: var(--ui-r); background: var(--ui-sub, var(--apple-bg-elevated)); color: var(--ui-tx2, var(--text-secondary)); font-size: 12px; line-height: 1.45; }
+.paper-agent-blueprint > span { min-width: 0; overflow-wrap: anywhere; }
+.paper-agent-template-btn { flex: none; padding: 3px 9px; border: 1px solid var(--ui-ac-border, rgba(var(--brand-500-rgb), .32)); border-radius: 6px; background: var(--ui-ac-soft, rgba(var(--brand-500-rgb), .1)); color: rgb(var(--brand-500-rgb)); font-size: 11px; font-weight: 600; cursor: pointer; }
+.paper-agent-template-btn:hover { border-color: rgb(var(--brand-500-rgb)); }
 .paper-agent-messages { display: flex; flex: 1 1 auto; flex-direction: column; gap: 8px; min-height: 116px; max-height: 270px; padding: 8px; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--ui-line, var(--workspace-border)); border-radius: var(--ui-r); background: var(--ui-panel, var(--apple-bg-elevated)); }
 .paper-agent-empty { display: flex; flex-direction: column; gap: 7px; padding: 10px; border: 1px dashed var(--ui-line-strong, var(--workspace-border)); border-radius: var(--ui-r); background: var(--ui-sub, transparent); color: var(--ui-tx2, var(--text-secondary)); }
 .paper-agent-empty strong { color: var(--ui-tx, var(--text-primary)); font-size: 13px; }
@@ -7259,8 +7264,8 @@ button[aria-disabled="true"]:hover,
 .paper-ai-reference-status button[hidden] { display: none; }
 .paper-ai-help { margin-top: 6px; font-size: 12px; line-height: 1.5; color: var(--text-secondary); }
 @media (max-width: 600px) {
-    .paper-ai-details.paper-control-section { max-height: min(64vh, 540px); }
-    .paper-agent-messages { min-height: 136px; max-height: 230px; }
+    .paper-ai-details.paper-control-section { max-height: min(48vh, 420px); }
+    .paper-agent-messages { min-height: 72px; max-height: 140px; }
     .paper-agent-bubble { max-width: 94%; }
     .paper-ai-options { grid-template-columns: minmax(70px,0.6fr) minmax(120px,1fr); }
     .paper-ai-reference-field { grid-column: 1 / -1; }
