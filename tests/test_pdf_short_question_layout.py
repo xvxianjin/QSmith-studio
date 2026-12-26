@@ -211,3 +211,40 @@ def test_native_long_body_with_multiple_large_figures_keeps_live_page_flow(tmp_p
     last_text_page = next(page for page in document if "MULTIROW069" in page.get_text())
     assert last_text_page.get_images(), "The first figure must use the real remaining space after the long text"
     assert len(document) <= 4
+
+
+def test_section_heading_is_measured_with_first_graphic_question():
+    items = [
+        _item(1, "TEXTONLY", qtype="single_choice"),
+        _item(2, "FILLFIRST\n\n![](/static/uploads/figure.png)", qtype="fill_in_blank"),
+        _item(3, "FILLSECOND\n\n![](/static/uploads/figure.png)", qtype="fill_in_blank"),
+    ]
+    tex = _tex(items, paper_type="exam")
+    doc_body = tex[tex.index(r"\begin{document}"):]
+    assert doc_body.count(r"\mathbankbeginsection") == 1
+    assert doc_body.index(r"\mathbankbeginsection") < doc_body.index("填空题：")
+    assert doc_body.index("填空题：") < doc_body.index(r"\mathbankendsection")
+    assert doc_body.index(r"\mathbankendsection") < doc_body.index("% QSmith-Question-ID: 2\n")
+    assert r"\mathbankbeginsection" not in _body(tex, 3)
+
+
+@NATIVE
+def test_native_section_heading_moves_together_with_first_graphic_question(tmp_path):
+    items = [
+        _item(1, "PRECEDINGCHOICE", qtype="single_choice"),
+        _item(2, "FILLFIRST\n\n![](/static/uploads/figure.png)", qtype="fill_in_blank"),
+        _item(3, "FILLSECOND\n\n![](/static/uploads/figure.png)", qtype="fill_in_blank"),
+    ]
+    tex = _tex(items, paper_type="exam")
+    tex = tex.replace(
+        "\\mathbankbeginsection\n",
+        "\\par\\vspace*{14cm}\\par\n\\mathbankbeginsection\n",
+        1,
+    )
+    document, _ = _native_compile(tex, tmp_path)
+    pages = [page.get_text() for page in document]
+    assert len(document) == 2
+    assert "PRECEDINGCHOICE" in pages[0]
+    assert "填空题" not in pages[0]
+    assert "填空题" in pages[1] and "FILLFIRST" in pages[1] and "FILLSECOND" in pages[1]
+    assert not document[0].get_images() and len(document[1].get_image_info()) == 2
