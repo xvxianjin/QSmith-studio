@@ -139,10 +139,19 @@ def build_parser():
     parser.add_argument("--page", type=int, default=1)
     parser.add_argument("--sort", choices=("asc", "desc"), default="desc")
     parser.add_argument("--ids", action="append", help="按稳定ID读取，如 --ids 12,34；可重复传入")
-    parser.add_argument("--profile", choices=("candidate", "teaching", "evidence"), help="候选摘要、完整教学材料或全部标注依据")
+    parser.add_argument("--complexity-tier", action="append", default=[], help="结构复杂度档位 1..4 或 unknown，可重复传入")
+    parser.add_argument("--role", action="append", default=[], help="教学角色 routine/pitfall/synthesis/novel_extension/experiment，可重复传入")
+    parser.add_argument("--roles-mode", choices=("any", "all"), default="any")
+    parser.add_argument("--source-tier", action="append", default=[], help="来源层级 national/provincial/municipal_key/school/workbook/unknown，可重复传入")
+    parser.add_argument("--source-exam-kind", action="append", default=[], help="考试类型，可重复传入")
+    parser.add_argument("--source-slot-band", default="", help="原卷题位 entry/mid/tail/unknown")
+    parser.add_argument("--topic-id", action="append", default=[], help="受控专题ID，可重复传入")
+    parser.add_argument("--exclude-adapted", action="store_true", help="排除改编/变式/原创题")
+    parser.add_argument("--profile", choices=("card", "candidate", "teaching", "evidence"), help="紧凑题卡、候选摘要、完整教学材料或全部标注依据")
     parser.add_argument("--no-seq-num", action="store_true", help="题目 JSON 中省略动态显示题号")
     actions = parser.add_mutually_exclusive_group()
     actions.add_argument("--capabilities", action="store_true", help="读取能力、当前枚举与字段说明")
+    actions.add_argument("--inventory", action="store_true", help="读取当前范围的多维库存计数矩阵")
     actions.add_argument("--catalog", action="store_true", help="查询知识点目录，配合 --knowledge-query 或 -q")
     actions.add_argument("--assets", action="store_true", help="读取 --ids 指定题目的图片清单和本地可读路径")
     return parser
@@ -175,6 +184,17 @@ def _read(reader, args):
                 args.teaching_query)):
             raise ValueError("--capabilities 读取全库能力，不能同时使用题目筛选、分层或分页参数")
         return reader.capabilities(), "capabilities", False
+    if args.inventory:
+        return reader.inventory(
+            compulsory=args.compulsory, chapter=args.chapter, knowledge=args.knowledge,
+            qtype=args.qtype or "", difficulty=args.difficulty or "",
+            complexity_tiers=args.complexity_tier, roles=args.role,
+            roles_mode=args.roles_mode, source_tiers=args.source_tier,
+            source_exam_kinds=args.source_exam_kind,
+            source_slot_band=args.source_slot_band,
+            exclude_adapted=args.exclude_adapted, topic_ids=args.topic_id,
+            version_code=args.version_code,
+        ), "inventory", False
     if args.catalog:
         if any((ids, args.source, args.knowledge_point, args.qtype, args.difficulty,
                 args.related_to is not None, args.profile, args.with_answers, args.no_seq_num,
@@ -205,8 +225,8 @@ def _read(reader, args):
     )
     include_answers = args.with_answers or bool(ids) or args.profile in {"teaching", "evidence"}
     include_seq_num = args.format == "json" and not args.no_seq_num
-    if profile == "candidate" and args.with_answers:
-        raise ValueError("candidate仅返回候选摘要；需要答案时请使用 teaching 或 evidence")
+    if profile in {"candidate", "card"} and args.with_answers:
+        raise ValueError("candidate/card仅返回候选摘要或题卡；需要答案时请使用 teaching 或 evidence")
     if ids:
         if any((args.query, args.source, args.compulsory, args.chapter,
                 args.knowledge, args.knowledge_point, args.knowledge_query,
@@ -228,7 +248,16 @@ def _read(reader, args):
             knowledge_point_role=args.knowledge_role, qtype=args.qtype or "",
             knowledge_point_status=args.knowledge_status,
             teaching_query=args.teaching_query,
-            difficulty=args.difficulty or "", related_to=args.related_to,
+            difficulty=args.difficulty or "",
+            complexity_tiers=args.complexity_tier,
+            roles=args.role,
+            roles_mode=args.roles_mode,
+            source_tiers=args.source_tier,
+            source_exam_kinds=args.source_exam_kind,
+            source_slot_band=args.source_slot_band,
+            topic_ids=args.topic_id,
+            exclude_adapted=args.exclude_adapted,
+            related_to=args.related_to,
             profile=profile, include_answers=include_answers, sort=args.sort,
             version_code=args.version_code, include_seq_num=include_seq_num,
         )
@@ -244,8 +273,9 @@ def _print_assets(assets):
 
 
 def _markdown(result, action, include_answers):
-    if action == "capabilities":
-        print("## 题库读取能力\n")
+    if action in {"capabilities", "inventory"}:
+        title = "题库读取能力" if action == "capabilities" else "题库库存分布"
+        print(f"## {title}\n")
         print("```json\n" + json.dumps(result, ensure_ascii=False, indent=2) + "\n```")
         return
     if action == "catalog":

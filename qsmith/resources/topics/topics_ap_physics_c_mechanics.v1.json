@@ -1,0 +1,210 @@
+{
+  "schema_version": "qsmith-topics-v1",
+  "catalog_version": "2026-12-26.rev1",
+  "course_id": "ap_physics_c_mechanics",
+  "source": "qsmith",
+  "description": "AP Physics C: Mechanics (2027 CED Units 1–7) 双语受控专题透镜目录（L2）。与官方单元和 32 项能力点正交。",
+  "topics": [
+    {
+      "id": "ap-mech-calculus-kinematics",
+      "name": "微积分运动学 (1D/2D Calculus Kinematics)",
+      "domain": "Unit 1 Kinematics",
+      "aliases": ["calculus kinematics", "dv/dt", "dx/dt", "微积分运动学", "变加速运动", "non-constant acceleration"],
+      "knowledge_point_codes": ["phys:ap_c:mech:kinematics-derivative-integral", "phys:ap_c:mech:kinematics-constant-acceleration"],
+      "facet_terms": ["derivative", "integral", "dx/dt", "dv/dt", "微分", "积分", "position function"],
+      "stage_scope": ["Unit 1"],
+      "stem_patterns": ["dx/dt", "dv/dt", "x(t)", "v(t)", "a(t)"]
+    },
+    {
+      "id": "ap-mech-motion-graphs",
+      "name": "运动图像转换 (Motion Graphs)",
+      "domain": "Unit 1 Kinematics",
+      "aliases": ["motion graph", "v-t graph", "x-t graph", "a-t graph", "运动图像", "斜率面积"],
+      "knowledge_point_codes": ["phys:ap_c:mech:graphical-motion-inference"],
+      "facet_terms": ["slope", "area under", "graph", "斜率", "面积"],
+      "stage_scope": ["Unit 1"],
+      "stem_patterns": ["velocity versus time", "position versus time", "v-t", "x-t"]
+    },
+    {
+      "id": "ap-mech-relative-projectile",
+      "name": "相对运动与抛体 (Relative Motion & Projectiles)",
+      "domain": "Unit 1 Kinematics",
+      "aliases": ["projectile motion", "relative velocity", "reference frame", "抛体运动", "平抛", "相对运动"],
+      "knowledge_point_codes": ["phys:ap_c:mech:vector-relative-motion", "phys:ap_c:mech:kinematics-constant-acceleration"],
+      "facet_terms": ["projectile", "relative", "trajectory", "平抛", "抛体", "参考系"],
+      "stage_scope": ["Unit 1"],
+      "stem_patterns": ["projectile", "launched at an angle", "relative to"]
+    },
+    {
+      "id": "ap-mech-fbd-connected",
+      "name": "受力图与连接体 (FBD & Connected Systems)",
+      "domain": "Unit 2 Force & Dynamics",
+      "aliases": ["free-body diagram", "Atwood", "connected blocks", "pulley system", "受力分析", "连接体", "阿特伍德机"],
+      "knowledge_point_codes": ["phys:ap_c:mech:free-body-system-equations", "phys:ap_c:mech:constraint-coupled-dynamics"],
+      "facet_terms": ["free-body", "tension", "Atwood", "system", "连接体", "约束", "受力图"],
+      "stage_scope": ["Unit 2"],
+      "stem_patterns": ["free-body diagram", "Atwood", "connected by a string"]
+    },
+    {
+      "id": "ap-mech-friction-inclines",
+      "name": "摩擦状态与斜面 (Friction & Inclines)",
+      "domain": "Unit 2 Force & Dynamics",
+      "aliases": ["static friction", "kinetic friction", "incline", "摩擦", "静摩擦", "滑动摩擦", "斜面"],
+      "knowledge_point_codes": ["phys:ap_c:mech:friction-regime-feasibility", "phys:ap_c:mech:free-body-system-equations"],
+      "facet_terms": ["friction", "incline", "slip", "静摩擦", "滑动摩擦", "coefficient of friction"],
+      "stage_scope": ["Unit 2"],
+      "stem_patterns": ["coefficient of static friction", "coefficient of kinetic friction", "inclined plane"]
+    },
+    {
+      "id": "ap-mech-resistive-drag",
+      "name": "阻力微分方程与终端速度 (Resistive/Drag Forces)",
+      "domain": "Unit 2 Force & Dynamics",
+      "aliases": ["drag force", "resistive force", "terminal velocity", "air resistance", "阻力", "终端速度", "bv"],
+      "knowledge_point_codes": ["phys:ap_c:mech:resistive-force-evolution"],
+      "facet_terms": ["terminal velocity", "drag", "resistive", "differential equation", "阻力", "终端速度"],
+      "stage_scope": ["Unit 2"],
+      "stem_patterns": ["resistive force", "terminal speed", "terminal velocity", "drag force"]
+    },
+    {
+      "id": "ap-mech-circular-motion",
+      "name": "圆周运动与径向/切向动力学 (Circular Motion)",
+      "domain": "Unit 2 Force & Dynamics",
+      "aliases": ["circular motion", "centripetal", "conical pendulum", "banked curve", "圆周运动", "向心力"],
+      "knowledge_point_codes": ["phys:ap_c:mech:radial-tangential-dynamics"],
+      "facet_terms": ["centripetal", "radial", "tangential", "圆周", "向心"],
+      "stage_scope": ["Unit 2"],
+      "stem_patterns": ["centripetal", "vertical circle", "circular track", "conical pendulum"]
+    },
+    {
+      "id": "ap-mech-work-energy-integral",
+      "name": "功积分与能量守恒 (Work-Energy & Conservation)",
+      "domain": "Unit 3 Work, Energy, Power",
+      "aliases": ["work-energy theorem", "path integral", "variable force", "conservation of energy", "动能定理", "机械能守恒", "变力做功"],
+      "knowledge_point_codes": ["phys:ap_c:mech:work-integral-energy-change", "phys:ap_c:mech:energy-transfer-system"],
+      "facet_terms": ["work", "kinetic energy", "integral", "conservation", "机械能", "动能"],
+      "stage_scope": ["Unit 3"],
+      "stem_patterns": ["work-energy", "nonconservative", "variable force"]
+    },
+    {
+      "id": "ap-mech-potential-curves",
+      "name": "势能曲线与平衡稳定性 (Potential Energy & Stability)",
+      "domain": "Unit 3 Work, Energy, Power",
+      "aliases": ["potential energy curve", "U(x)", "stable equilibrium", "unstable equilibrium", "势能曲线", "平衡稳定性"],
+      "knowledge_point_codes": ["phys:ap_c:mech:potential-force-equilibrium"],
+      "facet_terms": ["potential energy", "equilibrium", "stable", "dU/dx", "势能曲线", "稳定平衡"],
+      "stage_scope": ["Unit 3"],
+      "stem_patterns": ["potential energy function", "dU/dx", "stable equilibrium", "turning point"]
+    },
+    {
+      "id": "ap-mech-power",
+      "name": "瞬时功率与做功速率 (Power)",
+      "domain": "Unit 3 Work, Energy, Power",
+      "aliases": ["instantaneous power", "average power", "功率", "瞬时功率"],
+      "knowledge_point_codes": ["phys:ap_c:mech:instantaneous-power"],
+      "facet_terms": ["power", "rate of work", "Fv", "功率"],
+      "stage_scope": ["Unit 3"],
+      "stem_patterns": ["instantaneous power", "average power", "rate at which work"]
+    },
+    {
+      "id": "ap-mech-impulse-collisions",
+      "name": "冲量积分、动量守恒与碰撞 (Impulse & Collisions)",
+      "domain": "Unit 4 Linear Momentum",
+      "aliases": ["impulse", "linear momentum", "elastic collision", "inelastic collision", "动量", "冲量", "碰撞"],
+      "knowledge_point_codes": ["phys:ap_c:mech:impulse-integral-momentum", "phys:ap_c:mech:collision-conservation-selection"],
+      "facet_terms": ["impulse", "momentum", "collision", "elastic", "动量", "冲量", "碰撞"],
+      "stage_scope": ["Unit 4"],
+      "stem_patterns": ["elastic collision", "inelastic collision", "impulse"]
+    },
+    {
+      "id": "ap-mech-center-of-mass",
+      "name": "质心与连续质量分布 (Center of Mass)",
+      "domain": "Unit 4 Linear Momentum",
+      "aliases": ["center of mass", "COM", "mass density", "质心", "连续体"],
+      "knowledge_point_codes": ["phys:ap_c:mech:center-of-mass-system-motion"],
+      "facet_terms": ["center of mass", "linear mass density", "质心"],
+      "stage_scope": ["Unit 4"],
+      "stem_patterns": ["center of mass", "linear mass density"]
+    },
+    {
+      "id": "ap-mech-rotational-inertia",
+      "name": "转动运动学与转动惯量 (Rotational Inertia)",
+      "domain": "Unit 5 Rotation",
+      "aliases": ["moment of inertia", "parallel axis theorem", "rotational kinematics", "转动惯量", "平行轴定理", "角加速度"],
+      "knowledge_point_codes": ["phys:ap_c:mech:angular-linear-kinematics", "phys:ap_c:mech:inertia-axis-distribution"],
+      "facet_terms": ["moment of inertia", "rotational inertia", "parallel-axis", "转动惯量"],
+      "stage_scope": ["Unit 5"],
+      "stem_patterns": ["rotational inertia", "moment of inertia", "parallel-axis theorem"]
+    },
+    {
+      "id": "ap-mech-torque-static-eq",
+      "name": "力矩与刚体静力平衡 (Torque & Static Equilibrium)",
+      "domain": "Unit 5 Rotation",
+      "aliases": ["static equilibrium", "torque balance", "ladder problem", "力矩平衡", "静力平衡"],
+      "knowledge_point_codes": ["phys:ap_c:mech:static-force-torque-balance"],
+      "facet_terms": ["static equilibrium", "net torque", "pivot", "力矩平衡"],
+      "stage_scope": ["Unit 5"],
+      "stem_patterns": ["static equilibrium", "net torque"]
+    },
+    {
+      "id": "ap-mech-rotational-dynamics",
+      "name": "转动动力学与滑轮 (Rotational Dynamics & Pulleys)",
+      "domain": "Unit 5 Rotation",
+      "aliases": ["torque dynamics", "massive pulley", "angular acceleration", "转动定律", "有质量滑轮"],
+      "knowledge_point_codes": ["phys:ap_c:mech:torque-axis-dynamics", "phys:ap_c:mech:rotational-work-energy"],
+      "facet_terms": ["tau=I alpha", "massive pulley", "angular acceleration", "转动"],
+      "stage_scope": ["Unit 5"],
+      "stem_patterns": ["pulley of mass", "rotational kinetic energy", "angular acceleration"]
+    },
+    {
+      "id": "ap-mech-rolling",
+      "name": "纯滚动与滑动过渡 (Rolling Motion)",
+      "domain": "Unit 6 Rotating Energy & Momentum",
+      "aliases": ["rolling without slipping", "pure rolling", "slipping", "纯滚动", "滚动摩擦"],
+      "knowledge_point_codes": ["phys:ap_c:mech:rolling-contact-constraint", "phys:ap_c:mech:rotational-work-energy"],
+      "facet_terms": ["without slipping", "pure rolling", "纯滚动"],
+      "stage_scope": ["Unit 6"],
+      "stem_patterns": ["rolls without slipping", "without slipping"]
+    },
+    {
+      "id": "ap-mech-angular-momentum",
+      "name": "角动量守恒与角冲量 (Angular Momentum)",
+      "domain": "Unit 6 Rotating Energy & Momentum",
+      "aliases": ["angular momentum", "angular impulse", "rotational collision", "角动量", "角动量守恒"],
+      "knowledge_point_codes": ["phys:ap_c:mech:angular-impulse-conservation"],
+      "facet_terms": ["angular momentum", "conservation of angular momentum", "角动量"],
+      "stage_scope": ["Unit 6"],
+      "stem_patterns": ["angular momentum", "angular impulse"]
+    },
+    {
+      "id": "ap-mech-gravitation-orbits",
+      "name": "万有引力与轨道运动 (Gravitation & Orbits)",
+      "domain": "Unit 6 Rotating Energy & Momentum",
+      "aliases": ["gravitation", "orbital mechanics", "Kepler", "escape speed", "万有引力", "天体", "轨道"],
+      "knowledge_point_codes": ["phys:ap_c:mech:gravitation-field-orbit-model", "phys:ap_c:mech:orbital-energy-angular-momentum"],
+      "facet_terms": ["gravitational", "orbit", "Kepler", "escape speed", "卫星", "轨道"],
+      "stage_scope": ["Unit 6"],
+      "stem_patterns": ["elliptical orbit", "escape speed", "Kepler"]
+    },
+    {
+      "id": "ap-mech-shm-pendulums",
+      "name": "简谐运动与摆 (SHM & Pendulums)",
+      "domain": "Unit 7 Oscillations",
+      "aliases": ["simple harmonic motion", "SHM", "simple pendulum", "physical pendulum", "torsional pendulum", "简谐运动", "单摆", "物理摆"],
+      "knowledge_point_codes": ["phys:ap_c:mech:restoring-law-shm", "phys:ap_c:mech:phase-initial-conditions", "phys:ap_c:mech:oscillation-energy-amplitude", "phys:ap_c:mech:pendulum-model-validity"],
+      "facet_terms": ["SHM", "simple harmonic", "pendulum", "phase", "amplitude", "简谐", "单摆"],
+      "stage_scope": ["Unit 7"],
+      "stem_patterns": ["simple harmonic", "physical pendulum", "simple pendulum"]
+    },
+    {
+      "id": "ap-mech-experimental-design",
+      "name": "力学实验设计与线性化 (Experimental Design)",
+      "domain": "Experimental Design & Analysis",
+      "aliases": ["experimental design", "linearization", "best-fit line", "uncertainty", "error analysis", "实验设计", "线性化拟合", "误差"],
+      "knowledge_point_codes": ["phys:ap_c:mech:experimental-design-controls", "phys:ap_c:mech:linearization-parameter-estimation", "phys:ap_c:mech:uncertainty-model-evidence"],
+      "facet_terms": ["linearize", "best-fit", "uncertainty", "procedure", "experimental", "实验", "拟合", "误差"],
+      "stage_scope": ["Unit 1", "Unit 2", "Unit 3", "Unit 4", "Unit 5", "Unit 6", "Unit 7"],
+      "is_experiment": true,
+      "stem_patterns": ["design an experimental procedure", "best-fit line", "linearize"]
+    }
+  ]
+}

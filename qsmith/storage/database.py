@@ -150,6 +150,8 @@ class Question(Base):
         Index("idx_questions_exam_type", "exam_type"),
         CheckConstraint("display_order IS NULL OR display_order > 0",
                         name="ck_questions_display_order_positive"),
+        CheckConstraint("complexity_tier IS NULL OR (complexity_tier >= 1 AND complexity_tier <= 4)",
+                        name="ck_questions_complexity_tier_range"),
     )
 
     id = Column(Integer, primary_key=True, index=True)
@@ -167,6 +169,10 @@ class Question(Base):
     category_chapter = Column(String(100), default="", index=True)  # 章节
     category_knowledge = Column(String(100), default="", index=True)  # 知识点
     difficulty = Column(String(50), default="medium", index=True)  # easy, medium, hard
+    complexity_tier = Column(Integer, nullable=True, index=True)  # 1..4 structural complexity
+    complexity_source = Column(String(20), nullable=False, default="unknown", server_default="unknown")
+    _complexity_rubric_json = Column(Text, nullable=False, default="{}", server_default="{}", name="complexity_rubric_json")
+    _pedagogical_roles_json = Column(Text, nullable=False, default="[]", server_default="[]", name="pedagogical_roles_json")
     source = Column(String(200), default="")  # 来源
     exam_type = Column(
         String(20), nullable=False, default="unknown", server_default="unknown"
@@ -266,6 +272,38 @@ class Question(Base):
             self._content_tikz_assets = "[]"
 
     @property
+    def complexity_rubric(self):
+        from qsmith.questions.complexity import normalize_rubric
+        try:
+            return normalize_rubric(self._complexity_rubric_json or "{}")
+        except ValueError:
+            return {}
+
+    @complexity_rubric.setter
+    def complexity_rubric(self, value):
+        from qsmith.questions.complexity import normalize_rubric
+        self._complexity_rubric_json = json.dumps(normalize_rubric(value), ensure_ascii=False)
+
+    @property
+    def pedagogical_roles(self):
+        from qsmith.questions.complexity import normalize_pedagogical_roles
+        try:
+            return normalize_pedagogical_roles(
+                self._pedagogical_roles_json or "[]",
+                course_id=self.course_id or "cn_hs_math",
+            )
+        except ValueError:
+            return []
+
+    @pedagogical_roles.setter
+    def pedagogical_roles(self, value):
+        from qsmith.questions.complexity import normalize_pedagogical_roles
+        self._pedagogical_roles_json = json.dumps(
+            normalize_pedagogical_roles(value, course_id=self.course_id or "cn_hs_math"),
+            ensure_ascii=False,
+        )
+
+    @property
     def display_image_paths(self):
         """Return ordinary figures, hiding AI references and review-only images."""
 
@@ -297,6 +335,10 @@ class Question(Base):
             "sub_knowledge": self.sub_knowledge_for_version(version_code) if sub_knowledge is None else sub_knowledge,
             "knowledge_points": [row.to_dict() for row in self.knowledge_points],
             "difficulty": self.difficulty,
+            "complexity_tier": self.complexity_tier,
+            "complexity_source": self.complexity_source or "unknown",
+            "complexity_rubric": self.complexity_rubric,
+            "pedagogical_roles": self.pedagogical_roles,
             "source": self.source,
             "exam_type": self.exam_type or "unknown",
             "answer_markdown": self.answer_markdown,
@@ -335,6 +377,10 @@ class Question(Base):
                 for row in self.knowledge_points
             ],
             "difficulty": self.difficulty,
+            "complexity_tier": self.complexity_tier,
+            "complexity_source": self.complexity_source or "unknown",
+            "complexity_rubric": self.complexity_rubric,
+            "pedagogical_roles": self.pedagogical_roles,
             "source": self.source,
             "exam_type": self.exam_type or "unknown",
             "has_answer": bool((self.answer_markdown or "").strip()),
@@ -608,6 +654,72 @@ class QuestionTeachingFacet(Base):
             "facet_type", "content", "evidence_source", "evidence_quote",
             "status", "confidence", "origin", "position",
         )}
+
+
+class QuestionDerivedProfile(Base):
+    """100% rebuildable scalar search & inventory cache keyed by question ID."""
+
+    __tablename__ = "question_derived_profile"
+    __table_args__ = (
+        CheckConstraint("effective_tier IS NULL OR (effective_tier >= 1 AND effective_tier <= 4)",
+                        name="ck_derived_effective_tier_range"),
+        Index("idx_derived_profile_course_tier", "course_id", "effective_tier"),
+        Index("idx_derived_profile_course_source", "course_id", "source_tier", "source_exam_kind"),
+        Index("idx_derived_profile_course_slot", "course_id", "source_slot_band"),
+        Index("idx_derived_profile_course_roles", "course_id", "effective_roles_mask"),
+    )
+    question_id = Column(Integer, ForeignKey("questions.id", ondelete="CASCADE"), primary_key=True)
+    course_id = Column(String(64), nullable=False)
+    profile_version = Column(Integer, nullable=False, default=1)
+    topic_catalog_digest = Column(String(64), nullable=False, default="")
+    effective_tier = Column(Integer, nullable=True)
+    effective_tier_source = Column(String(24), nullable=False, default="unknown")
+    calc_load = Column(Integer, nullable=True)
+    synthesis_span = Column(Integer, nullable=False, default=0)
+    effective_roles_mask = Column(Integer, nullable=False, default=0)
+    source_year = Column(Integer, nullable=True)
+    source_exam_kind = Column(String(32), nullable=False, default="unknown")
+    source_tier = Column(String(24), nullable=False, default="unknown")
+    source_item_no = Column(Integer, nullable=True)
+    source_slot_band = Column(String(16), nullable=False, default="unknown")
+    source_adapted = Column(Boolean, nullable=False, default=False)
+    stem_chars = Column(Integer, nullable=False, default=0)
+    subquestion_count = Column(Integer, nullable=False, default=0)
+    has_figure = Column(Boolean, nullable=False, default=False)
+    has_pitfall_facet = Column(Boolean, nullable=False, default=False)
+    annotation_fresh = Column(Boolean, nullable=False, default=False)
+
+
+class QuestionDerivedTopic(Base):
+    """Rebuildable narrow index for O(1) index-only topic facet counting."""
+
+    __tablename__ = "question_derived_topics"
+    __table_args__ = (
+        Index("idx_derived_topics_qid", "question_id"),
+    )
+    course_id = Column(String(64), primary_key=True, nullable=False)
+    topic_id = Column(String(100), primary_key=True, nullable=False)
+    question_id = Column(Integer, ForeignKey("questions.id", ondelete="CASCADE"), primary_key=True, nullable=False)
+    match_strength = Column(Integer, nullable=False, default=1)
+
+
+@event.listens_for(Base.metadata, "after_create")
+def _ensure_question_fts_after_create(_target, connection, tables=None, **_kw):
+    if connection.dialect.name != "sqlite":
+        return
+    if tables is not None and QuestionDerivedProfile.__table__ not in tables:
+        return
+    from qsmith.questions.fts_search import ensure_fts_table
+    ensure_fts_table(connection)
+
+
+@event.listens_for(Base.metadata, "after_drop")
+def _drop_question_fts_after_drop(_target, connection, tables=None, **_kw):
+    if connection.dialect.name != "sqlite":
+        return
+    if tables is not None and QuestionDerivedProfile.__table__ not in tables:
+        return
+    connection.exec_driver_sql("DROP TABLE IF EXISTS question_fts")
 
 
 class QuestionSourceLabel(Base):
@@ -1099,6 +1211,9 @@ def init_db():
         engine,
         pre_migration_backup=(pre_migration_backup or migration_result.get("backup")),
     ))
+    from qsmith.questions.fts_search import ensure_fts_table
+    with engine.begin() as conn:
+        ensure_fts_table(conn)
     from qsmith.curriculum.knowledge_points import seed_all_catalogs
     with sessionmaker(bind=engine)() as catalog_session:
         seed_all_catalogs(catalog_session)

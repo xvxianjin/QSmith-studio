@@ -20,7 +20,7 @@ from qsmith.storage.database import (
 from qsmith.questions.question_annotations import (
     AnnotationValidationError, DECISION_ALIASES, POLICY_VERSION,
     REVIEW_DECISION_FIELDS,
-    normalize_external_review, proposal_digest,
+    normalize_external_review, proposal_digest, validate_complexity_rubric,
 )
 from qsmith.questions.question_annotation_service import (
     _catalog, _question_snapshot, apply_reviewed_annotation,
@@ -30,7 +30,7 @@ from qsmith.questions.question_annotation_service import (
 
 RAW_ANNOTATION_FIELDS = {
     "question_id", "course_id", "annotator_id", "state", "note",
-    "knowledge_points", "facets",
+    "knowledge_points", "facets", "complexity_rubric",
 }
 
 
@@ -191,6 +191,8 @@ def _raw_annotation_row(raw) -> None:
         raise AnnotationValidationError("invalid_annotations")
     if not isinstance(raw.get("facets", []), list):
         raise AnnotationValidationError("invalid_annotations")
+    if "complexity_rubric" in raw:
+        validate_complexity_rubric(raw["complexity_rubric"])
 
 
 def assemble_proposals(
@@ -218,6 +220,8 @@ def assemble_proposals(
             "annotator_id": raw["annotator_id"],
             "knowledge_points": raw.get("knowledge_points", []),
             "facets": raw.get("facets", []),
+            **({"complexity_rubric": dict(raw["complexity_rubric"])}
+               if "complexity_rubric" in raw else {}),
         })
     return proposals
 

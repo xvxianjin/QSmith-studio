@@ -23,6 +23,12 @@
 
 字段与约束以 `database.py` 两个模型为准。迁移、启动校验和完整备份恢复共用 `db_migrations` 的结构校验；写入及审核协议见 [questions 契约](../questions/contract.md#教学标注)。
 
+### 结构画像与派生索引（Schema v20）
+
+- `questions` 新增可空列 `complexity_tier`（CHECK 限定 `1..4`）、`complexity_source`、`complexity_rubric_json`、`pedagogical_roles_json`；旧 `difficulty` 保持原样不改写，保证历史备份与分享包双向兼容。
+- `question_derived_profile` 与 `question_derived_topics` 为可随时丢弃重建的派生缓存表；`question_fts` 为按需重建的普通 FTS5 虚表，由 `Base.metadata` 的 `after_create`/`after_drop` 监听及迁移脚本共同维护（按表子集建表时跳过）。
+- 完整备份在 `schema_version >= 20` 时计入 `DERIVED_PROFILE_TABLES`（两张派生表），排除 `question_fts` 影表；分享包（`library_transfer`）导出忽略派生表与 FTS，导入提交前在同一事务内批量重建新题派生索引。
+
 ## 备份与恢复
 
 - 完整备份必须包含清单、逐成员 SHA-256、大小边界和版本号；成员名不得越出目标目录。

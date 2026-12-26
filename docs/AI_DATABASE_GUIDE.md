@@ -134,13 +134,16 @@ CLI 输出使用 UTF-8。无命中是正常结果，退出码为 0；执行错�
 
 | 接口 | 用途 |
 | --- | --- |
-| `/api/agent/capabilities` | 能力、枚举和默认值 |
+| `/api/agent/capabilities` | 能力、枚举、派生索引新鲜度与默认值 |
+| `/api/agent/inventory?course_id=cn_hs_math` | 与网页筛选项同口径的多维库存计数矩阵（章节/题型/T1–T4/角色/来源层级/专题） |
 | `/api/agent/knowledge-points?q=单调性&limit=10&offset=0` | 知识点发现，可指定 `version_code` |
-| `/api/agent/questions?knowledge_point_codes=1136&page=1&page_size=10&include_seq_num=false` | 按稳定 ID 筛选候选；编码可重复传入 |
+| `/api/agent/questions?profile=card&complexity_tiers=3,4&roles=pitfall,synthesis&page=1&page_size=20` | 按稳定 ID 与正交维度筛选紧凑题卡或候选；支持 `source_tiers`、`source_exam_kinds`、`source_slot_band`、`topic_ids`、`exclude_adapted`、`max_usage_count` |
 | `/api/agent/questions/batch?ids=123,456&profile=teaching` | 按 ID 批量取题，检查 `missing_ids` |
 | `/api/agent/questions/123?profile=teaching` | 单题完整读取 |
 | `/api/agent/assets?ids=123,456` | 多题资产清单 |
 | `/api/agent/questions/123/assets` | 单题资产清单 |
+
+CLI 同步支持 `--inventory`、`--profile card`、`--complexity-tier`、`--role`、`--roles-mode`、`--source-tier`、`--source-exam-kind`、`--source-slot-band`、`--topic-id` 和 `--exclude-adapted`。详见 [knowledge-retrieval-assembly.md](architecture/knowledge-retrieval-assembly.md)。
 
 搜索参数包括 `q`、`source`、`compulsory`、`chapter`、`knowledge`、`version_code`、`qtype`、`difficulty`、`knowledge_query`、重复的 `knowledge_point_codes`、`knowledge_point_mode`、`knowledge_point_role`、`knowledge_point_status`、`related_to`、`sort`、`page`、`page_size`、`profile` 和 `include_answers`。文字搜索按字面匹配，百分号和下划线不作为 SQL 通配符；显式 ID 与显示序号应区别理解。
 

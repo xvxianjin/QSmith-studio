@@ -1,0 +1,210 @@
+{
+  "schema_version": "qsmith-topics-v1",
+  "catalog_version": "2026-12-26.rev1",
+  "course_id": "ap_physics_c_em",
+  "source": "qsmith",
+  "description": "AP Physics C: Electricity and Magnetism (2027 CED Units 8–13) 双语受控专题透镜目录（L2）。",
+  "topics": [
+    {
+      "id": "ap-em-coulomb-point-charges",
+      "name": "库仑定律与点电荷电场 (Coulomb & Point Charges)",
+      "domain": "Unit 8 Charges, Fields & Gauss",
+      "aliases": ["Coulomb", "point charge", "electric field", "dipole", "库仑定律", "点电荷", "电偶极子"],
+      "knowledge_point_codes": [],
+      "facet_terms": ["Coulomb", "point charge", "superposition", "dipole", "库仑", "点电荷"],
+      "stage_scope": ["Unit 8"],
+      "stem_patterns": ["Coulomb", "point charge", "electric dipole"]
+    },
+    {
+      "id": "ap-em-continuous-charge",
+      "name": "连续电荷分布积分场 (Continuous Charge Fields)",
+      "domain": "Unit 8 Charges, Fields & Gauss",
+      "aliases": ["continuous charge distribution", "charged rod", "charged ring", "charged disk", "连续电荷", "带电圆环"],
+      "knowledge_point_codes": [],
+      "facet_terms": ["linear charge density", "surface charge density", "integrate", "连续电荷"],
+      "stage_scope": ["Unit 8"],
+      "stem_patterns": ["linear charge density", "surface charge density", "charged rod", "charged ring"]
+    },
+    {
+      "id": "ap-em-flux-gauss",
+      "name": "电通量与高斯定理 (Electric Flux & Gauss's Law)",
+      "domain": "Unit 8 Charges, Fields & Gauss",
+      "aliases": ["Gauss's law", "Gaussian surface", "electric flux", "高斯定理", "高斯面", "电通量"],
+      "knowledge_point_codes": [],
+      "facet_terms": ["Gaussian surface", "electric flux", "enclosed charge", "高斯定理", "电通量"],
+      "stage_scope": ["Unit 8"],
+      "stem_patterns": ["Gaussian surface", "Gauss's law", "Gauss’s law", "electric flux"]
+    },
+    {
+      "id": "ap-em-electric-potential",
+      "name": "电势、等势面与场势关系 (Electric Potential)",
+      "domain": "Unit 9 Electric Potential",
+      "aliases": ["electric potential", "equipotential", "dV/dx", "电势", "等势面"],
+      "knowledge_point_codes": [],
+      "facet_terms": ["equipotential", "potential difference", "gradient", "电势", "等势面"],
+      "stage_scope": ["Unit 9"],
+      "stem_patterns": ["equipotential", "electric potential", "dV/dr", "dV/dx"]
+    },
+    {
+      "id": "ap-em-potential-energy",
+      "name": "电势能与静电能量守恒 (Electric Potential Energy)",
+      "domain": "Unit 9 Electric Potential",
+      "aliases": ["electric potential energy", "electrostatic work", "电势能", "带电粒子加速"],
+      "knowledge_point_codes": [],
+      "facet_terms": ["potential energy", "released from rest", "electrostatic", "电势能"],
+      "stage_scope": ["Unit 9"],
+      "stem_patterns": ["electric potential energy", "accelerated through a potential"]
+    },
+    {
+      "id": "ap-em-conductors",
+      "name": "静电平衡导体与屏蔽 (Conductors in Electrostatics)",
+      "domain": "Unit 10 Conductors & Capacitors",
+      "aliases": ["conductor", "electrostatic shielding", "spherical shell", "charge redistribution", "导体", "静电屏蔽", "球壳"],
+      "knowledge_point_codes": [],
+      "facet_terms": ["conductor", "cavity", "shielding", "shell", "静电平衡", "静电屏蔽"],
+      "stage_scope": ["Unit 10"],
+      "stem_patterns": ["conducting shell", "electrostatic equilibrium", "conducting sphere"]
+    },
+    {
+      "id": "ap-em-capacitors",
+      "name": "电容器与串并联 (Capacitors & Capacitance)",
+      "domain": "Unit 10 Conductors & Capacitors",
+      "aliases": ["capacitor", "capacitance", "parallel-plate", "cylindrical capacitor", "spherical capacitor", "电容器", "电容"],
+      "knowledge_point_codes": [],
+      "facet_terms": ["capacitance", "parallel-plate", "cylindrical", "电容器", "电容"],
+      "stage_scope": ["Unit 10"],
+      "stem_patterns": ["parallel-plate capacitor", "cylindrical capacitor", "spherical capacitor"]
+    },
+    {
+      "id": "ap-em-dielectrics",
+      "name": "电介质与电容器储能 (Dielectrics & Energy)",
+      "domain": "Unit 10 Conductors & Capacitors",
+      "aliases": ["dielectric", "energy density", "capacitor energy", "电介质", "介电常数", "电场能量"],
+      "knowledge_point_codes": [],
+      "facet_terms": ["dielectric", "kappa", "energy density", "电介质"],
+      "stage_scope": ["Unit 10"],
+      "stem_patterns": ["dielectric", "dielectric constant"]
+    },
+    {
+      "id": "ap-em-ohm-resistivity",
+      "name": "电流、电阻率与欧姆定律 (Current & Resistivity)",
+      "domain": "Unit 11 Electric Circuits",
+      "aliases": ["resistivity", "current density", "drift velocity", "Ohm's law", "电阻率", "欧姆定律", "电流密度"],
+      "knowledge_point_codes": [],
+      "facet_terms": ["resistivity", "current density", "conductivity", "电阻率", "电流密度"],
+      "stage_scope": ["Unit 11"],
+      "stem_patterns": ["resistivity", "current density", "drift velocity"]
+    },
+    {
+      "id": "ap-em-dc-kirchhoff",
+      "name": "直流电路与基尔霍夫定律 (DC & Kirchhoff Circuits)",
+      "domain": "Unit 11 Electric Circuits",
+      "aliases": ["Kirchhoff", "loop rule", "junction rule", "DC circuit", "基尔霍夫", "直流电路", "动态电路"],
+      "knowledge_point_codes": [],
+      "facet_terms": ["Kirchhoff", "loop rule", "junction rule", "internal resistance", "基尔霍夫", "功率"],
+      "stage_scope": ["Unit 11"],
+      "stem_patterns": ["Kirchhoff", "loop rule", "junction rule", "internal resistance"]
+    },
+    {
+      "id": "ap-em-rc-circuits",
+      "name": "RC 暂态电路与时间常数 (RC Transient Circuits)",
+      "domain": "Unit 11 Electric Circuits",
+      "aliases": ["RC circuit", "time constant", "charging capacitor", "discharging", "RC电路", "时间常数", "充放电"],
+      "knowledge_point_codes": [],
+      "facet_terms": ["RC", "time constant", "steady state", "transient", "时间常数", "充放电"],
+      "stage_scope": ["Unit 11"],
+      "stem_patterns": ["time constant", "RC circuit", "long time after the switch"]
+    },
+    {
+      "id": "ap-em-mag-force-charges",
+      "name": "洛伦兹力与带电粒子偏转 (Moving Charges in B-Field)",
+      "domain": "Unit 12 Magnetic Fields",
+      "aliases": ["Lorentz force", "magnetic force", "velocity selector", "cyclotron", "洛伦兹力", "磁场偏转", "速度选择器"],
+      "knowledge_point_codes": [],
+      "facet_terms": ["Lorentz", "qvB", "cyclotron", "velocity selector", "洛伦兹力", "磁偏转"],
+      "stage_scope": ["Unit 12"],
+      "stem_patterns": ["velocity selector", "mass spectrometer", "magnetic force on a charge"]
+    },
+    {
+      "id": "ap-em-mag-force-wires",
+      "name": "载流导线安培力 (Magnetic Force on Wires)",
+      "domain": "Unit 12 Magnetic Fields",
+      "aliases": ["current-carrying wire", "ILB", "parallel wires", "magnetic torque", "安培力", "载流导线"],
+      "knowledge_point_codes": [],
+      "facet_terms": ["current-carrying", "parallel wires", "magnetic torque", "安培力"],
+      "stage_scope": ["Unit 12"],
+      "stem_patterns": ["current-carrying wire", "two parallel wires"]
+    },
+    {
+      "id": "ap-em-biot-savart",
+      "name": "毕奥-萨伐尔定律 (Biot-Savart Law)",
+      "domain": "Unit 12 Magnetic Fields",
+      "aliases": ["Biot-Savart", "current loop", "circular arc", "毕奥萨伐尔", "环形电流"],
+      "knowledge_point_codes": [],
+      "facet_terms": ["Biot-Savart", "dl x r", "毕奥-萨伐尔"],
+      "stage_scope": ["Unit 12"],
+      "stem_patterns": ["Biot-Savart", "circular arc", "center of a loop"]
+    },
+    {
+      "id": "ap-em-ampere",
+      "name": "安培环路定理 (Ampère's Law)",
+      "domain": "Unit 12 Magnetic Fields",
+      "aliases": ["Ampere's law", "Amperian loop", "solenoid", "toroid", "coaxial cable", "安培环路定理", "螺线管", "环形螺线管"],
+      "knowledge_point_codes": [],
+      "facet_terms": ["Amperian loop", "solenoid", "toroid", "enclosed current", "安培环路", "螺线管"],
+      "stage_scope": ["Unit 12"],
+      "stem_patterns": ["Amperian loop", "Ampère", "Ampere's law", "solenoid", "toroid", "coaxial"]
+    },
+    {
+      "id": "ap-em-faraday-flux",
+      "name": "磁通量与法拉第电磁感应 (Faraday's Law)",
+      "domain": "Unit 13 Induction",
+      "aliases": ["Faraday's law", "magnetic flux", "induced emf", "法拉第", "磁通量", "感生电动势"],
+      "knowledge_point_codes": [],
+      "facet_terms": ["magnetic flux", "Faraday", "induced emf", "磁通量", "感生电动势"],
+      "stage_scope": ["Unit 13"],
+      "stem_patterns": ["Faraday", "magnetic flux", "induced emf"]
+    },
+    {
+      "id": "ap-em-lenz-motional-emf",
+      "name": "楞次定律与动生导轨模型 (Lenz & Motional EMF)",
+      "domain": "Unit 13 Induction",
+      "aliases": ["Lenz's law", "motional emf", "conducting bar", "rails", "terminal speed bar", "楞次定律", "动生电动势", "单杆导轨"],
+      "knowledge_point_codes": [],
+      "facet_terms": ["Lenz", "motional emf", "rails", "conducting bar", "楞次", "导轨", "切割磁感线"],
+      "stage_scope": ["Unit 13"],
+      "stem_patterns": ["motional emf", "Lenz", "conducting bar", "metal rails"]
+    },
+    {
+      "id": "ap-em-lr-inductance",
+      "name": "自感与 LR 暂态电路 (Inductance & LR Circuits)",
+      "domain": "Unit 13 Induction",
+      "aliases": ["inductor", "inductance", "LR circuit", "RL circuit", "自感", "电感", "LR电路"],
+      "knowledge_point_codes": [],
+      "facet_terms": ["inductance", "LR", "RL", "L/R", "magnetic energy", "自感", "电感"],
+      "stage_scope": ["Unit 13"],
+      "stem_patterns": ["self-inductance", "LR circuit", "RL circuit", "inductor"]
+    },
+    {
+      "id": "ap-em-lc-oscillations",
+      "name": "LC 电磁振荡 (LC Oscillations)",
+      "domain": "Unit 13 Induction",
+      "aliases": ["LC circuit", "LC oscillation", "LC振荡", "电磁振荡"],
+      "knowledge_point_codes": [],
+      "facet_terms": ["LC circuit", "LC oscillation", "LC振荡"],
+      "stage_scope": ["Unit 13"],
+      "stem_patterns": ["LC circuit", "LC oscillation"]
+    },
+    {
+      "id": "ap-em-experimental-design",
+      "name": "电磁学实验设计与线性化 (E&M Experimental Design)",
+      "domain": "Experimental Design & Analysis",
+      "aliases": ["E&M experiment", "experimental design", "ammeter", "voltmeter", "linearization", "电磁实验", "实验设计", "线性化"],
+      "knowledge_point_codes": [],
+      "facet_terms": ["linearize", "best-fit", "uncertainty", "ammeter", "voltmeter", "实验", "误差"],
+      "stage_scope": ["Unit 8", "Unit 9", "Unit 10", "Unit 11", "Unit 12", "Unit 13"],
+      "is_experiment": true,
+      "stem_patterns": ["design an experimental procedure", "best-fit line", "linearize"]
+    }
+  ]
+}

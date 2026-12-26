@@ -26,10 +26,86 @@ MAX_REVIEW_IMAGES = 12
 MAX_REVIEW_IMAGE_BYTES = 4 * 1024 * 1024
 MAX_REVIEW_TOTAL_IMAGE_BYTES = 12 * 1024 * 1024
 MAX_REVIEW_IMAGE_PIXELS = 4000000
+MAX_BLUEPRINT_ARBITRATION_CANDIDATES = 180
+MAX_BLUEPRINT_ARBITRATION_CHARS = 48000
 
 
 def _mentions_unavailable_figure(content):
     return bool(re.search(r"如图|见图|图中|[下左右]图", content))
+
+
+def blueprint_arbitration_payload(blueprint, solution, cards):
+    """Build one small, slot-bounded arbitration payload from solver choices."""
+    by_id = {card.get("id"): card for card in cards
+             if isinstance(card, dict) and type(card.get("id")) is int}
+    slots = []
+    for item in solution.get("items", []):
+        if not isinstance(item, dict):
+            continue
+        ids = [item.get("question_id"), *(item.get("alternatives") or [])]
+        options = []
+        seen = set()
+        for qid in ids:
+            if type(qid) is not int or qid in seen or qid not in by_id:
+                continue
+            seen.add(qid)
+            card = by_id[qid]
+            options.append({
+                "id": qid,
+                "question_type": str(card.get("question_type") or "")[:40],
+                "tier": (card.get("complexity") or {}).get("tier"),
+                "roles": (card.get("roles") or [])[:8],
+                "topics": [topic.get("name", "") for topic in (card.get("topics") or [])[:5]],
+                "stem": str(card.get("stem_brief") or "")[:240],
+            })
+        if options:
+            slots.append({
+                "slot_index": item.get("slot_index"),
+                "section": str(item.get("section_label") or "")[:80],
+                "question_type": str(item.get("question_type") or "")[:40],
+                "target_tier": item.get("target_tier"),
+                "choices": options,
+            })
+    candidate_count = sum(len(slot["choices"]) for slot in slots)
+    if candidate_count > MAX_BLUEPRINT_ARBITRATION_CANDIDATES:
+        raise ValueError("蓝图仲裁候选数量超过上限")
+    payload = {"title": str(blueprint.get("title") or "")[:120], "slots": slots}
+    encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+    if len(encoded) > MAX_BLUEPRINT_ARBITRATION_CHARS:
+        raise ValueError("蓝图仲裁题卡超过文字预算")
+    return payload
+
+
+def parse_blueprint_arbitration(body, payload):
+    """Accept only IDs offered for their slot, preserving type and uniqueness."""
+    raw = completion_content(body, "蓝图题卡仲裁", max_chars=12000, allow_missing_finish=True)
+    try:
+        parsed = json.loads(raw)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("蓝图仲裁未返回有效 JSON") from exc
+    if not isinstance(parsed, dict) or not isinstance(parsed.get("items"), list):
+        raise ValueError("蓝图仲裁结果缺少题位数组")
+    allowed = {slot["slot_index"]: {choice["id"]: choice for choice in slot["choices"]}
+               for slot in payload["slots"]}
+    result, used, seen_slots = [], set(), set()
+    for row in parsed["items"]:
+        if not isinstance(row, dict):
+            continue
+        index, qid = row.get("slot_index"), row.get("question_id")
+        if type(index) is not int or type(qid) is not int or index not in allowed:
+            continue
+        choice = allowed[index].get(qid)
+        if choice is None or qid in used or index in seen_slots:
+            continue
+        slot = next(slot for slot in payload["slots"] if slot["slot_index"] == index)
+        if choice["question_type"] != slot["question_type"]:
+            continue
+        used.add(qid)
+        seen_slots.add(index)
+        result.append({"slot_index": index, "question_id": qid})
+    if not result:
+        raise ValueError("蓝图仲裁没有返回可用题目")
+    return result
 
 
 def _excerpt(value, budget):

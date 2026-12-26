@@ -591,6 +591,19 @@ def test_restore_rejects_future_schema_before_replacing_current_database(tmp_pat
             "CREATE INDEX idx_teaching_facets_course_type ON question_teaching_facets "
             "(course_id, facet_type, question_id)"
         )
+        # Schema 20's derived profile tables must exist in a future schema too.
+        connection.execute(
+            "CREATE TABLE question_derived_profile ("
+            "question_id INTEGER NOT NULL PRIMARY KEY, "
+            "FOREIGN KEY(question_id) REFERENCES questions(id) ON DELETE CASCADE)"
+        )
+        connection.execute(
+            "CREATE TABLE question_derived_topics ("
+            "course_id VARCHAR(64) NOT NULL, topic_id VARCHAR(100) NOT NULL, "
+            "question_id INTEGER NOT NULL, match_strength INTEGER NOT NULL, "
+            "PRIMARY KEY(course_id, topic_id, question_id), "
+            "FOREIGN KEY(question_id) REFERENCES questions(id) ON DELETE CASCADE)"
+        )
     archive = create_full_backup(
         output_dir=tmp_path / "snapshots",
         database_path=future_database,

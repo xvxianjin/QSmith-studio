@@ -7160,13 +7160,28 @@ button[aria-disabled="true"]:hover,
 .paper-ai-entry { display: flex; gap: 8px; }
 .paper-ai-entry input { flex: 1; min-width: 0; padding: 8px 12px; }
 .paper-ai-entry button { flex: none; padding: 8px 16px; border-radius: var(--ui-r); }
-.paper-ai-options { display: grid; grid-template-columns: minmax(80px,0.45fr) minmax(125px,0.7fr) minmax(150px,1.5fr); gap: 8px; margin-top: 8px; }
+.paper-ai-options { display: grid; grid-template-columns: minmax(75px,0.45fr) minmax(125px,1.05fr) minmax(125px,0.85fr) minmax(145px,1.35fr); gap: 8px; margin-top: 8px; }
 .paper-ai-options label { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 12px; color: var(--text-secondary); }
 .paper-ai-options :is(input,select) { width: 100%; min-height: 40px; min-width: 0; padding: 8px; border-radius: var(--ui-r); font-size: 13px; }
 .paper-ai-reference-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; font-size: 12px; line-height: 1.5; color: var(--text-secondary); overflow-wrap: anywhere; }
 .paper-ai-reference-status button { min-height: 36px; padding: 5px 9px; }
 .paper-ai-reference-status button[hidden] { display: none; }
 .paper-ai-help { margin-top: 6px; font-size: 12px; line-height: 1.5; color: var(--text-secondary); }
+.paper-blueprint-actions, .paper-blueprint-editor-head, .paper-blueprint-editor-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.paper-blueprint-editor { margin-top: 10px; padding: 12px; border: 1px solid var(--ui-line); border-radius: var(--ui-r-lg); background: var(--ui-panel); }
+.paper-blueprint-editor[hidden] { display: none; }
+.paper-blueprint-editor-head { justify-content: space-between; margin: 0 0 10px; }
+.paper-blueprint-editor-head h3 { margin: 0; font-size: 14px; font-weight: 700; }
+.paper-blueprint-editor > label { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; font-size: 12px; }
+.paper-blueprint-table-wrap { max-width: 100%; overflow-x: auto; }
+.paper-blueprint-table { width: 100%; min-width: 520px; border-collapse: collapse; font-size: 12px; }
+.paper-blueprint-table :is(th, td) { padding: 5px; border-bottom: 1px solid var(--ui-line); text-align: center; }
+.paper-blueprint-table th[scope="row"] { text-align: left; white-space: nowrap; }
+.paper-blueprint-table input, .paper-blueprint-roles input { width: 62px; min-height: 34px; padding: 4px 6px; }
+.paper-blueprint-roles { display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 10px 0; border: 0; padding: 0; }
+.paper-blueprint-roles legend { margin-bottom: 6px; font-size: 12px; font-weight: 600; }
+.paper-blueprint-roles label { display: flex; align-items: center; gap: 5px; font-size: 12px; }
+.paper-blueprint-editor-actions { justify-content: space-between; }
 @media (max-width: 600px) {
     .paper-ai-options { grid-template-columns: minmax(70px,0.6fr) minmax(120px,1fr); }
     .paper-ai-reference-field { grid-column: 1 / -1; }
@@ -7231,6 +7246,10 @@ button[aria-disabled="true"]:hover,
 #paperQuestionStream .paper-resource-header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-bottom: 8px; }
 #paperQuestionStream .paper-resource-heading { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 #paperQuestionStream .paper-resource-meta { display: flex; align-items: center; gap: 8px; min-width: 0; margin-bottom: 10px; font-size: 12px; color: var(--ui-tx3); }
+#paperQuestionStream .paper-complexity-provenance { padding: 2px 6px; border: 1px dashed currentColor; border-radius: 5px; white-space: nowrap; font-weight: 600; }
+#paperQuestionStream .paper-complexity-provenance.is-confirmed { border-style: solid; color: rgb(var(--brand-700-rgb)); }
+#paperQuestionStream .paper-complexity-provenance.is-assessed { border-style: solid; color: #7c3aed; }
+#paperQuestionStream .paper-complexity-provenance.is-inferred { color: var(--ui-tx3); }
 #paperQuestionStream .paper-resource-category { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #paperQuestionStream .paper-resource-exam-type { padding: 2px 6px; border-radius: 5px; background: rgba(var(--brand-500-rgb), 0.1); color: rgb(var(--brand-700-rgb)); white-space: nowrap; }
 #paperQuestionStream .paper-resource-source { min-width: 0; max-width: 100%; margin: -5px 0 10px; font-size: 12px; color: var(--ui-tx3); }

@@ -9,6 +9,8 @@ import hashlib
 import json
 import math
 
+from qsmith.questions.complexity import RUBRIC_AXES, compute_complexity_tier, normalize_rubric
+
 POLICY_VERSION = "teaching-annotation-v1"
 FACET_TYPES = frozenset({"core", "condition", "method", "pitfall"})
 EVIDENCE_SOURCES = frozenset({"content", "answer_markdown", "review", "inferred"})
@@ -145,6 +147,24 @@ def _evidence(item, question):
         _require(source == "inferred", "inference_required")
 
 
+def validate_complexity_rubric(value) -> dict:
+    """Require a complete optional rubric without silently dropping fields.
+
+    Omit the proposal field to leave persisted complexity untouched. An explicit
+    rubric must be an object with all four axes and an optional valid basis.
+    Keep the original proposal unchanged so its exact value stays review-bound.
+    """
+    _require(isinstance(value, Mapping), "invalid_complexity_rubric")
+    _require(set(RUBRIC_AXES).issubset(value)
+             and set(value).issubset({*RUBRIC_AXES, "basis"}), "invalid_complexity_rubric")
+    try:
+        rubric = normalize_rubric(value)
+    except ValueError as exc:
+        raise AnnotationValidationError("invalid_complexity_rubric") from exc
+    _require(compute_complexity_tier(rubric) is not None, "invalid_complexity_rubric")
+    return rubric
+
+
 def validate_annotation_payload(proposal: Mapping, question: Mapping, points) -> None:
     """Validate identities, course-scoped point codes and literal evidence."""
     _require(isinstance(proposal, Mapping), "invalid_payload")
@@ -153,7 +173,10 @@ def validate_annotation_payload(proposal: Mapping, question: Mapping, points) ->
         "catalog_digest", "policy_version", "batch_id", "annotator_id",
         "knowledge_points", "facets",
     }
-    _require(set(proposal) == required, "invalid_payload_fields")
+    _require(required.issubset(proposal)
+             and set(proposal).issubset(required | {"complexity_rubric"}), "invalid_payload_fields")
+    if "complexity_rubric" in proposal:
+        validate_complexity_rubric(proposal["complexity_rubric"])
     _require(type(proposal["question_id"]) is int and proposal["question_id"] > 0, "invalid_identity")
     _require(type(proposal["generation"]) is int and proposal["generation"] > 0, "invalid_generation")
     _require(proposal["question_id"] == question["id"], "question_mismatch")

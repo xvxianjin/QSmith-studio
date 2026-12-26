@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from qsmith.storage.database import Question
+from qsmith.storage.database import Question, QuestionDerivedProfile
 from qsmith.papers.paper_selection_ai import candidate_prompt_items, parse_selection_response, checked_selection
 from qsmith.ai.prompts_business import build_paper_selection_prompts
 
@@ -43,6 +43,57 @@ def mock_model(monkeypatch, ids, analysis='模型选题说明', *, finish='stop'
             json.dumps({'selected_ids':ids, 'ai_analysis':analysis})}}]})
     monkeypatch.setattr(main, 'post_chat_completion', post)
     return calls
+
+
+def test_blueprint_arbitration_is_one_call_and_returns_only_slot_candidates(client, monkeypatch):
+    import qsmith.app as main
+    monkeypatch.setattr(main, 'resolve_text_provider', lambda _: SimpleNamespace(
+        api_key='synthetic', api_base='https://example.invalid', model_name='synthetic',
+        provider_label='测试', credential_label='测试', provider_code='test', reasoning_effort=None))
+    calls = []
+
+    def post(provider, payload, **kwargs):
+        calls.append(payload)
+        return SimpleNamespace(json=lambda: {'choices': [{'finish_reason': 'stop', 'message': {
+            'content': json.dumps({'items': [{'slot_index': 0, 'question_id': 11}]})
+        }}]})
+
+    monkeypatch.setattr(main, 'post_chat_completion', post)
+    response = client.post('/api/paper/blueprint-arbitrate', headers={
+        'X-Local-Token': main.LOCAL_TOKEN,
+    }, json={
+        'course_id': 'cn_hs_math',
+        'blueprint_id': 'cn_hs_math_regular_final',
+        'solution': {'items': [{
+            'slot_index': 0, 'question_id': 10, 'alternatives': [11],
+            'section_label': '单选题', 'question_type': 'single_choice', 'target_tier': 2,
+        }]},
+        'candidates': [
+            {'id': 10, 'question_type': 'single_choice', 'stem_brief': '题甲'},
+            {'id': 11, 'question_type': 'single_choice', 'stem_brief': '题乙'},
+        ],
+    })
+    assert response.status_code == 200, response.text
+    assert response.json()['items'] == [{'slot_index': 0, 'question_id': 11}]
+    assert len(calls) == 1
+    assert 'answer_markdown' not in json.dumps(calls[0])
+
+
+def test_full_paper_question_response_exposes_derived_complexity_provenance(client, db_session):
+    from qsmith.questions.inventory import PROFILE_VERSION, topic_catalog_digest
+    question = add(db_session, '合成来源档位题')
+    db_session.add(QuestionDerivedProfile(
+        question_id=question.id, course_id='cn_hs_math', effective_tier=2,
+        effective_tier_source='legacy_mapped', profile_version=PROFILE_VERSION,
+        topic_catalog_digest=topic_catalog_digest('cn_hs_math'),
+    ))
+    db_session.commit()
+
+    response = client.get(f'/api/paper/questions?ids={question.id}&course_id=cn_hs_math')
+    assert response.status_code == 200, response.text
+    item = response.json()['data'][0]
+    assert item['effective_complexity_tier'] == 2
+    assert item['effective_complexity_source'] == 'legacy_mapped'
 
 
 def test_keyword_and_existing_cart_remain_hard_constraints(client, db_session):

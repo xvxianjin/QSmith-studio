@@ -796,3 +796,50 @@ def test_reference_status_is_checked_against_same_snapshot(library):
 def test_search_rejects_invalid_contract(library, kwargs):
     with reader(library) as value, pytest.raises(ValueError):
         value.search(**kwargs)
+
+
+def test_blueprint_recall_samples_each_type_tier_and_both_id_ends():
+    value = object.__new__(AgentReader)
+    value.course_id = "cn_hs_math"
+    value._version = lambda version_code: "rja"
+    calls = []
+
+    def card(qid, qtype, tier):
+        return {
+            "id": qid, "question_type": qtype,
+            "complexity": {"tier": tier}, "roles": [], "topics": [],
+            "main_points": [], "aux_points": [],
+            "structure": {"content_key": f"stem:{qid}", "usage_count": 0},
+        }
+
+    def search(**kwargs):
+        calls.append(kwargs)
+        qtype = kwargs.get("qtype", "single_choice")
+        tier = (kwargs.get("complexity_tiers") or ["1"])[0]
+        if not kwargs.get("qtype") and not kwargs.get("complexity_tiers"):
+            items = [card(900, "single_choice", 1)]
+            total = 100
+        else:
+            type_offset = {"single_choice": 10, "multi_choice": 20,
+                           "fill_in_blank": 30, "detailed_answer": 40}[qtype]
+            offset = int(tier) * 100 + type_offset
+            ids = [offset + 1, offset + 2]
+            if kwargs.get("sort") == "asc":
+                ids.reverse()
+            items = [card(qid, qtype, int(tier)) for qid in ids[:kwargs["page_size"]]]
+            total = 2
+        return {"items": items, "total": total, "next_page": None}
+
+    value.search = search
+    result = value.assemble_candidates(
+        "cn_hs_math_regular_final", candidate_limit=40,
+    )
+    retrieved = result["candidates"]
+    assert len(retrieved) <= 40
+    assert len({item["id"] for item in retrieved}) == len(retrieved)
+    assert {item["question_type"] for item in retrieved} >= {
+        "single_choice", "multi_choice", "fill_in_blank", "detailed_answer",
+    }
+    assert {item["complexity"]["tier"] for item in retrieved} >= {1, 2, 3}
+    assert {call.get("sort") for call in calls if call.get("qtype")} == {"asc", "desc"}
+    assert result["retrieval"]["truncated"] is True

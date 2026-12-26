@@ -24,7 +24,7 @@ def cli(tmp_path):
                 "resources" if directory == "scripts" else "never-match",
             ),
         )
-    environment = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
+    environment = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONUTF8="1")
     environment.pop("PYTHONPATH", None)
 
     def python(source):
@@ -39,8 +39,15 @@ def cli(tmp_path):
 
     python(r'''
         from pathlib import Path
+        from qsmith.paths import PROJECT_ROOT, DATABASE_FILE, DATA_BACKUP_DIR
         from qsmith.storage.database import Base, engine, SessionLocal, Question, KnowledgePoint
+        from qsmith.storage.db_migrations import LATEST_SCHEMA_VERSION
+        assert PROJECT_ROOT.resolve() == Path.cwd().resolve()
+        assert DATABASE_FILE.resolve().is_relative_to(PROJECT_ROOT.resolve())
+        assert DATA_BACKUP_DIR.resolve().is_relative_to(PROJECT_ROOT.resolve())
         Base.metadata.create_all(engine)
+        with engine.begin() as connection:
+            connection.exec_driver_sql(f'PRAGMA user_version={LATEST_SCHEMA_VERSION}')
         db = SessionLocal()
         db.add(KnowledgePoint(code='phys:cn_hs:mech:newton', course_id='cn_hs_physics',
                               name='Newton', original_name='Newton', source='qsmith'))
@@ -48,10 +55,10 @@ def cli(tmp_path):
                         answer_markdown="Apply Newton's second law.",
                         review='Check the force direction.',
                         course_id='cn_hs_physics', subject='physics',
-                        image_paths=['static/uploads/fig.png']))
+                        image_paths=['/static/uploads/fig.png']))
         db.add(Question(content='Missing image question.',
                         course_id='cn_hs_physics', subject='physics',
-                        image_paths=['static/uploads/missing.png']))
+                        image_paths=['/static/uploads/missing.png']))
         db.add(Question(content='No teaching tags',
                         course_id='cn_hs_physics', subject='physics'))
         db.add(Question(content='Never processed',
@@ -59,6 +66,7 @@ def cli(tmp_path):
         db.commit(); db.close()
         Path('static/uploads').mkdir(parents=True)
         (Path('static/uploads') / 'fig.png').write_bytes(b'png-bytes')
+        (Path('static/uploads') / 'missing.png').write_bytes(b'synthetic-placeholder')
     ''')
 
     def run(*arguments, expected=0):
@@ -125,6 +133,7 @@ def _review(cli, proposal, reviewer_id="reviewer-b", status="approved"):
 
 
 def test_export_reports_unprocessed_catalog_and_missing_images(cli):
+    (cli.root / "static/uploads/missing.png").unlink()
     result = json.loads(cli("export", "--course", "cn_hs_physics").stdout)
     assert result["total"] == 4
     by_id = {item["question_id"]: item for item in result["items"]}
@@ -134,6 +143,7 @@ def test_export_reports_unprocessed_catalog_and_missing_images(cli):
     assert by_id[2]["image_manifest"][0]["sha256"] == "missing"
     catalog_codes = {row["code"] for row in result["catalog"]["cn_hs_physics"]}
     assert "phys:cn_hs:mech:newton" in catalog_codes
+    (cli.root / "static/uploads/missing.png").write_bytes(b"synthetic-placeholder")
 
 
 def test_prepare_dry_run_does_not_persist(cli):
@@ -589,3 +599,262 @@ def test_assemble_manifest_requires_one_explicit_known_decision(cli):
 
     verify = json.loads(cli("verify", "--ids", "1").stdout)["items"][0]
     assert verify["annotation_status"] == "unprocessed"
+
+
+def _rubric(**changes):
+    return {
+        "reasoning_depth": 2, "calc_load": 1, "synthesis_span": 1,
+        "condition_opacity": 0, "basis": "with_answer", **changes,
+    }
+
+
+def _write_arguments(cli, command):
+    if command == "prepare":
+        return ["prepare", "--ids", "4", "--write"]
+    empty = cli.root / "empty.json"
+    _write_json(empty, [])
+    if command == "apply":
+        return ["apply", "--proposal", str(empty), "--review", str(empty), "--write"]
+    return ["assemble", "--raw", str(empty), "--reviewer-id", "reviewer-b", "--write"]
+
+
+@pytest.mark.parametrize("command", ["prepare", "apply", "assemble"])
+@pytest.mark.parametrize("failure", ["lock", "backup", "verify"])
+def test_every_write_command_fails_closed_before_opening_session(cli, command, failure):
+    arguments = _write_arguments(cli, command)
+    payload = json.loads(cli.python(f'''
+        import hashlib
+        import json
+        from pathlib import Path
+        from scripts import annotation_batches as batches
+        from qsmith.paths import DATABASE_FILE
+        before = hashlib.sha256(DATABASE_FILE.read_bytes()).hexdigest()
+        events = []
+        failure = {failure!r}
+        class HeldLock:
+            def __enter__(self):
+                events.append('held')
+                return self
+            def __exit__(self, *args):
+                events.append('released')
+        def acquire():
+            events.append('lock')
+            if failure == 'lock':
+                raise RuntimeError('injected lock failure')
+            return HeldLock()
+        def backup(**kwargs):
+            events.append('backup')
+            assert kwargs == {{'retention': None}}
+            if failure == 'backup':
+                raise RuntimeError('injected backup failure')
+            return Path('synthetic.zip')
+        def verify(path):
+            events.append('verify')
+            assert path == Path('synthetic.zip')
+            raise RuntimeError('injected verify failure')
+        def forbidden_session():
+            raise AssertionError('session opened before safety checks completed')
+        batches.acquire_runtime_lock = acquire
+        batches.create_full_backup = backup
+        batches.verify_full_backup = verify
+        batches.SessionLocal = forbidden_session
+        from contextlib import redirect_stdout
+        import io
+        output = io.StringIO()
+        with redirect_stdout(output):
+            code = batches.main({arguments!r})
+        assert code == 2
+        error = json.loads(output.getvalue())
+        assert 'injected ' + failure + ' failure' in error['error']['message']
+        assert hashlib.sha256(DATABASE_FILE.read_bytes()).hexdigest() == before
+        print(json.dumps({{'events': events, 'code': code}}))
+    '''))
+    expected = ["lock"]
+    if failure != "lock":
+        expected += ["held", "backup"]
+        if failure == "verify":
+            expected += ["verify"]
+        expected += ["released"]
+    assert payload["events"] == expected
+    verify = json.loads(cli("verify", "--ids", "4").stdout)["items"][0]
+    assert verify["processed"] is False
+
+
+@pytest.mark.parametrize("command", ["prepare", "apply", "assemble"])
+def test_real_runtime_lock_blocks_every_write_command(cli, command):
+    arguments = _write_arguments(cli, command)
+    payload = json.loads(cli.python(f'''
+        import hashlib
+        import json
+        import subprocess
+        import sys
+        from qsmith.paths import DATABASE_FILE, FULL_BACKUP_DIR
+        from qsmith.storage.backup import acquire_runtime_lock
+        before = hashlib.sha256(DATABASE_FILE.read_bytes()).hexdigest()
+        with acquire_runtime_lock():
+            result = subprocess.run(
+                [sys.executable, '-B', '-m', 'scripts.annotation_batches', *{arguments!r}],
+                capture_output=True, timeout=30,
+            )
+        assert result.returncode == 2
+        payload = json.loads(result.stdout.decode('utf-8'))
+        assert payload['error']['type'] == 'RuntimeLockError'
+        assert hashlib.sha256(DATABASE_FILE.read_bytes()).hexdigest() == before
+        assert not list(FULL_BACKUP_DIR.glob('*.zip'))
+        with acquire_runtime_lock():
+            pass
+        print(json.dumps(payload))
+    '''))
+    assert payload["status"] == "error"
+
+
+@pytest.mark.parametrize("command", ["prepare", "apply", "assemble"])
+def test_dry_runs_need_neither_runtime_lock_nor_backup(cli, command):
+    arguments = [argument for argument in _write_arguments(cli, command) if argument != "--write"]
+    result = cli.python(f'''
+        from scripts import annotation_batches as batches
+        from qsmith.storage.backup import acquire_runtime_lock
+        from qsmith.paths import FULL_BACKUP_DIR
+        def forbidden(*args, **kwargs):
+            raise AssertionError('dry-run called write protection')
+        batches.acquire_runtime_lock = forbidden
+        batches.create_full_backup = forbidden
+        batches.verify_full_backup = forbidden
+        with acquire_runtime_lock():
+            assert batches.main({arguments!r}) == 0
+        assert not list(FULL_BACKUP_DIR.glob('*.zip'))
+    ''')
+    assert json.loads(result)["committed"] is False
+    verify = json.loads(cli("verify", "--ids", "4").stdout)["items"][0]
+    assert verify["processed"] is False
+
+
+def test_missing_asset_blocks_full_backup_and_prepare_write(cli):
+    (cli.root / "static/uploads/missing.png").unlink()
+    result = json.loads(cli("prepare", "--ids", "4", "--write", expected=2).stdout)
+    assert result["status"] == "error"
+    verify = json.loads(cli("verify", "--ids", "4").stdout)["items"][0]
+    assert verify["processed"] is False
+    cli.python('''
+        from qsmith.paths import FULL_BACKUP_DIR
+        from qsmith.storage.backup import acquire_runtime_lock
+        assert not list(FULL_BACKUP_DIR.glob('*.zip'))
+        with acquire_runtime_lock():
+            pass
+    ''')
+
+
+def test_prepare_write_retains_verified_snapshot_of_pre_write_database(cli):
+    _prepare_one(cli, 4)
+    payload = json.loads(cli.python('''
+        import json
+        import sqlite3
+        from qsmith.paths import DATABASE_FILE, FULL_BACKUP_DIR
+        from qsmith.storage.backup import verify_full_backup
+        archives = list(FULL_BACKUP_DIR.glob('*.zip'))
+        assert len(archives) == 1
+        manifest = verify_full_backup(archives[0])
+        assert manifest['database']['row_counts']['question_annotation_states'] == 0
+        db = sqlite3.connect(DATABASE_FILE)
+        try:
+            assert db.execute('SELECT COUNT(*) FROM question_annotation_states').fetchone()[0] == 1
+        finally:
+            db.close()
+        print(json.dumps({'verified': True}))
+    '''))
+    assert payload["verified"] is True
+
+
+def test_runtime_lock_is_held_through_handler_and_released_afterwards(cli):
+    cli.python('''
+        from scripts import annotation_batches as batches
+        from qsmith.storage.backup import acquire_runtime_lock, RuntimeLockError
+        checked = []
+        real_verify = batches.verify_full_backup
+        def verify(archive):
+            result = real_verify(archive)
+            checked.append('verified')
+            return result
+        def handler(args):
+            assert checked == ['verified']
+            try:
+                acquire_runtime_lock()
+            except RuntimeLockError:
+                checked.append('locked')
+            else:
+                raise AssertionError('runtime lock released before handler completed')
+            return 0
+        batches.verify_full_backup = verify
+        batches._run_prepare = handler
+        assert batches.main(['prepare', '--ids', '4', '--write']) == 0
+        assert checked == ['verified', 'locked']
+        with acquire_runtime_lock():
+            pass
+    ''')
+
+
+def test_cli_rubric_pipeline_persists_profile_and_rejects_tampered_basis(cli):
+    prepared = _prepare_one(cli, 1)
+    proposal = {**_proposal(cli, prepared), "complexity_rubric": _rubric()}
+    _, review_path = _review(cli, proposal)
+    proposal_path = cli.root / "proposal.json"
+    _write_json(proposal_path, {**proposal, "complexity_rubric": _rubric(basis="stem_only")})
+    result = json.loads(cli(
+        "apply", "--proposal", str(proposal_path), "--review", str(review_path), "--write", expected=2,
+    ).stdout)
+    assert result["results"][0]["error"]["code"] == "proposal_changed"
+    _write_json(proposal_path, proposal)
+    result = json.loads(cli(
+        "apply", "--proposal", str(proposal_path), "--review", str(review_path), "--write",
+    ).stdout)
+    assert result["committed"] is True
+    payload = json.loads(cli.python('''
+        import json
+        from qsmith.storage.database import SessionLocal, Question, QuestionDerivedProfile
+        with SessionLocal() as db:
+            question = db.get(Question, 1)
+            profile = db.get(QuestionDerivedProfile, 1)
+            assert (question.complexity_tier, question.complexity_source) == (3, 'rubric_ai')
+            assert (profile.effective_tier, profile.effective_tier_source) == (3, 'rubric_ai')
+            print(json.dumps(question.complexity_rubric))
+    '''))
+    assert payload == _rubric()
+
+
+def test_cli_assemble_rubric_preserves_manual_complexity_and_rolls_back_bad_batch(cli):
+    cli.python('''
+        from qsmith.storage.database import SessionLocal, Question
+        with SessionLocal() as db:
+            question = db.get(Question, 1)
+            question.complexity_tier = 1
+            question.complexity_source = 'manual'
+            db.commit()
+    ''')
+    raw = [
+        {"question_id": 1, "annotator_id": "annotator-a", "complexity_rubric": _rubric()},
+        {"question_id": 3, "annotator_id": "annotator-a", "complexity_rubric": {}},
+    ]
+    raw_path = cli.root / "rubric-raw.json"
+    _write_json(raw_path, raw)
+    result = json.loads(cli(
+        "assemble", "--raw", str(raw_path), "--reviewer-id", "reviewer-b",
+        "--batch-id", "b", "--write", expected=2,
+    ).stdout)
+    assert result["error"]["code"] == "invalid_complexity_rubric"
+    verify = json.loads(cli("verify", "--ids", "1,3").stdout)["items"]
+    assert all(item["processed"] is False for item in verify)
+    raw[1]["complexity_rubric"] = _rubric()
+    _write_json(raw_path, raw)
+    result = json.loads(cli(
+        "assemble", "--raw", str(raw_path), "--reviewer-id", "reviewer-b", "--batch-id", "b", "--write",
+    ).stdout)
+    assert result["committed"] is True
+    cli.python('''
+        from qsmith.storage.database import SessionLocal, Question, QuestionDerivedProfile
+        with SessionLocal() as db:
+            manual = db.get(Question, 1)
+            assert (manual.complexity_tier, manual.complexity_source, manual.complexity_rubric) == (1, 'manual', {})
+            assert db.get(QuestionDerivedProfile, 1).effective_tier_source == 'manual'
+            assert db.get(Question, 3).complexity_source == 'rubric_ai'
+            assert db.get(QuestionDerivedProfile, 3).effective_tier == 3
+    ''')

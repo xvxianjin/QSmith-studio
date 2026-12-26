@@ -28,7 +28,7 @@ from qsmith.questions.source_comments import strip_source_attribution_comment
 from qsmith.curriculum.sub_knowledge import detect_curriculum_version
 
 
-PROFILES = ("candidate", "teaching", "evidence")
+PROFILES = ("card", "candidate", "teaching", "evidence")
 MAX_BATCH_SIZE = 100
 MAX_IMAGE_HASH_BYTES = 32 * 1024 * 1024
 MAX_IMAGE_HASH_BYTES_TOTAL = 64 * 1024 * 1024
@@ -219,6 +219,10 @@ class AgentReader:
 
     def capabilities(self):
         scope, params = self._scope()
+        from qsmith.questions.complexity import COMPLEXITY_TIER_LABELS, PEDAGOGICAL_ROLES
+        from qsmith.questions.inventory import is_derived_index_fresh
+        from qsmith.questions.question_topics import course_topics
+        from qsmith.questions.source_profile import SOURCE_TIERS
         return {
             "course_id": self.course_id,
             "read_only": True, "schema_version": self._execute("PRAGMA user_version").fetchone()[0],
@@ -228,6 +232,11 @@ class AgentReader:
                                     for item in self.course["curriculums"]],
             "question_types": self._enum("question_type", "question_types", DEFAULT_QUESTION_TYPES),
             "difficulties": self._enum("difficulty", "difficulties", DEFAULT_DIFFICULTIES),
+            "complexity_tiers": [{"value": k, "label": v} for k, v in COMPLEXITY_TIER_LABELS.items()],
+            "pedagogical_roles": list(PEDAGOGICAL_ROLES),
+            "source_tiers": list(SOURCE_TIERS),
+            "topic_catalog_available": bool(course_topics(self.course_id)),
+            "derived_index_stale": not is_derived_index_fresh(self.connection, self.course_id),
             "profiles": list(PROFILES), "default_page_size": 20, "max_page_size": 100,
             "max_batch_size": MAX_BATCH_SIZE,
             "knowledge_points_available": self._has("knowledge_points", "question_knowledge_points"),
@@ -237,6 +246,152 @@ class AgentReader:
             "quality_note": "has_answer 仅表示有答案；知识点标注状态不证明题文或答案已核验",
             "content_sources_note": "逐题 source 保留具体出处；公共资料来源声明见 qsmith/resources/content_sources.json",
         }
+
+    def inventory(self, *, compulsory="", chapter="", knowledge="", qtype="",
+                  difficulty="", exam_type="", complexity_tiers=None, roles=None,
+                  roles_mode="any", source_tiers=None, source_exam_kinds=None,
+                  source_slot_band="", exclude_adapted=False, topic_ids=None,
+                  version_code=None):
+        """Aggregate facet counts across chapters, topics, tiers, roles, and provenance."""
+        from qsmith.questions.inventory import build_inventory
+        version = self._version(version_code)
+        if roles_mode not in {"any", "all"}:
+            raise ValueError("教学角色匹配方式必须是 any 或 all")
+        return build_inventory(
+            self.connection,
+            course_id=self.course_id,
+            filters={
+                "compulsory": _text(compulsory, "compulsory", 100),
+                "chapter": _text(chapter, "chapter", 100),
+                "knowledge": _text(knowledge, "knowledge", 100),
+                "qtype": _text(qtype, "qtype", 100),
+                "difficulty": _text(difficulty, "difficulty", 100),
+                "exam_type": _text(exam_type, "exam_type", 20),
+                "complexity_tiers": complexity_tiers,
+                "roles": roles,
+                "roles_mode": roles_mode,
+                "source_tiers": source_tiers,
+                "source_exam_kinds": source_exam_kinds,
+                "source_slot_band": _text(source_slot_band, "source_slot_band", 20),
+                "exclude_adapted": bool(exclude_adapted),
+                "topic_ids": topic_ids,
+            },
+            active_version_code=self.active_version_code,
+            version_code=version,
+        )
+
+    def assemble_candidates(self, blueprint_id, *, blueprint=None, filters=None, candidate_limit=600,
+                            excluded_ids=None, version_code=None):
+        """Recall compact cards and solve a built-in or validated custom blueprint."""
+        from qsmith.papers.paper_assembly import (
+            MAX_ASSEMBLY_CANDIDATES, assemble_cards, normalize_assembly_filters,
+            normalize_excluded_ids,
+        )
+        from qsmith.papers.paper_blueprint import blueprint_slots, get_blueprint
+
+        blueprint_data = get_blueprint(blueprint if blueprint is not None else blueprint_id,
+                                       course_id=self.course_id)
+        candidate_limit = _integer(candidate_limit, "候选题上限", 1, MAX_ASSEMBLY_CANDIDATES)
+        filters = normalize_assembly_filters(filters)
+        if filters.get("topic_ids"):
+            from qsmith.questions.question_topics import course_topics
+            topics_by_name = {}
+            valid_ids = set()
+            for topic in course_topics(self.course_id):
+                topic_id = str(topic.get("id") or "")
+                if topic_id:
+                    valid_ids.add(topic_id)
+                    for name in [topic.get("name"), *(topic.get("aliases") or [])]:
+                        if isinstance(name, str) and name.strip():
+                            topics_by_name[name.strip().casefold()] = topic_id
+            resolved = []
+            for value in filters["topic_ids"]:
+                token = str(value).strip()
+                topic_id = token if token in valid_ids else topics_by_name.get(token.casefold())
+                if not topic_id:
+                    raise ValueError(f"未知的课程专题: {token}")
+                if topic_id not in resolved:
+                    resolved.append(topic_id)
+            filters["topic_ids"] = resolved
+        excluded = normalize_excluded_ids(excluded_ids)
+        version = self._version(version_code)
+        # Build a bounded, deterministic stratified pool before solving. A
+        # single newest-first prefix can otherwise hide older types and tiers
+        # in a large bank. Each blueprint type/tier stratum gets a quota, with
+        # both ends of the stable ID order sampled. The remaining budget is
+        # filled from the broad query so unknown tiers and unusual candidates
+        # remain available as fallbacks.
+        slot_strata = list(dict.fromkeys(
+            (slot["question_type"], slot["target_tier"])
+            for slot in blueprint_slots(blueprint_data)
+        ))
+        if filters.get("qtype") or filters.get("complexity_tiers"):
+            slot_strata = []
+        cards_by_id = {}
+        pages_read = 0
+        total_result = self.search(
+            **filters, page=1, page_size=1, profile="card",
+            include_seq_num=False, version_code=version,
+        )
+        total = total_result["total"]
+
+        def collect_stratum(extra, quota):
+            nonlocal pages_read
+            if quota <= 0 or len(cards_by_id) >= candidate_limit:
+                return
+            base = {**filters, **extra}
+            remaining = min(quota, candidate_limit - len(cards_by_id))
+            # Alternate ends to avoid making the recall pool a recent-import
+            # sample. Each direction is independently bounded by the quota.
+            for sort in ("desc", "asc"):
+                allowance = (remaining + 1) // 2 if sort == "desc" else remaining // 2
+                page = 1
+                read = 0
+                while read < allowance and len(cards_by_id) < candidate_limit:
+                    result = self.search(
+                        **base, page=page, page_size=min(100, allowance - read),
+                        profile="card", include_seq_num=False, sort=sort,
+                        version_code=version,
+                    )
+                    pages_read += 1
+                    new_items = [item for item in result["items"] if item.get("id") not in cards_by_id]
+                    for item in new_items:
+                        if len(cards_by_id) >= candidate_limit:
+                            break
+                        cards_by_id[item["id"]] = item
+                    read += len(result["items"])
+                    if not result.get("next_page") or not result["items"]:
+                        break
+                    page = result["next_page"]
+
+        if slot_strata:
+            quota = max(1, candidate_limit // len(slot_strata))
+            for question_type, tier in slot_strata:
+                extra = {"qtype": question_type}
+                if tier is not None:
+                    extra["complexity_tiers"] = [str(tier)]
+                collect_stratum(extra, quota)
+
+        collect_stratum({}, candidate_limit - len(cards_by_id))
+        cards = list(cards_by_id.values())[:candidate_limit]
+        excluded_set = set(excluded)
+        cards = [card for card in cards if card.get("id") not in excluded_set]
+        assembled = assemble_cards(blueprint_data, cards, excluded_ids=excluded)
+        assembled.update({
+            "retrieval": {
+                "total_available": total,
+                "returned": len(cards),
+                "candidate_limit": candidate_limit,
+                "pages_read": pages_read,
+                "truncated": total > candidate_limit,
+                "excluded_count": len(excluded),
+                "filters": filters,
+                "version_code": version,
+            },
+            "candidates": cards,
+            "course_id": self.course_id,
+        })
+        return assembled
 
     def _point_codes(self, codes):
         if codes is None:
@@ -333,6 +488,9 @@ class AgentReader:
     def search(self, query="", source="", compulsory="", chapter="", knowledge="",
                knowledge_point_codes=None, knowledge_query="", knowledge_point_mode="any",
                knowledge_point_role="main", knowledge_point_status="all", qtype="", difficulty="",
+               complexity_tiers=None, roles=None, roles_mode="any", source_tiers=None,
+               source_exam_kinds=None, source_slot_band="", topic_ids=None,
+               exclude_adapted=False, max_usage_count=None, exam_type="",
                page=1, page_size=20, related_to=None, profile="candidate", include_answers=False,
                sort="desc", version_code=None, include_seq_num=True, teaching_query=""):
         profile = self._profile(profile)
@@ -348,6 +506,10 @@ class AgentReader:
             raise ValueError("知识点角色必须是 main、auxiliary 或 all")
         if knowledge_point_status not in {"all", "confirmed", "suggested"}:
             raise ValueError("知识点状态必须是 all、confirmed 或 suggested")
+        if roles_mode not in {"any", "all"}:
+            raise ValueError("教学角色匹配方式必须是 any 或 all")
+        from qsmith.questions.inventory import is_derived_index_fresh
+        derived_fresh = is_derived_index_fresh(self.connection, self.course_id)
         scope, params = self._scope(alias="q")
         clauses, resolved_points = [scope], []
         teaching_plan = None
@@ -368,10 +530,22 @@ class AgentReader:
             clauses.append(teaching_where)
             params.extend(teaching_params)
         if query:
-            fields = [field for field in ("category_compulsory", "category_chapter", "category_knowledge",
-                      "content", "source", "tags", "answer_markdown", "review") if field in self.columns]
-            clauses.append("(" + " OR ".join(f"q.{field} LIKE ? ESCAPE '\\'" for field in fields) + ")")
-            params.extend([_like(query)] * len(fields))
+            fts_expr = None
+            if (
+                derived_fresh
+                and self._has("question_fts")
+                and re.fullmatch(r"[\u3400-\u9fff\uf900-\ufaffA-Za-z0-9_\s]+", query)
+            ):
+                from qsmith.questions.fts_search import compile_fts_match_expression
+                fts_expr = compile_fts_match_expression(query)
+            if fts_expr:
+                clauses.append("q.id IN (SELECT rowid FROM question_fts WHERE question_fts MATCH ?)")
+                params.append(fts_expr)
+            else:
+                fields = [field for field in ("category_compulsory", "category_chapter", "category_knowledge",
+                          "content", "source", "tags", "answer_markdown", "review") if field in self.columns]
+                clauses.append("(" + " OR ".join(f"q.{field} LIKE ? ESCAPE '\\'" for field in fields) + ")")
+                params.extend([_like(query)] * len(fields))
         if source:
             clauses.append("q.source LIKE ? ESCAPE '\\'")
             params.append(_like(source))
@@ -379,6 +553,25 @@ class AgentReader:
             if value:
                 clauses.append(f"q.{field}=?")
                 params.append(_text(value, field, 100))
+        if exam_type and "exam_type" in self.columns:
+            clauses.append("q.exam_type=?")
+            params.append(_text(exam_type, "exam_type", 20))
+        if max_usage_count is not None and "usage_count" in self.columns:
+            clauses.append("COALESCE(q.usage_count, 0) <= ?")
+            params.append(_integer(max_usage_count, "最大使用次数", 0, 1000000))
+        derived_clauses, derived_params = self._derived_filter_sql(
+            derived_fresh=derived_fresh,
+            complexity_tiers=complexity_tiers,
+            roles=roles,
+            roles_mode=roles_mode,
+            source_tiers=source_tiers,
+            source_exam_kinds=source_exam_kinds,
+            source_slot_band=_text(source_slot_band, "source_slot_band", 20),
+            topic_ids=topic_ids,
+            exclude_adapted=bool(exclude_adapted),
+        )
+        clauses.extend(derived_clauses)
+        params.extend(derived_params)
         path = {key: _text(value, key, 100) for key, value in
                 (("compulsory", compulsory), ("chapter", chapter), ("knowledge", knowledge)) if value}
         if path:
@@ -490,14 +683,189 @@ class AgentReader:
                   "truncated": page * page_size < total, "profile": profile,
                   "version_code": version, "active_version_code": self.active_version_code,
                   "resolved_knowledge_points": resolved_points, "course_id": self.course_id}
-        if teaching_query or profile != "candidate":
+        if teaching_query or profile not in {"candidate", "card"}:
             result["teaching_index"] = self._teaching_index()
         if teaching_query:
             result["teaching_order"] = "relevance_then_saved_review_then_page_freshness"
             result["teaching_query_plan"] = teaching_plan
+        result["derived_index_stale"] = not derived_fresh
         if related_to is not None:
             result.update(related_to=related_to, related_status=related_status)
         return result
+
+    def _multi_tokens(self, values):
+        if not values:
+            return []
+        if isinstance(values, str):
+            raw_list = [values]
+        else:
+            raw_list = list(values)
+        out = []
+        for raw in raw_list:
+            for token in str(raw).split(","):
+                token = token.strip()
+                if token and token not in out:
+                    out.append(token)
+        return out
+
+    def _derived_filter_sql(self, *, derived_fresh, complexity_tiers, roles, roles_mode,
+                            source_tiers, source_exam_kinds, source_slot_band, topic_ids,
+                            exclude_adapted):
+        tier_tokens = self._multi_tokens(complexity_tiers)
+        role_tokens = self._multi_tokens(roles)
+        st_tokens = self._multi_tokens(source_tiers)
+        sek_tokens = self._multi_tokens(source_exam_kinds)
+        tid_tokens = self._multi_tokens(topic_ids)
+        if not any((tier_tokens, role_tokens, st_tokens, sek_tokens, source_slot_band, tid_tokens, exclude_adapted)):
+            return [], []
+        from qsmith.questions.complexity import ROLE_BITS, normalize_complexity_tier
+        from qsmith.questions.source_profile import SOURCE_EXAM_KINDS, SOURCE_SLOT_BANDS, SOURCE_TIERS
+        parsed_tiers = []
+        for tok in tier_tokens:
+            if tok.lower() in {"unknown", "none", "null"}:
+                parsed_tiers.append(None)
+            else:
+                parsed_tiers.append(normalize_complexity_tier(tok.lstrip("Tt")))
+        role_mask = 0
+        for tok in role_tokens:
+            if tok not in ROLE_BITS:
+                raise ValueError(f"不支持的教学角色: {tok}")
+            role_mask |= ROLE_BITS[tok]
+        if any(tok not in SOURCE_TIERS for tok in st_tokens):
+            raise ValueError("来源层级筛选值无效")
+        if any(tok not in SOURCE_EXAM_KINDS for tok in sek_tokens):
+            raise ValueError("考试类型筛选值无效")
+        if source_slot_band and source_slot_band not in SOURCE_SLOT_BANDS:
+            raise ValueError("原卷题位筛选值无效")
+
+        if derived_fresh:
+            clauses, params = [], []
+            prof_conds = ["p.question_id=q.id"]
+            if parsed_tiers:
+                tier_ors = []
+                for item in parsed_tiers:
+                    if item is None:
+                        tier_ors.append("p.effective_tier IS NULL")
+                    else:
+                        tier_ors.append("p.effective_tier=?")
+                        params.append(item)
+                prof_conds.append("(" + " OR ".join(tier_ors) + ")")
+            if role_mask:
+                if roles_mode == "all":
+                    prof_conds.append("(p.effective_roles_mask & ?) = ?")
+                    params.extend([role_mask, role_mask])
+                else:
+                    prof_conds.append("(p.effective_roles_mask & ?) != 0")
+                    params.append(role_mask)
+            if st_tokens:
+                prof_conds.append("p.source_tier IN (" + ",".join("?" for _ in st_tokens) + ")")
+                params.extend(st_tokens)
+            if sek_tokens:
+                prof_conds.append("p.source_exam_kind IN (" + ",".join("?" for _ in sek_tokens) + ")")
+                params.extend(sek_tokens)
+            if source_slot_band:
+                prof_conds.append("p.source_slot_band=?")
+                params.append(source_slot_band)
+            if exclude_adapted:
+                prof_conds.append("p.source_adapted=0")
+            if len(prof_conds) > 1:
+                clauses.append("EXISTS(SELECT 1 FROM question_derived_profile p WHERE " + " AND ".join(prof_conds) + ")")
+            if tid_tokens:
+                clauses.append(
+                    "EXISTS(SELECT 1 FROM question_derived_topics dt "
+                    "WHERE dt.question_id=q.id AND dt.course_id=? AND dt.topic_id IN ("
+                    + ",".join("?" for _ in tid_tokens) + "))"
+                )
+                params.extend([self.course_id, *tid_tokens])
+            return clauses, params
+
+        # Read-only fallback when derived index is missing or stale.
+        from qsmith.questions.complexity import (
+            compute_synthesis_span, derive_effective_profile_signals,
+            normalize_complexity_source, normalize_pedagogical_roles, normalize_rubric,
+        )
+        from qsmith.questions.question_topics import match_question_topics
+        from qsmith.questions.source_profile import parse_source_profile
+        scope, scope_params = self._scope()
+        cols = [c for c in ("id", "content", "question_type", "category_chapter", "difficulty",
+                            "source", "answer_markdown", "tags", "complexity_tier",
+                            "complexity_source", "complexity_rubric_json", "pedagogical_roles_json")
+                if c in self.columns]
+        rows = self._execute(f"SELECT {', '.join(cols)} FROM questions WHERE {scope} LIMIT 10000", scope_params).fetchall()
+        matched_ids = []
+        pts_map, fcs_map = defaultdict(list), defaultdict(list)
+        if self._has("question_knowledge_points"):
+            for qid, code, role in self._execute(
+                "SELECT r.question_id, r.point_code, r.role FROM question_knowledge_points r "
+                "JOIN questions owner ON owner.id=r.question_id WHERE " + scope.replace("course_id", "owner.course_id"),
+                scope_params,
+            ):
+                pts_map[qid].append((code, role))
+        if self._has("question_teaching_facets"):
+            for qid, kind, text in self._execute(
+                "SELECT question_id, facet_type, content FROM question_teaching_facets WHERE course_id=?",
+                [self.course_id],
+            ):
+                fcs_map[qid].append((kind, text))
+        allowed_tiers = set(parsed_tiers)
+        allowed_roles = set(role_tokens)
+        allowed_st = set(st_tokens)
+        allowed_sek = set(sek_tokens)
+        allowed_tid = set(tid_tokens)
+        for row in rows:
+            data = dict(row)
+            qid = data["id"]
+            pts = pts_map.get(qid, [])
+            fcs = fcs_map.get(qid, [])
+            topics = match_question_topics(
+                self.course_id,
+                tags=data.get("tags") or "",
+                point_codes=[c for c, _ in pts],
+                facet_contents=[t for _, t in fcs],
+                stem_text=strip_source_attribution_comment(data.get("content") or ""),
+            )
+            if allowed_tid and not ({t["id"] for t in topics} & allowed_tid):
+                continue
+            sp = parse_source_profile(data.get("source") or "", course_id=self.course_id, question_type=data.get("question_type") or "")
+            if allowed_st and sp["source_tier"] not in allowed_st:
+                continue
+            if allowed_sek and sp["source_exam_kind"] not in allowed_sek:
+                continue
+            if source_slot_band and sp["source_slot_band"] != source_slot_band:
+                continue
+            if exclude_adapted and sp["source_adapted"]:
+                continue
+            span = compute_synthesis_span(
+                main_chapters={data["category_chapter"]} if data.get("category_chapter") and any(r == "main" for _, r in pts) else set(),
+                total_points=len({c for c, _ in pts}),
+                subquestion_count=1,
+            )
+            eff = derive_effective_profile_signals(
+                explicit_tier=normalize_complexity_tier(data.get("complexity_tier")),
+                explicit_source=normalize_complexity_source(data.get("complexity_source")),
+                rubric=normalize_rubric(data.get("complexity_rubric_json")),
+                explicit_roles=normalize_pedagogical_roles(data.get("pedagogical_roles_json"), course_id=self.course_id),
+                legacy_difficulty=data.get("difficulty") or "",
+                source_profile=sp,
+                synthesis_span=span,
+                has_pitfall_facet=any(k == "pitfall" and str(t or "").strip() for k, t in fcs),
+                is_experiment_question=self.course_id != "cn_hs_math" and any(t.get("is_experiment") for t in topics),
+                has_answer=bool(str(data.get("answer_markdown") or "").strip()),
+                question_type=data.get("question_type") or "",
+                course_id=self.course_id,
+            )
+            if allowed_tiers and eff["effective_tier"] not in allowed_tiers:
+                continue
+            if allowed_roles:
+                rset = set(eff["effective_roles"])
+                if roles_mode == "all" and not allowed_roles.issubset(rset):
+                    continue
+                if roles_mode != "all" and not (rset & allowed_roles):
+                    continue
+            matched_ids.append(qid)
+        if not matched_ids:
+            return ["0=1"], []
+        return [f"q.id IN ({','.join('?' for _ in matched_ids)})"], matched_ids
 
     def _teaching_plan(self, query):
         """Resolve a bounded local query against saved vocabulary, not a model."""
@@ -815,7 +1183,7 @@ class AgentReader:
 
     def _profile(self, profile):
         if profile not in PROFILES:
-            raise ValueError("读取层次必须是 candidate、teaching 或 evidence")
+            raise ValueError("读取层次必须是 card、candidate、teaching 或 evidence")
         return profile
 
     def get_questions(self, ids, profile="teaching", include_answers=True, version_code=None,
@@ -1064,6 +1432,93 @@ class AgentReader:
             row.pop("agent_relevance", None)
         ids = tuple(rows_by_id)
         placeholders = ",".join("?" for _ in ids)
+        if profile == "card":
+            from qsmith.questions.complexity import (
+                compute_synthesis_span, derive_effective_profile_signals,
+                normalize_complexity_source, normalize_complexity_tier,
+                normalize_pedagogical_roles, normalize_rubric,
+            )
+            from qsmith.questions.inventory import is_derived_index_fresh
+            from qsmith.questions.question_cards import project_compact_card
+            from qsmith.questions.question_topics import course_topics, match_question_topics
+            from qsmith.questions.source_profile import parse_source_profile
+            sequences = self._sequence_map() if include_seq_num else None
+            points = self._points(ids, placeholders, False)
+            facets = self._facets(ids, placeholders, False)
+            states = {}
+            if self._has("question_annotation_states"):
+                s_scope, s_params = self._scope("question_annotation_states")
+                states = {r["question_id"]: dict(r) for r in self._execute(
+                    f"SELECT question_id, state, review_status FROM question_annotation_states WHERE {s_scope} AND question_id IN ({placeholders})",
+                    [*s_params, *ids],
+                )}
+            fresh = is_derived_index_fresh(self.connection, self.course_id)
+            derived_map = {}
+            topics_map = defaultdict(list)
+            if fresh:
+                for r in self._execute(
+                    f"SELECT * FROM question_derived_profile WHERE question_id IN ({placeholders})",
+                    ids,
+                ):
+                    derived_map[r["question_id"]] = dict(r)
+                t_names = {t["id"]: t["name"] for t in course_topics(self.course_id)}
+                for r in self._execute(
+                    f"SELECT question_id, topic_id, match_strength FROM question_derived_topics "
+                    f"WHERE course_id=? AND question_id IN ({placeholders}) ORDER BY match_strength DESC, topic_id",
+                    [self.course_id, *ids],
+                ):
+                    topics_map[r["question_id"]].append({
+                        "id": r["topic_id"], "name": t_names.get(r["topic_id"], r["topic_id"]),
+                        "strength": r["match_strength"],
+                    })
+            cards = []
+            for qid, row in rows_by_id.items():
+                q_points = points.get(qid, [])
+                q_facets = facets.get(qid, [])
+                q_topics = topics_map.get(qid, [])
+                q_derived = derived_map.get(qid)
+                if q_derived is None:
+                    q_topics = match_question_topics(
+                        self.course_id,
+                        tags=row.get("tags") or "",
+                        point_codes=[p["code"] for p in q_points],
+                        facet_contents=[f["content"] for f in q_facets],
+                        stem_text=strip_source_attribution_comment(row.get("content") or ""),
+                    )
+                    sp = parse_source_profile(
+                        row.get("source") or "", course_id=self.course_id,
+                        question_type=row.get("question_type") or "",
+                    )
+                    span = compute_synthesis_span(
+                        main_chapters={row["category_chapter"]} if row.get("category_chapter") and any(p["role"] == "main" for p in q_points) else set(),
+                        total_points=len(q_points),
+                        subquestion_count=1,
+                    )
+                    eff = derive_effective_profile_signals(
+                        explicit_tier=normalize_complexity_tier(row.get("complexity_tier")),
+                        explicit_source=normalize_complexity_source(row.get("complexity_source")),
+                        rubric=normalize_rubric(row.get("complexity_rubric_json")),
+                        explicit_roles=normalize_pedagogical_roles(row.get("pedagogical_roles_json"), course_id=self.course_id),
+                        legacy_difficulty=row.get("difficulty") or "",
+                        source_profile=sp,
+                        synthesis_span=span,
+                        has_pitfall_facet=any(f.get("facet_type") == "pitfall" and f.get("content") for f in q_facets),
+                        is_experiment_question=self.course_id != "cn_hs_math" and any(t.get("is_experiment") for t in q_topics),
+                        has_answer=bool(str(row.get("answer_markdown") or "").strip()),
+                        question_type=row.get("question_type") or "",
+                        course_id=self.course_id,
+                    )
+                    q_derived = {**sp, **eff, "stem_chars": len(str(row.get("content") or "")), "subquestion_count": 0, "has_figure": bool(self._asset_roles(row))}
+                cards.append(project_compact_card(
+                    {**row, "course_id": self.course_id, "has_answer": bool(str(row.get("answer_markdown") or "").strip())},
+                    points=q_points,
+                    facets=q_facets,
+                    derived=q_derived,
+                    topics=q_topics,
+                    annotation_state=states.get(qid),
+                    seq_num=sequences.get(qid) if sequences is not None else None,
+                ))
+            return cards
         include_details = profile != "candidate"
         include_evidence = profile == "evidence"
         teaching = include_details or bool(teaching_terms)

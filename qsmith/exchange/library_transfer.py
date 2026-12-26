@@ -80,7 +80,8 @@ _RECORD_FIELDS = set(_TEXT_FIELDS) | {"id", "sub_knowledge", "knowledge_points",
     "tikz_reference_image_path", "content_tikz_assets", "answer_tikz_assets", "figure_align",
     "figure_align_custom", "figure_size", "image_layouts", "usage_count", "created_at",
     "active_version_code", "curriculum_mappings", "source_labels", "question_references",
-    "subject", "course_id"}
+    "subject", "course_id", "complexity_tier", "complexity_source", "complexity_rubric",
+    "pedagogical_roles"}
 _POINT_FIELDS = {"code", "name", "course_id", "original_name", "source", "aliases", "curriculum_paths",
                  "role", "status", "position", *METADATA_FIELDS}
 _REFERENCE_FIELDS = ("field", "start", "end", "text", "label_key", "book_key",
@@ -389,6 +390,18 @@ class _RecordValidator:
         normalize_sub_knowledge(record.get("sub_knowledge", []))
         if record.get("exam_type", "unknown") not in ("real_exam", "practice", "unknown"):
             raise ValueError("分享包真题标签无效")
+        from qsmith.questions.complexity import (
+            normalize_complexity_source, normalize_complexity_tier,
+            normalize_pedagogical_roles, normalize_rubric,
+        )
+        if "complexity_tier" in record:
+            normalize_complexity_tier(record["complexity_tier"])
+        if "complexity_source" in record:
+            normalize_complexity_source(record["complexity_source"])
+        if "complexity_rubric" in record:
+            normalize_rubric(record["complexity_rubric"])
+        if "pedagogical_roles" in record:
+            normalize_pedagogical_roles(record["pedagogical_roles"], course_id=record.get("course_id", "cn_hs_math"))
         for field, maximum in _TEXT_FIELDS.items():
             _text(record.get(field, ""), field, maximum, empty=field != "content",
                   nullable=field in _NULLABLE_LOCATION_FIELDS)
@@ -1108,6 +1121,17 @@ def _prepare_import_rows(package, staged_uploads, rows, progress):
         values["exam_type"] = record.get("exam_type", "unknown")
         values["subject"] = record.get("subject", "math")
         values["course_id"] = record.get("course_id", "cn_hs_math")
+        from qsmith.questions.complexity import (
+            normalize_complexity_source, normalize_complexity_tier,
+            normalize_pedagogical_roles, normalize_rubric,
+        )
+        values["complexity_tier"] = normalize_complexity_tier(record.get("complexity_tier"))
+        values["complexity_source"] = normalize_complexity_source(record.get("complexity_source"))
+        values["_complexity_rubric_json"] = json.dumps(normalize_rubric(record.get("complexity_rubric")), ensure_ascii=False)
+        values["_pedagogical_roles_json"] = json.dumps(
+            normalize_pedagogical_roles(record.get("pedagogical_roles"), course_id=values["course_id"]),
+            ensure_ascii=False,
+        )
         for field in ("content", "answer_markdown", "review"):
             values[field] = rewrite_question_asset_paths(values[field], replacements)
         values.update(
@@ -1220,6 +1244,8 @@ def import_library_zip(db, archive_path: Path, *, uploads_dir: Path, active_vers
             upsert_prepared_fingerprints(db, (
                 (question.id, fingerprint) for question, _, fingerprint in batch
             ))
+            from qsmith.questions.derived_profile import sync_questions_derived_profiles_batch
+            sync_questions_derived_profiles_batch(db, [question for question, _, _ in batch])
             # These new rows are already flushed in the still-open
             # transaction. References use stable IDs below, so retaining all
             # ORM annotation graphs until commit would only raise RAM usage.

@@ -13,7 +13,13 @@
 - `question_reads.py`：题目摘要加载选项，以及关联编辑器使用的候选查询。
 - `question_references.py`：题目引用、来源标签、引用目标和交换数据的提取与同步。
 - `question_search.py`：SQLite 搜索副本、图片目标遮蔽和题目列表搜索规则。
-- `question_topics.py`：高中物理专题目录、教师口语解析、自动专题匹配和题库/组卷共享筛选。
+- `complexity.py`：4 档偶数结构复杂度（`T1–T4`）、`L∞ + L1` rubric 合成与多选教学角色纯逻辑。
+- `source_profile.py`：覆盖国内 31 省/甲乙丙卷/期末联考/知名联盟及 AP Physics C 的纯规则来源画像解析。
+- `fts_search.py`：兼容 Windows Python 3.10 SQLite 的 CJK-Bigram `unicode61` FTS5 分词与查询编译器。
+- `derived_profile.py`：可重建派生画像、窄表专题索引与 `question_fts` 同步服务。
+- `question_cards.py`：面向 AI 与 Agent 的纯派生紧凑题卡投影（`profile=card`）。
+- `inventory.py`：供 `/api/questions/inventory` 与 `/api/agent/inventory` 共用的只读库存计数引擎。
+- `question_topics.py`：覆盖全部四门课程（数学、国内物理、AP 力学、AP 电磁）的静态专题透镜目录解析与筛选。
 - `content_locks.py`：可见公式锁、公式恢复、来源比较和数值/文本投影；不写数据库。
 - `agent_reads.py`：Agent 只读题库服务，使用 `mode=ro`、`PRAGMA query_only=ON` 和显式只读事务；HTTP 适配仍在题目域之外。
 - `source_review_focus.py`、`source_review_images.py`、`source_review_results.py`、`source_review_repair.py`：来源核验的聚焦片段、候选图、响应解析和有界修复。

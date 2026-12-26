@@ -20,10 +20,11 @@ from qsmith.storage.database import (
     QuestionTeachingFacet, _utcnow_naive,
 )
 from qsmith.storage.question_assets import embedded_question_assets, structured_question_assets
+from qsmith.questions.complexity import compute_complexity_tier
 from qsmith.questions.question_annotations import (
     AnnotationValidationError, POLICY_VERSION, SOURCE_JSON_FIELDS, SOURCE_TEXT_FIELDS,
     annotation_digest, catalog_digest, proposal_digest, source_fingerprint,
-    validate_annotation_payload, validate_independent_review,
+    validate_annotation_payload, validate_complexity_rubric, validate_independent_review,
 )
 
 
@@ -240,6 +241,18 @@ def apply_reviewed_annotation(db, proposal, review, *, uploads_dir=UPLOADS_DIR):
     state.review_note = review["note"]
     state.updated_at = _utcnow_naive()
     db.flush()
+    # Reload after acquiring the writer lock so a stale ORM instance cannot
+    # hide a teacher's manual complexity. The entire manual profile survives.
+    owner = db.get(Question, question_id, populate_existing=True)
+    if owner is not None:
+        if "complexity_rubric" in proposal and owner.complexity_source != "manual":
+            rubric = validate_complexity_rubric(proposal["complexity_rubric"])
+            owner.complexity_rubric = rubric
+            owner.complexity_tier = compute_complexity_tier(rubric)
+            owner.complexity_source = "rubric_ai"
+            db.flush()
+        from qsmith.questions.derived_profile import sync_question_derived_profile
+        sync_question_derived_profile(db, owner)
     return {**state.to_dict(), "applied": True}
 
 
@@ -299,4 +312,9 @@ independently reviewed result survive automatic ingestion. Caller owns commit.
     state.review_status = "pending"
     state.updated_at = _utcnow_naive()
     db.flush()
+    if saved:
+        owner = db.get(Question, question_id)
+        if owner is not None:
+            from qsmith.questions.derived_profile import sync_question_derived_profile
+            sync_question_derived_profile(db, owner)
     return {**state.to_dict(), "saved": saved}

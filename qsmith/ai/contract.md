@@ -28,11 +28,12 @@
 ## 分类与知识点契约
 
 - `ai_classification` 只读取本次输入、图片证据和调用方传入的题目/评审数据；图片最多 4 张，输入/规范化输出各 4 MiB，未知供应商或未核实的图像能力按不可见处理。`parse_classification_response` 只接受严格完整 JSON，拒绝重复键、非 JSON 常量、截断结果；用量/耗时诊断不得包含题文。
+- 数学 `/api/ai/classify` 在原有单次分类请求中追加 `math_annotation` 协议。纯规范化器只接受可核验连续引文和完整四轴复杂度 rubric，重新计算档位；缺图、证据无效或原解冲突时对应标注弃权，不影响课程分类结果。题目保存接口将 facets 作为 `suggested` 写入，并在事务内保护 `manual` 复杂度来源。
 - 分类质量默认 `quick`（输出预算 4096），显式 `precise` 为 8192；环境变量非法值回退默认并告警，未知渠道不猜思考参数。
 - `ai_knowledge_points` 读取当前数据库的完整紧凑目录（含自定义点），只返回经点码、角色和逐字 `target_evidence` 校验的建议；不写库、不伪造教师复核、不把方法自动升级为主点。目录不可用、点码未知或证据不匹配时保留可用结果并给出诊断，不重拆题文。
 - `knowledge_annotation_targets` 只提取明确编号的小问锚点并诊断覆盖；`knowledge_image_evidence` 只接受本次实际发送且属于原解/评析的图片引用和逐字步骤引文；`knowledge_solution_context` 区分 absent/answer_only/reasoning/uncertain，不把纯答案或否定方法当辅助依据。
 - `knowledge_prompt_profiles` 只从只读 JSON 资源构造紧凑档位；`knowledge_annotation_guidance` 的版本和指导文本保持迁移前内容。
-- `physics_annotation` 的纯提示与规范化入口统一使用 `content`、`answer_markdown`、`review_markdown` 三个原文字段，不接受旧内部名 `review`；main 的证据源限定 `content`，`core`/`condition` facet 限定 `content`，`method`/`pitfall` 可用 `content`、`answer_markdown`、`review_markdown` 或空引文的 `inferred`。生产接线由主整合阶段完成，不在本模块伪造数据库或模型调用。
+- `math_annotation` 与 `physics_annotation` 都只构造提示并校验模型回包，不访问网络或写库。物理标注统一使用 `content`、`answer_markdown`、`review_markdown` 三个原文字段；`main` 知识点和 `core`/`condition` facet 只引用 `content`，`method`/`pitfall` 可引用实际解析或评析步骤，推断项明确标记并留空引文。保存由应用层事务调用题目标注服务完成。
 
 ## TikZ 契约
 

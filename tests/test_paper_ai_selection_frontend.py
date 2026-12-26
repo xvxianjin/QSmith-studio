@@ -25,7 +25,8 @@ function element(value='') {
     replaceChildren(){this.children=[];}, appendChild(child){this.children.push(child);},
     setAttribute(key,value){this.attributes[key]=value;}};
 }
-const nodes = Object.fromEntries(['paperAiSelectBtn','paperAiReferenceKey','paperAiReferenceStatus','paperAiReferenceRetryBtn'].map(id=>[id,element()]));
+const nodes = Object.fromEntries(['paperAiSelectBtn','paperAiReferenceKey','paperAiReferenceStatus','paperAiReferenceRetryBtn',
+  'paperAiBlueprint','paperAiBlueprintStatus','paperAiBlueprintRetryBtn'].map(id=>[id,element()]));
 nodes.paperAiPromptInput=element('函数专题，兼顾基础和综合');
 const document = {getElementById:id=>nodes[id]||null,createElement:()=>element()};
 const window = {activeCurriculumVersion:'rja',PaperStore:{
@@ -34,6 +35,8 @@ const window = {activeCurriculumVersion:'rja',PaperStore:{
   keywordRules:[{field:'source',operator:'exclude',keyword:' 旧卷 '},{field:'all',operator:'include',keyword:' '}],
   aiSelectionLimit:2,aiSelectionPrompt:nodes.paperAiPromptInput.value,aiReferenceMode:'recent_gaokao',aiReferenceKey:'',
   aiSelectionBusy:false,aiReferenceExams:[],aiReferenceLoaded:false,aiReferenceLoading:false,aiReferenceError:'',
+      aiBlueprintId:'',aiBlueprints:[],aiBlueprintLoaded:false,aiBlueprintLoading:false,aiBlueprintError:'',
+      aiBlueprintCourseId:'',aiBlueprintLoadingCourseId:'',aiBlueprintRequestSeq:0,
   questionsMap:{},activeWorkspace:'paper'
 },showToast:(message,type)=>toasts.push({message,type}),renderPaperCanvas(){}};
 window.isInCart=id=>window.PaperStore.cart.some(item=>Number(item.id)===id);
@@ -43,6 +46,7 @@ function saveMetaToStorage(){savedMeta++;}
 function saveCartToStorage(){savedCart++;}
 function renderPart3QuestionStream(){rendered++;}
 function getPaperCartSignature(){return JSON.stringify(window.PaperStore.cart);}
+function escapeHtml(value){return String(value);}
 function deferred(){let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b;});return {promise,resolve,reject};}
 const success=data=>({ok:true,status:200,json:async()=>data});
 """
@@ -59,6 +63,7 @@ def test_selection_is_single_flight_sends_current_scope_and_reports_shortfall():
   assert.equal(calls,1);assert(nodes.paperAiSelectBtn.disabled);assert(window.PaperStore.aiSelectionBusy);
   assert.deepEqual(request.exclude_ids,[1]);assert.equal(request.keyword,'测试');assert.equal(request.limit,2);
   assert.equal(request.topic,'动态平衡');
+  assert.equal(request.blueprint_id,'');
   assert.deepEqual(request.search_rules,[{field:'source',operator:'exclude',keyword:'旧卷'}]);
   assert.equal(request.paper_type,'exam');assert.equal(request.reference_mode,'recent_gaokao');
   assert.equal(request.expected_version_code,'rja');assert.deepEqual(request.knowledge_point_codes,['kp1']);
@@ -75,6 +80,115 @@ def test_selection_is_single_flight_sends_current_scope_and_reports_shortfall():
   window.PaperStore.aiReferenceMode='none';window.PaperStore.aiReferenceKey='old';
   global.fetch=async(url,options)=>{request=JSON.parse(options.body);return success({status:'success',data:[{id:3},{id:4}]});};
   await window.triggerAiPaperSelect();assert.equal(request.reference_key,'');assert.equal(toasts.at(-1).type,'success');
+})().catch(error=>{console.error(error);process.exitCode=1;});
+""")
+
+
+def test_blueprint_mode_assembles_reads_full_questions_and_adds_in_slot_order():
+    run_ui(r"""
+(async()=>{
+  window.PaperStore.aiBlueprintId='cn_hs_math_regular_final';
+  window.PaperStore.keywordRules=[];
+  let call=0,assembly;
+  global.fetch=async(url,options)=>{
+    call++;
+    if(call===1){
+      assert.equal(url,'/api/agent/assemble-candidates');assembly=JSON.parse(options.body);
+      assert.equal(assembly.blueprint_id,'cn_hs_math_regular_final');
+      assert.deepEqual(assembly.excluded_ids,[1]);
+      assert.equal(assembly.filters.compulsory,'必修一');
+      assert.equal(assembly.filters.query,'测试');
+      assert.deepEqual(assembly.filters.topic_ids,['动态平衡']);
+      return success({solution:{items:[
+        {question_id:8,score:5,section_label:'单选题'},
+        {question_id:9,score:15,section_label:'解答题'},
+        {question_id:null,score:5}
+      ],diagnostics:{requested:3,filled:2,shortfall_slots:[2],tier_distribution:{'2':2},role_shortfalls:{pitfall:1}}},
+      retrieval:{returned:30,candidate_limit:1200,truncated:false}});
+    }
+    if(url==='/api/paper/blueprint-arbitrate')return success({status:'fallback',items:[]});
+    assert.equal(url,'/api/paper/questions?ids=8%2C9');
+    return success({status:'success',data:[{id:9,question_type:'detailed_answer',content:'完整解答',seq_num:9},
+      {id:8,question_type:'single_choice',content:'完整单选',seq_num:8}]});
+  };
+  await window.triggerAiPaperSelect();
+  assert.deepEqual(window.PaperStore.cart.map(item=>[item.id,item.score]),[[1,5],[8,5],[9,15]]);
+  assert.equal(window.PaperStore.questionsMap[8].content,'完整单选');
+  assert.equal(window.PaperStore.questionsMap[9].content,'完整解答');
+  assert.equal(window.PaperStore.meta.ai_model_used,'本地蓝图求解器');
+  assert.equal(window.PaperStore.meta.ai_selection_summary.shortfall,1);
+  assert(toasts.at(-1).type==='warning');
+  assert.equal(savedCart,1);assert.equal(savedMeta,1);assert.equal(rendered,1);
+})().catch(error=>{console.error(error);process.exitCode=1;});
+""")
+
+
+def test_physics_blueprint_preserves_two_written_sections_as_custom_groups():
+    run_ui(r"""
+(async()=>{
+  window.QSmithCourse={active:{courseId:'cn_hs_physics'},bodyData:value=>value,appendTo:()=>{}};
+  window.PaperStore.aiBlueprintId='cn_hs_physics_key_school_final';window.PaperStore.keywordRules=[];
+  let call=0;
+  global.fetch=async(url)=>{
+    call++;
+    if(call===1)return success({blueprint:{paper_type:'physics_exam',sections:[
+      {label:'实验题',question_type:'detailed_answer'},
+      {label:'计算题',question_type:'detailed_answer'}]},
+      solution:{items:[{question_id:12,score:8,section_label:'实验题'},
+        {question_id:13,score:12,section_label:'计算题'}],diagnostics:{requested:2,filled:2}},
+      retrieval:{returned:2,candidate_limit:1200,truncated:false}});
+    if(url==='/api/paper/blueprint-arbitrate')return success({status:'fallback',items:[]});
+    return success({status:'success',data:[{id:12,question_type:'detailed_answer',content:'实验'},
+      {id:13,question_type:'detailed_answer',content:'计算'}]});
+  };
+  await window.triggerAiPaperSelect();
+  assert.equal(window.PaperStore.meta.paper_type,'physics_custom');
+  assert.deepEqual(window.PaperStore.meta.custom_sections.map(section=>[section.title,section.question_ids]),
+    [['实验题',[12]],['计算题',[13]]]);
+})().catch(error=>{console.error(error);process.exitCode=1;});
+""")
+
+
+def test_blueprint_ai_arbitration_can_only_replace_with_solver_alternative():
+    run_ui(r"""
+(async()=>{
+  window.PaperStore.aiBlueprintId='cn_hs_math_regular_final';window.PaperStore.keywordRules=[];
+  let call=0;
+  global.fetch=async(url)=>{
+    call++;
+    if(call===1)return success({blueprint:{paper_type:'exam_19',sections:[]},
+      solution:{items:[{slot_index:0,question_id:8,alternatives:[9],score:5,section_label:'单选题'}],
+        diagnostics:{requested:1,filled:1}},
+      candidates:[{id:8,question_type:'single_choice',stem_brief:'甲'},
+        {id:9,question_type:'single_choice',stem_brief:'乙'}],
+      retrieval:{returned:2,candidate_limit:1200,truncated:false}});
+    if(url==='/api/paper/blueprint-arbitrate')return success({status:'success',model:'测试模型',
+      items:[{slot_index:0,question_id:99}]});
+    assert.equal(url,'/api/paper/questions?ids=8');
+    return success({status:'success',data:[{id:8,question_type:'single_choice',content:'完整单选'}]});
+  };
+  await window.triggerAiPaperSelect();
+  assert.deepEqual(window.PaperStore.cart.map(item=>item.id),[1,8]);
+  assert.equal(window.PaperStore.meta.ai_model_used,'本地蓝图求解器');
+})().catch(error=>{console.error(error);process.exitCode=1;});
+""")
+
+
+def test_blueprint_loader_is_course_scoped_and_ignores_late_other_course_response():
+    run_ui(r"""
+(async()=>{
+  let active={courseId:'cn_hs_math'};const pending=deferred();
+  window.QSmithCourse={get active(){return active;},withQuery:path=>path+'?course_id='+active.courseId};
+  global.fetch=url=>url.endsWith('cn_hs_math')?pending.promise:success({items:[{id:'ap_physics_c_em_exam_2027',title:'AP E&M',question_count:46}]});
+  const old=window.loadPaperBlueprints();
+  active={courseId:'ap_physics_c_em'};
+  await window.loadPaperBlueprints();
+  assert.equal(window.PaperStore.aiBlueprintCourseId,'ap_physics_c_em');
+  assert.equal(window.PaperStore.aiBlueprints[0].id,'ap_physics_c_em_exam_2027');
+  pending.resolve(success({items:[{id:'cn_hs_math_regular_final',title:'数学卷',question_count:19}]}));
+  await old;
+  assert.equal(window.PaperStore.aiBlueprintCourseId,'ap_physics_c_em');
+  assert.equal(window.PaperStore.aiBlueprints[0].id,'ap_physics_c_em_exam_2027');
 })().catch(error=>{console.error(error);process.exitCode=1;});
 """)
 

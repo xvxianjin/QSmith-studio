@@ -28,6 +28,18 @@
 - `paper_standards` 只读取 `qsmith/resources/paper_curriculum_standards.json`，对文件大小、条目数和上下文长度设上限；资源缺失/损坏按既有错误路径处理，不静默编造课标。
 - `paper_standard_alignment` 只接受能绑定到真实选中题干或来源摘录的建议；未被支持的声明必须被拒绝或降级，不冒充已验证结论。
 
+### 蓝图与离线组卷
+
+- `paper_blueprint` 是跨课程试卷结构的单一来源。蓝图只描述有序分节、题型、复杂度目标、必需教学角色和专题重复上限，不把学校层级或试卷风格写入题目属性。
+- `paper_solver.solve_paper(blueprint, candidates, excluded_ids=())` 必须保持确定性。题型、分节角色、重复题、相同题干和相同 `association_group_id` 是硬约束，复杂度、角色覆盖、专题/知识点分散和使用次数参与目标函数。
+- `paper_assembly.card_to_candidate` 只读取紧凑题卡中的结构信号。题卡不含答案正文，`structure.content_key` 使用题干内容指纹支持相同题干去重。
+- `AgentReader.assemble_candidates` 在一个只读事务中按页读取最多 2000 张紧凑题卡，然后返回候选、蓝图、选题结果和缺额诊断。候选数量不足时保留短缺项，不伪造题目，不写数据库。
+- 宽召回按蓝图题型与目标复杂度分配有界配额，并从稳定 ID 顺序两端取样，再用未分层的宽查询补足剩余预算。相同题目只保留一次；`candidate_limit` 是整个召回池的硬上限。
+- `/api/paper/blueprint-arbitrate` 由应用层在教师点击组卷后最多调用一次已配置文本模型。输入只含离线求解器为各题位给出的当前候选和备选紧凑题卡；本地解析器拒绝越位题号、题型不符和重复题目。无凭据、调用失败或回包无效时保留离线求解结果，不自动重试。
+- `GET /api/agent/paper-blueprints` 返回可用蓝图摘要。`POST /api/agent/assemble-candidates` 接收 `blueprint_id`、可选 `course_id`、`version_code`、`filters`、`candidate_limit` 和 `excluded_ids`，只读返回组卷计划。
+- 自定义蓝图可在 `assemble-candidates` 与 `blueprint-arbitrate` 请求中附带 `blueprint` 对象。服务端校验课程、题型、区块/题位数量、复杂度档位、角色、分值和专题上限；内置 ID 始终以服务端目录为准。自定义蓝图不写题库或共享数据库。
+- 组卷工作台的自定义双向细目表按课程保存在当前浏览器 `localStorage`，用户可编辑各题型 × T1–T4 题数、分值和角色最低数。最多 100 个题位；浏览器存储清理或换设备不会同步该配方。
+
 ### 自定义知识点分组
 
 - `normalize_custom_sections(value, question_ids)` 只接受列表；返回按输入顺序保存的 `{id, title, question_ids, collapsed}`，`collapsed` 仅接受布尔真值并归一化为布尔值。

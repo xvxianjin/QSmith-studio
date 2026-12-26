@@ -859,6 +859,23 @@ def start_startup_cleanup():
             "[Duplicate Index] Background backfill failed "
             f"(type={type(exc).__name__}); duplicate checks will report partial coverage."
         )
+    try:
+        from qsmith.questions.derived_profile import rebuild_stale_derived_profiles
+        from qsmith.storage.database import SessionLocal
+
+        with SessionLocal() as derived_session:
+            derived_result = rebuild_stale_derived_profiles(derived_session)
+            derived_session.commit()
+        if derived_result.get("rebuilt"):
+            print(
+                "[Derived Index] Backfill complete: "
+                f"{derived_result['rebuilt']}/{derived_result['stale_found']}"
+            )
+    except Exception as exc:
+        print(
+            "[Derived Index] Background backfill failed "
+            f"(type={type(exc).__name__}); read paths will fall back safely."
+        )
     print_optional_tool_diagnostics()
 
 

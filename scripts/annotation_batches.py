@@ -11,17 +11,26 @@ Commands mirror the reviewed workflow:
   verify    read persisted state and relations back
 
 Mutating commands never commit on failure; use --write to commit a successful
-batch. Every command prints UTF-8 JSON to stdout.
+batch. Every --write command first holds the server's runtime lock, creates a
+full backup and verifies it before opening a session. Close the server before
+offline writes. Missing assets or lock/backup failures block all writes. Safety
+backups use the standard snapshot directory and are retained without pruning.
+Dry-runs acquire no runtime lock and create no backup. Every command prints
+UTF-8 JSON to stdout.
 """
 
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
 import json
 from pathlib import Path
 import sys
 
 from qsmith.storage.database import SessionLocal
+from qsmith.storage.backup import (
+    acquire_runtime_lock, create_full_backup, verify_full_backup,
+)
 from qsmith.questions.question_annotations import DECISION_ALIASES, proposal_digest
 from qsmith.questions.question_annotation_batch import (
     apply_proposals, assemble_proposals, bind_review, bind_reviews, build_review,
@@ -36,6 +45,18 @@ def _emit(payload: dict) -> None:
 
 def _error(message: str) -> dict:
     return {"status": "error", "error": {"type": "ValueError", "message": message}}
+
+
+@contextmanager
+def _write_safety(args):
+    """Hold the shared lock through backup, transaction and checkpoint writes."""
+    if not getattr(args, "write", False):
+        yield
+        return
+    with acquire_runtime_lock():
+        archive = create_full_backup(retention=None)
+        verify_full_backup(archive)
+        yield
 
 
 def _as_list(value):
@@ -224,7 +245,10 @@ def _run_verify(args):
 
 
 def build_parser():
-    parser = argparse.ArgumentParser(prog="python -m scripts.annotation_batches")
+    parser = argparse.ArgumentParser(
+        prog="python -m scripts.annotation_batches",
+        description="离线教学标注批处理。--write 须先关闭服务，并通过运行锁、完整备份及复验。",
+    )
     sub = parser.add_subparsers(dest="command", required=True)
 
     export = sub.add_parser("export", help="导出待标注题快照")
@@ -301,7 +325,8 @@ def main(argv=None):
             "assemble": _run_assemble,
             "verify": _run_verify,
         }
-        result = handlers[args.command](args)
+        with _write_safety(args):
+            result = handlers[args.command](args)
         if isinstance(result, tuple):
             payload, code = result
             if payload is not None:

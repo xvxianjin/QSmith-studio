@@ -55,6 +55,9 @@
             knowledge_point_role: 'main',
             knowledge_point_status: 'all',
             knowledge_point_unlabeled: false,
+            complexity_tiers: [],
+            roles: [],
+            roles_mode: 'any',
             tab: 'all' // 'all' or 'selected'
         },
         isFilterCollapsed: true,
@@ -64,6 +67,14 @@
         aiReferenceMode: 'recent_gaokao',
         aiReferenceKey: '',
         aiSelectionBusy: false,
+        aiBlueprintId: '',
+        aiBlueprints: [],
+        aiBlueprintLoaded: false,
+        aiBlueprintLoading: false,
+        aiBlueprintError: '',
+        aiBlueprintCourseId: '',
+        aiBlueprintLoadingCourseId: '',
+        aiBlueprintRequestSeq: 0,
         aiReferenceExams: [],
         aiReferenceLoaded: false,
         aiReferenceLoading: false,
@@ -1105,6 +1116,7 @@
         const points = KnowledgePointState.filter('paper');
         return ['compulsory', 'chapter', 'knowledge', 'question_type', 'difficulty', 'exam_type', 'topic'].filter(key => f[key]).length
             + activePaperSearchRules().length + (f.sub_knowledge?.length ? 1 : 0)
+            + (f.complexity_tiers?.length || 0) + (f.roles?.length || 0)
             + (points.knowledge_point_codes?.length || points.knowledge_point_unlabeled ? 1 : 0);
     }
 
@@ -1117,9 +1129,11 @@
         if (button) button.setAttribute('aria-expanded', String(!collapsed));
         const summary = document.getElementById('paperFilterConditions');
         if (!summary) return;
-        summary.hidden = !activePaperSearchRules().length;
+        const rules = activePaperSearchRules();
+        const f = window.PaperStore.filters;
+        summary.hidden = !rules.length && !f.complexity_tiers?.length && !f.roles?.length;
         summary.replaceChildren();
-        if (!summary.hidden) {
+        if (rules.length) {
             readQuestionSearchRows(document.getElementById('paperSearchRules')).forEach(({row, label, operator, keyword}) => {
                 if (!keyword.trim()) return;
                 const exclude = operator === 'exclude';
@@ -1127,6 +1141,22 @@
                 summary.append(createQuestionFilterChip(title, () => row.querySelector('button').click(), exclude));
             });
         }
+        const tierLabels = {1:'T1 保底基础', 2:'T2 常规通法', 3:'T3 综合变式', 4:'T4 压轴拔高', unknown:'复杂度未判定'};
+        (f.complexity_tiers || []).forEach(value => summary.append(createQuestionFilterChip(
+            tierLabels[value] || `复杂度 ${value}`,
+            () => { f.complexity_tiers = f.complexity_tiers.filter(item => item !== value);
+                const select = document.getElementById('paperFilterComplexity');
+                if (select) Array.from(select.options).forEach(option => { if (option.value === value) option.selected = false; });
+                reloadPaperFilterResults(true); }
+        )));
+        const roleLabels = {routine:'常规通法', pitfall:'易错辨析', synthesis:'综合融合', novel_extension:'新情境拓展', experiment:'实验探究'};
+        (f.roles || []).forEach(value => summary.append(createQuestionFilterChip(
+            roleLabels[value] || `角色 ${value}`,
+            () => { f.roles = f.roles.filter(item => item !== value);
+                const select = document.getElementById('paperFilterRoles');
+                if (select) Array.from(select.options).forEach(option => { if (option.value === value) option.selected = false; });
+                reloadPaperFilterResults(true); }
+        )));
         fitPaperFilterPopover();
     }
 
@@ -1178,21 +1208,74 @@
         const panel = document.getElementById(meta ? 'paperMetaDetails' : 'paperAiDetails');
         if (panel) panel.hidden = !open;
         document.getElementById(meta ? 'togglePaperMetaBtn' : 'togglePaperAiBtn')?.setAttribute('aria-expanded', String(open));
-        if (!meta && open) window.loadPaperReferenceExams();
+        if (!meta && open) {
+            window.loadPaperReferenceExams();
+            window.loadPaperBlueprints();
+        }
     };
     window.clearPaperFilters = function () {
-        Object.assign(window.PaperStore.filters, {compulsory:'', chapter:'', knowledge:'', sub_knowledge:[], sub_knowledge_mode:'any', question_type:'', difficulty:'', exam_type:'', topic:''});
+        Object.assign(window.PaperStore.filters, {compulsory:'', chapter:'', knowledge:'', sub_knowledge:[], sub_knowledge_mode:'any', question_type:'', difficulty:'', exam_type:'', topic:'', complexity_tiers:[], roles:[], roles_mode:'any'});
         window.PaperStore.keywordRules = [];
         KnowledgePointState.setFilter('paper', {knowledge_point_codes:[], knowledge_point_mode:'any', knowledge_point_role:'main',
             knowledge_point_status:'all', knowledge_point_unlabeled:false});
         renderPart2FilterSection();
         reloadPaperFilterResults(true);
     };
+    window.onPaperMultiFilterChange = function (key, select) {
+        if (!['complexity_tiers', 'roles'].includes(key) || !select) return;
+        window.PaperStore.filters[key] = Array.from(select.selectedOptions || [])
+            .map(option => option.value).filter(Boolean);
+        reloadPaperFilterResults(true);
+    };
+    let paperInventorySequence = 0;
+    let paperInventoryKey = '';
+    window.loadPaperFilterInventory = async function () {
+        const store = window.PaperStore;
+        const f = store.filters;
+        const scope = {
+            compulsory: f.compulsory || '', chapter: f.chapter || '',
+            knowledge: f.knowledge || '', qtype: f.question_type || '',
+            difficulty: f.difficulty || '', exam_type: f.exam_type || '',
+            course_id: window.QSmithCourse?.active?.courseId || 'cn_hs_math',
+            curriculum_id: window.QSmithCourse?.active?.curriculumId || null
+        };
+        const key = JSON.stringify(scope);
+        if (key === paperInventoryKey) return;
+        paperInventoryKey = key;
+        const sequence = ++paperInventorySequence;
+        const params = new URLSearchParams(Object.entries(scope).filter(([, value]) => value));
+        if (window.QSmithCourse) window.QSmithCourse.appendTo(params);
+        try {
+            const response = await fetch(`/api/questions/inventory?${params.toString()}`);
+            const data = await response.json();
+            if (sequence !== paperInventorySequence || key !== paperInventoryKey) return;
+            if (!response.ok) { paperInventoryKey = ''; return; }
+            const counts = data.by_complexity_tier || {};
+            const roles = data.by_role || {};
+            const tierLabels = {1:'T1 保底基础', 2:'T2 常规通法', 3:'T3 综合变式',
+                4:'T4 压轴拔高', unknown:'未判定'};
+            const tierSelect = document.getElementById('paperFilterComplexity');
+            if (tierSelect) Array.from(tierSelect.options).forEach(option => {
+                const label = tierLabels[option.value] || option.value;
+                const key = option.value === 'unknown' ? 'unknown' : `T${option.value}`;
+                option.textContent = `${label}（${Number(counts[key] || 0)}）`;
+            });
+            const roleSelect = document.getElementById('paperFilterRoles');
+            if (roleSelect) Array.from(roleSelect.options).forEach(option => {
+                const count = Number(roles[option.value] || 0);
+                const label = option.textContent.replace(/（\d+）$/, '');
+                option.textContent = `${label}（${count}）`;
+            });
+        } catch (_) {
+            // Counts are advisory. Search remains usable when the facet request fails.
+            if (sequence === paperInventorySequence) paperInventoryKey = '';
+        }
+    };
     window.onPaperCurriculumChanged = function () {
         clearTimeout(filterDebounceTimer);
         cancelBankQuestionsFetch();
         const f = window.PaperStore.filters;
-        Object.assign(f, {compulsory:'', chapter:'', knowledge:'', sub_knowledge:[], sub_knowledge_mode:'any', exam_type:'', topic:''});
+        Object.assign(f, {compulsory:'', chapter:'', knowledge:'', sub_knowledge:[], sub_knowledge_mode:'any', exam_type:'', topic:'', complexity_tiers:[], roles:[], roles_mode:'any'});
         const pagination = window.PaperStore.streamPagination.all;
         Object.assign(pagination, {page:1, total:null, totalPages:1, loading:false, error:'', retryPage:1});
         window.PaperStore.bankQuestions = [];
@@ -1537,6 +1620,9 @@
         params.set('page_size', String(PAPER_STREAM_PAGE_SIZE));
         params.set('sort', 'desc');
         KnowledgePointState.appendParams(params, KnowledgePointState.filter('paper'));
+        (f.complexity_tiers || []).forEach(value => params.append('complexity_tiers', value));
+        (f.roles || []).forEach(value => params.append('roles', value));
+        if ((f.roles || []).length) params.set('roles_mode', f.roles_mode || 'any');
         if (window.QSmithCourse) window.QSmithCourse.appendTo(params);
 
         const requestSeq = ++bankQuestionsRequestSeq;
@@ -1689,6 +1775,9 @@
                             <label>难度<select id="paperFilterDifficulty" class="glass-select" onchange="onPaperFilterChange('difficulty', this.value)">${diffOptions}</select></label>
                             <label>真题类型<select id="paperFilterExamType" class="glass-select" onchange="onPaperFilterChange('exam_type', this.value)"><option value="">全部来源</option><option value="real_exam" ${f.exam_type === 'real_exam' ? 'selected' : ''}>真题</option><option value="practice" ${f.exam_type === 'practice' ? 'selected' : ''}>非真题</option><option value="unknown" ${f.exam_type === 'unknown' ? 'selected' : ''}>未判定</option></select></label>
                             <label>专题<input id="paperFilterTopic" list="questionTopicSuggestions" value="${escapeHtml(f.topic || '')}" class="glass-input" autocomplete="off" placeholder="专题、别名或近义说法" onchange="onPaperFilterChange('topic', this.value.trim())" onkeydown="if(event.key==='Enter'&&!event.isComposing){this.blur();}"></label>
+                            <label>复杂度（多选）<select id="paperFilterComplexity" class="glass-select" multiple size="4" aria-label="复杂度多选，未选择表示全部" onchange="onPaperMultiFilterChange('complexity_tiers', this)"><option value="1" ${(f.complexity_tiers || []).includes('1') ? 'selected' : ''}>T1 保底基础</option><option value="2" ${(f.complexity_tiers || []).includes('2') ? 'selected' : ''}>T2 常规通法</option><option value="3" ${(f.complexity_tiers || []).includes('3') ? 'selected' : ''}>T3 综合变式</option><option value="4" ${(f.complexity_tiers || []).includes('4') ? 'selected' : ''}>T4 压轴拔高</option><option value="unknown" ${(f.complexity_tiers || []).includes('unknown') ? 'selected' : ''}>未判定</option></select></label>
+                            <label>教学角色（多选）<select id="paperFilterRoles" class="glass-select" multiple size="5" aria-label="教学角色多选，未选择表示全部" onchange="onPaperMultiFilterChange('roles', this)"><option value="routine" ${(f.roles || []).includes('routine') ? 'selected' : ''}>常规通法</option><option value="pitfall" ${(f.roles || []).includes('pitfall') ? 'selected' : ''}>易错辨析</option><option value="synthesis" ${(f.roles || []).includes('synthesis') ? 'selected' : ''}>综合融合</option><option value="novel_extension" ${(f.roles || []).includes('novel_extension') ? 'selected' : ''}>新情境拓展</option><option value="experiment" ${(f.roles || []).includes('experiment') ? 'selected' : ''}>实验探究</option></select></label>
+                            <label>角色组合<select class="glass-select" onchange="onPaperFilterChange('roles_mode', this.value)"><option value="any" ${f.roles_mode !== 'all' ? 'selected' : ''}>命中任一</option><option value="all" ${f.roles_mode === 'all' ? 'selected' : ''}>同时包含</option></select></label>
                             <label>附加章节匹配<select id="paperSubKnowledgeMode" class="glass-select" onchange="onPaperFilterChange('sub_knowledge_mode', this.value)"><option value="any" ${f.sub_knowledge_mode !== 'all' ? 'selected' : ''}>命中任一</option><option value="all" ${f.sub_knowledge_mode === 'all' ? 'selected' : ''}>同时包含</option></select></label>
                             <details id="paperSubKnowledgePicker" class="sub-knowledge-picker">
                                 <summary id="paperSubKnowledgeSummary" class="sub-knowledge-trigger">
@@ -1732,9 +1821,13 @@
                     <div class="paper-ai-entry"><input type="text" id="paperAiPromptInput" aria-label="AI选题要求" value="${escapeHtml(window.PaperStore.aiSelectionPrompt || '')}" oninput="window.PaperStore.aiSelectionPrompt = this.value" onkeydown="if(event.key==='Enter'&&!event.isComposing) triggerAiPaperSelect()" class="glass-input" placeholder="例如：函数专题，兼顾基础、迁移与综合应用"><button type="button" id="paperAiSelectBtn" onclick="triggerAiPaperSelect()" aria-busy="${Boolean(window.PaperStore.aiSelectionBusy)}" ${window.PaperStore.aiSelectionBusy ? 'disabled' : ''} class="glass-btn-primary">${window.PaperStore.aiSelectionBusy ? '正在选题…' : '开始选题'}</button></div>
                     <div class="paper-ai-options">
                         <label>新增题量<input id="paperAiLimitInput" type="number" min="1" max="30" step="1" value="${escapeHtml(String(window.PaperStore.aiSelectionLimit))}" oninput="window.PaperStore.aiSelectionLimit = this.value" class="glass-input"></label>
+                        <label>组卷方式<select id="paperAiBlueprint" onchange="updatePaperAiBlueprint(this.value)" class="glass-select"><option value="">自然语言选题（AI + 本地校验）</option></select></label>
                         <label>风格参考<select id="paperAiReferenceMode" onchange="updatePaperAiReferenceMode(this.value)" class="glass-select"><option value="recent_gaokao" ${window.PaperStore.aiReferenceMode === 'recent_gaokao' ? 'selected' : ''}>近年高考真题</option><option value="none" ${window.PaperStore.aiReferenceMode === 'none' ? 'selected' : ''}>按选题要求</option></select></label>
                         <label class="paper-ai-reference-field">参考试卷<select id="paperAiReferenceKey" onchange="window.PaperStore.aiReferenceKey = this.value" class="glass-select" ${window.PaperStore.aiReferenceMode === 'none' ? 'disabled' : ''}><option value="">自动参考近年真题</option></select></label>
                     </div>
+                    <div class="paper-blueprint-actions"><button type="button" class="glass-btn" onclick="window.openPaperBlueprintEditor()">新建 / 编辑双向细目表</button><button type="button" id="paperBlueprintDeleteBtn" class="glass-btn" onclick="window.deletePaperBlueprint()" hidden>删除自定义配方</button></div>
+                    <section id="paperBlueprintEditor" class="paper-blueprint-editor" aria-label="自定义试卷双向细目表" hidden></section>
+                    <div class="paper-ai-reference-status"><span id="paperAiBlueprintStatus" role="status"></span><button type="button" id="paperAiBlueprintRetryBtn" onclick="loadPaperBlueprints(true)" class="glass-btn" hidden>重新加载蓝图</button></div>
                     <div class="paper-ai-reference-status"><span id="paperAiReferenceStatus" role="status"></span><button type="button" id="paperAiReferenceRetryBtn" onclick="loadPaperReferenceExams(true)" class="glass-btn" hidden>重新加载参考卷</button></div>
                     <p class="paper-ai-help">在当前筛选范围内新增题目，保留已选题，自动参考相关课标要求。可在要求中说明已学进度；真题用于参考考查方式与难度梯度。明确题数优先，否则使用新增题量。</p>
                 </section>
@@ -1746,7 +1839,12 @@
         mountKnowledgePointPicker('paper', document.getElementById('paperKnowledgePointPicker'));
         if (typeof window.renderSubKnowledgeOptions === 'function') window.renderSubKnowledgeOptions('paper', f.sub_knowledge || []);
         renderPaperAiReferenceOptions();
-        if (window.PaperStore.isAiExpanded) window.loadPaperReferenceExams();
+        renderPaperBlueprintOptions();
+        if (window.PaperStore.isAiExpanded) {
+            window.loadPaperReferenceExams();
+            window.loadPaperBlueprints();
+        }
+        window.loadPaperFilterInventory();
         refreshPaperFilterSummary();
         document.getElementById('paperFilterScroll').scrollTop = filterScroll;
         if (focusId) document.getElementById(focusId)?.focus({preventScroll: true});
@@ -1826,6 +1924,7 @@
             renderKnowledgePointPicker('paper');
         }
         reloadPaperFilterResults(immediate);
+        window.loadPaperFilterInventory();
     };
 
     function syncCanvasHeaderMeta(key, value) {
@@ -1942,6 +2041,193 @@
         if (retry) retry.hidden = store.aiReferenceMode === 'none' || !store.aiReferenceError || store.aiReferenceLoading;
     }
 
+    function renderPaperBlueprintOptions() {
+        const select = document.getElementById('paperAiBlueprint');
+        if (!select) return;
+        const store = window.PaperStore;
+        const activeCourseId = window.QSmithCourse?.active?.courseId || 'cn_hs_math';
+        const current = store.aiBlueprintCourseId === activeCourseId ? store.aiBlueprintId || '' : '';
+        const options = ['<option value="">自然语言选题（AI + 本地校验）</option>']
+            .concat((store.aiBlueprintCourseId === activeCourseId ? store.aiBlueprints : []).map(item =>
+                `<option value="${escapeHtml(item.id)}" ${item.id === current ? 'selected' : ''}>${escapeHtml(item.title)}（${item.question_count}题）</option>`
+            ));
+        select.innerHTML = options.join('');
+        select.value = (store.aiBlueprints || []).some(item => item.id === current) ? current : '';
+        select.disabled = store.aiBlueprintLoadingCourseId === activeCourseId
+            || store.aiBlueprintCourseId !== activeCourseId;
+        const status = document.getElementById('paperAiBlueprintStatus');
+        if (status) status.textContent = store.aiBlueprintError
+            || (store.aiBlueprintLoadingCourseId === activeCourseId ? '正在读取当前课程蓝图…' : '');
+        const retry = document.getElementById('paperAiBlueprintRetryBtn');
+        if (retry) retry.hidden = !store.aiBlueprintError || store.aiBlueprintLoadingCourseId === activeCourseId;
+        const limit = document.getElementById('paperAiLimitInput');
+        if (limit) {
+            const currentBlueprint = store.aiBlueprints.find(item => item.id === current);
+            limit.disabled = Boolean(current && !currentBlueprint?.custom);
+            limit.title = current && !currentBlueprint?.custom ? '内置蓝图的题位数量固定' : '';
+        }
+        const deleteButton = document.getElementById('paperBlueprintDeleteBtn');
+        if (deleteButton) deleteButton.hidden = !store.aiBlueprints.some(item => item.id === current && item.custom);
+    }
+
+    const PAPER_BLUEPRINT_TYPES = [
+        ['single_choice', '单选题'], ['multi_choice', '多选题'],
+        ['fill_in_blank', '填空题'], ['detailed_answer', '解答题']
+    ];
+    const PAPER_BLUEPRINT_ROLES = [
+        ['routine', '常规通法'], ['pitfall', '易错辨析'], ['synthesis', '综合融合'],
+        ['novel_extension', '新情境拓展'], ['experiment', '实验探究']
+    ];
+    function paperBlueprintStorageKey(courseId) { return `qsmith.custom-paper-blueprints.v1.${courseId}`; }
+    function readPaperCustomBlueprints(courseId) {
+        try {
+            const value = JSON.parse(localStorage.getItem(paperBlueprintStorageKey(courseId)) || '[]');
+            return Array.isArray(value) ? value.filter(item => item?.custom === true && item.blueprint?.course_id === courseId) : [];
+        } catch (_) { return []; }
+    }
+    function savePaperCustomBlueprints(courseId, items) {
+        localStorage.setItem(paperBlueprintStorageKey(courseId), JSON.stringify(items));
+    }
+    window.openPaperBlueprintEditor = function () {
+        const editor = document.getElementById('paperBlueprintEditor');
+        if (!editor) return;
+        const store = window.PaperStore;
+        const courseId = window.QSmithCourse?.active?.courseId || 'cn_hs_math';
+        const selected = store.aiBlueprints.find(item => item.id === store.aiBlueprintId && item.custom)?.blueprint;
+        const blueprint = selected || {
+            id: '', course_id: courseId, title: '', paper_type: 'exam_19', sections: [],
+            role_minimums: {}, max_per_topic: 2
+        };
+        const matrix = Object.fromEntries(PAPER_BLUEPRINT_TYPES.map(([type]) => [type, [0, 0, 0, 0]]));
+        const scores = Object.fromEntries(PAPER_BLUEPRINT_TYPES.map(([type]) => [type, type === 'detailed_answer' ? 12 : 5]));
+        (blueprint.sections || []).forEach(section => (section.slots || []).forEach(slot => {
+            const tierIndex = Number.isInteger(slot.target_tier) ? slot.target_tier - 1 : 0;
+            const row = matrix[section.question_type];
+            if (row) row[tierIndex] += 1;
+        }));
+        (blueprint.sections || []).forEach(section => { if (scores[section.question_type] && Number.isInteger(section.score)) scores[section.question_type] = section.score; });
+        const roleMinimums = blueprint.role_minimums || {};
+        editor.innerHTML = `<div class="paper-blueprint-editor-head"><h3>${selected ? '编辑自定义配方' : '新建自定义配方'}</h3><button type="button" class="glass-btn" onclick="window.closePaperBlueprintEditor()">收起</button></div>
+            <label>配方名称<input id="paperBlueprintTitle" class="glass-input" maxlength="120" value="${escapeHtml(blueprint.title || '')}" placeholder="例如：月考基础与综合比例"></label>
+            <div class="paper-blueprint-table-wrap"><table class="paper-blueprint-table"><thead><tr><th scope="col">题型</th><th scope="col">T1</th><th scope="col">T2</th><th scope="col">T3</th><th scope="col">T4</th><th scope="col">每题分值</th></tr></thead><tbody>
+            ${PAPER_BLUEPRINT_TYPES.map(([type, label]) => `<tr><th scope="row">${label}</th>${matrix[type].map((count, index) => `<td><input type="number" min="0" max="100" data-blueprint-type="${type}" data-blueprint-tier="${index + 1}" aria-label="${label} T${index + 1}题数" value="${count}"></td>`).join('')}<td><input type="number" min="1" max="100" data-blueprint-score="${type}" aria-label="${label}每题分值" value="${scores[type]}"></td></tr>`).join('')}
+            </tbody></table></div>
+            <fieldset class="paper-blueprint-roles"><legend>最低教学角色数量</legend>${PAPER_BLUEPRINT_ROLES.map(([role, label]) => `<label>${label}<input type="number" min="0" max="100" data-blueprint-role="${role}" value="${Number(roleMinimums[role] || 0)}"></label>`).join('')}</fieldset>
+            <label>同一专题最多选题<input id="paperBlueprintMaxTopic" type="number" min="1" max="100" value="${Number(blueprint.max_per_topic || 2)}"></label>
+            <div class="paper-blueprint-editor-actions"><span id="paperBlueprintTotal" role="status"></span><button type="button" class="glass-btn-primary" onclick="window.savePaperBlueprintEditor('${escapeHtml(blueprint.id || '')}')">保存配方</button></div>`;
+        editor.hidden = false;
+        editor.querySelectorAll('input').forEach(input => input.addEventListener('input', () => {
+            const total = Array.from(editor.querySelectorAll('[data-blueprint-type]')).reduce((sum, field) => sum + Math.max(0, Number(field.value) || 0), 0);
+            editor.querySelector('#paperBlueprintTotal').textContent = `题位总数 ${total} / 100`;
+        }));
+        editor.querySelector('#paperBlueprintTotal').textContent = `题位总数 ${Object.values(matrix).flat().reduce((sum, count) => sum + count, 0)} / 100`;
+        editor.querySelector('#paperBlueprintTitle')?.focus({preventScroll: true});
+    };
+    window.closePaperBlueprintEditor = function () {
+        const editor = document.getElementById('paperBlueprintEditor');
+        if (editor) editor.hidden = true;
+    };
+    window.savePaperBlueprintEditor = function (existingId = '') {
+        const editor = document.getElementById('paperBlueprintEditor');
+        if (!editor) return;
+        const courseId = window.QSmithCourse?.active?.courseId || 'cn_hs_math';
+        const title = editor.querySelector('#paperBlueprintTitle')?.value.trim() || '';
+        if (!title) { window.showToast?.('请填写配方名称。', 'warning'); return; }
+        const sections = [];
+        PAPER_BLUEPRINT_TYPES.forEach(([type, label]) => {
+            const slots = Array.from({length: 4}, (_, index) => {
+                const count = Math.max(0, Math.min(100, Number(editor.querySelector(`[data-blueprint-type="${type}"][data-blueprint-tier="${index + 1}"]`)?.value) || 0));
+                return Array.from({length: count}, () => ({target_tier: index + 1, required_roles: []}));
+            }).flat();
+            if (slots.length) sections.push({question_type: type, label, slots,
+                score: Math.max(1, Math.min(100, Number(editor.querySelector(`[data-blueprint-score="${type}"]`)?.value) || 5))});
+        });
+        const slotCount = sections.reduce((sum, section) => sum + section.slots.length, 0);
+        if (!slotCount || slotCount > 100) { window.showToast?.('题位总数须为 1 至 100。', 'warning'); return; }
+        const roleMinimums = Object.fromEntries(PAPER_BLUEPRINT_ROLES.map(([role]) => [role,
+            Math.max(0, Math.min(slotCount, Number(editor.querySelector(`[data-blueprint-role="${role}"]`)?.value) || 0))
+        ]).filter(([, count]) => count > 0));
+        const id = existingId || `custom_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+        const paperType = courseId === 'cn_hs_physics' ? 'physics_custom'
+            : courseId.startsWith('ap_physics_c_') ? 'ap_practice' : 'exam';
+        const blueprint = {id, course_id: courseId, title, paper_type: paperType, sections,
+            role_minimums: roleMinimums,
+            max_per_topic: Math.max(1, Math.min(100, Number(editor.querySelector('#paperBlueprintMaxTopic')?.value) || 2))};
+        const customs = readPaperCustomBlueprints(courseId).filter(item => item.id !== id);
+        const item = {id, course_id: courseId, title, paper_type: blueprint.paper_type,
+            question_count: slotCount, custom: true, blueprint};
+        customs.push(item);
+        try { savePaperCustomBlueprints(courseId, customs); }
+        catch (_) { window.showToast?.('浏览器存储空间不足，配方未保存。', 'error'); return; }
+        const store = window.PaperStore;
+        store.aiBlueprints = store.aiBlueprints.filter(existing => existing.id !== id);
+        store.aiBlueprints.push(item);
+        store.aiBlueprintId = id;
+        store.aiBlueprintCourseId = courseId;
+        window.closePaperBlueprintEditor();
+        renderPaperBlueprintOptions();
+        window.showToast?.('自定义配方已保存在本机浏览器。', 'success');
+    };
+    window.deletePaperBlueprint = function () {
+        const store = window.PaperStore;
+        const courseId = window.QSmithCourse?.active?.courseId || 'cn_hs_math';
+        const id = store.aiBlueprintId;
+        if (!store.aiBlueprints.some(item => item.id === id && item.custom)) return;
+        const customs = readPaperCustomBlueprints(courseId).filter(item => item.id !== id);
+        try { savePaperCustomBlueprints(courseId, customs); }
+        catch (_) { window.showToast?.('无法更新本机配方列表。', 'error'); return; }
+        store.aiBlueprints = store.aiBlueprints.filter(item => item.id !== id);
+        store.aiBlueprintId = '';
+        renderPaperBlueprintOptions();
+        window.showToast?.('自定义配方已删除。', 'success');
+    };
+
+    window.loadPaperBlueprints = async function (retry = false) {
+        const store = window.PaperStore;
+        const courseId = window.QSmithCourse?.active?.courseId || 'cn_hs_math';
+        if (store.aiBlueprintLoadingCourseId === courseId || (store.aiBlueprintLoaded
+                && store.aiBlueprintCourseId === courseId && !retry)) return;
+        const requestSeq = ++store.aiBlueprintRequestSeq;
+        store.aiBlueprintLoadingCourseId = courseId;
+        store.aiBlueprintLoading = true;
+        store.aiBlueprintError = '';
+        renderPaperBlueprintOptions();
+        try {
+            const endpoint = window.QSmithCourse
+                ? window.QSmithCourse.withQuery('/api/agent/paper-blueprints')
+                : '/api/agent/paper-blueprints';
+            const response = await fetch(endpoint);
+            const data = await response.json();
+            if (!response.ok || !Array.isArray(data.items)) {
+                throw new Error(paperAiResponseMessage(data, '蓝图读取失败，请重试。'));
+            }
+            if (requestSeq !== store.aiBlueprintRequestSeq
+                    || courseId !== (window.QSmithCourse?.active?.courseId || 'cn_hs_math')) return;
+            store.aiBlueprints = data.items.filter(item => item && typeof item.id === 'string')
+                .concat(readPaperCustomBlueprints(courseId));
+            store.aiBlueprintLoaded = true;
+            store.aiBlueprintCourseId = courseId;
+            if (!store.aiBlueprints.some(item => item.id === store.aiBlueprintId)) store.aiBlueprintId = '';
+        } catch (error) {
+            if (requestSeq === store.aiBlueprintRequestSeq
+                    && courseId === (window.QSmithCourse?.active?.courseId || 'cn_hs_math')) {
+                store.aiBlueprintError = error.message || '蓝图读取失败，请重试。';
+            }
+        } finally {
+            if (requestSeq === store.aiBlueprintRequestSeq) {
+                store.aiBlueprintLoading = false;
+                store.aiBlueprintLoadingCourseId = '';
+                renderPaperBlueprintOptions();
+            }
+        }
+    };
+
+    window.updatePaperAiBlueprint = function (value) {
+        const store = window.PaperStore;
+        store.aiBlueprintId = typeof value === 'string' ? value : '';
+        renderPaperBlueprintOptions();
+    };
+
     window.loadPaperReferenceExams = async function (retry = false) {
         const store = window.PaperStore;
         if (store.aiReferenceMode === 'none' || store.aiReferenceLoading || (store.aiReferenceLoaded && !retry)) return;
@@ -1993,6 +2279,8 @@
         const input = document.getElementById('paperAiPromptInput');
         return {
             prompt: input ? input.value.trim() : (store.aiSelectionPrompt || '').trim(),
+            course_id: window.QSmithCourse?.active?.courseId || 'cn_hs_math',
+            curriculum_id: window.QSmithCourse?.active?.curriculumId || null,
             expected_version_code: window.activeCurriculumVersion || null,
             limit: Number(store.aiSelectionLimit),
             reference_mode: store.aiReferenceMode,
@@ -2010,6 +2298,7 @@
             sub_knowledge_mode: f.sub_knowledge_mode || 'any',
             keyword: f.keyword,
             search_rules: activePaperSearchRules(),
+            blueprint_id: store.aiBlueprintId || '',
             ...KnowledgePointState.filter('paper')
         };
     }
@@ -2034,17 +2323,182 @@
         button.textContent = busy ? '正在选题…' : '开始选题';
     }
 
+    async function runPaperBlueprintAssembly(request, selectionCurrent) {
+        const store = window.PaperStore;
+        const courseId = window.QSmithCourse?.active?.courseId || 'cn_hs_math';
+        const selectedBlueprint = store.aiBlueprints.find(item => item.id === store.aiBlueprintId);
+        const filters = {};
+        const f = store.filters;
+        [['compulsory', f.compulsory], ['chapter', f.chapter], ['knowledge', f.knowledge],
+            ['qtype', f.question_type], ['difficulty', f.difficulty], ['exam_type', f.exam_type],
+            ['query', f.keyword]].forEach(([key, value]) => {
+            if (typeof value === 'string' && value.trim()) filters[key] = value.trim();
+        });
+        const pointFilter = KnowledgePointState.filter('paper');
+        if (Array.isArray(pointFilter.knowledge_point_codes) && pointFilter.knowledge_point_codes.length) {
+            filters.knowledge_point_codes = pointFilter.knowledge_point_codes;
+            filters.knowledge_point_mode = pointFilter.knowledge_point_mode || 'any';
+            filters.knowledge_point_role = pointFilter.knowledge_point_role || 'main';
+            filters.knowledge_point_status = pointFilter.knowledge_point_status || 'all';
+        }
+        if (f.topic) filters.topic_ids = [f.topic];
+        if ((f.complexity_tiers || []).length) filters.complexity_tiers = f.complexity_tiers.slice();
+        if ((f.roles || []).length) {
+            filters.roles = f.roles.slice();
+            filters.roles_mode = f.roles_mode || 'any';
+        }
+        if ((f.sub_knowledge || []).length) {
+            throw new Error('蓝图组卷暂不支持附加小节筛选。请清除附加小节条件后重试，题型、主小节和知识点条件仍会保留。');
+        }
+        if (activePaperSearchRules().length) {
+            throw new Error('蓝图组卷暂不支持高级关键词条件。请清除高级关键词条件后重试，原有自然语言选题仍支持该条件。');
+        }
+        const requestBody = {
+            blueprint_id: store.aiBlueprintId,
+            ...(selectedBlueprint?.custom ? {blueprint: selectedBlueprint.blueprint} : {}),
+            course_id: courseId,
+            version_code: request.expected_version_code,
+            filters,
+            candidate_limit: 1200,
+            excluded_ids: request.exclude_ids
+        };
+        const response = await fetch('/api/agent/assemble-candidates', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(window.QSmithCourse ? window.QSmithCourse.bodyData(requestBody) : requestBody)
+        });
+        const data = await response.json();
+        if (!selectionCurrent()) throw new Error('卷面、课程或筛选条件已变化，本次结果未加入，请按当前条件重新组卷。');
+        if (!response.ok || !data.solution || !Array.isArray(data.solution.items)) {
+            throw new Error(paperAiResponseMessage(data, `蓝图组卷失败（HTTP ${response.status}）`));
+        }
+        let selectedItems = data.solution.items.filter(item => Number.isInteger(Number(item.question_id))
+            && Number(item.question_id) > 0);
+        let arbitrationLabel = '';
+        if (Array.isArray(data.candidates) && data.candidates.length) {
+            try {
+                const arbitrationBody = {
+                    course_id: courseId,
+                    curriculum_id: request.curriculum_id,
+                    expected_version_code: request.expected_version_code,
+                    blueprint_id: store.aiBlueprintId,
+                    ...(selectedBlueprint?.custom ? {blueprint: selectedBlueprint.blueprint} : {}),
+                    solution: data.solution,
+                    candidates: data.candidates
+                };
+                const arbitrationResponse = await fetch('/api/paper/blueprint-arbitrate', {
+                    method: 'POST', headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify(window.QSmithCourse
+                        ? window.QSmithCourse.bodyData(arbitrationBody) : arbitrationBody)
+                });
+                const arbitrationData = await arbitrationResponse.json();
+                if (!selectionCurrent()) throw new Error('课程或组卷条件已变化');
+                if (arbitrationResponse.ok && arbitrationData.status === 'success'
+                        && Array.isArray(arbitrationData.items)) {
+                    const slots = new Map(data.solution.items.map(item => [item.slot_index, item]));
+                    const used = new Set();
+                    const replacements = new Map();
+                    const valid = arbitrationData.items.every(item => {
+                        const slot = slots.get(item.slot_index);
+                        const qid = Number(item.question_id);
+                        const allowed = slot && [Number(slot.question_id), ...(slot.alternatives || []).map(Number)];
+                        if (!allowed || !allowed.includes(qid) || used.has(qid)) return false;
+                        used.add(qid); replacements.set(item.slot_index, qid); return true;
+                    });
+                    if (valid) {
+                        selectedItems = data.solution.items.map(item => replacements.has(item.slot_index)
+                            ? {...item, question_id: replacements.get(item.slot_index)} : item)
+                            .filter(item => Number.isInteger(Number(item.question_id)) && Number(item.question_id) > 0);
+                        arbitrationLabel = arbitrationData.model || '单次 AI 题卡仲裁';
+                    }
+                }
+            } catch (error) {
+                if (!selectionCurrent()) throw error;
+            }
+        }
+        const selectedIds = selectedItems.map(item => Number(item.question_id));
+        if (!selectedIds.length) throw new Error('当前筛选范围内没有可用题目，请调整条件后重试。');
+        if (store.cart.length + selectedIds.filter(id => !window.isInCart(id)).length > 200) {
+            throw new Error('加入蓝图题目后会超过单份试卷 200 题上限，请先移除部分已选题。');
+        }
+        if (selectedIds.length > 100) throw new Error('蓝图题量超过单次安全读取上限，暂不能加入试卷。');
+        const params = new URLSearchParams({ids: selectedIds.join(',')});
+        if (window.QSmithCourse) window.QSmithCourse.appendTo(params);
+        const detailResponse = await fetch(`/api/paper/questions?${params.toString()}`);
+        const detailData = await detailResponse.json();
+        if (!selectionCurrent()) throw new Error('卷面、课程或筛选条件已变化，本次结果未加入，请按当前条件重新组卷。');
+        if (!detailResponse.ok || detailData.status !== 'success' || !Array.isArray(detailData.data)) {
+            throw new Error(paperAiResponseMessage(detailData, '无法读取蓝图选中的完整题目。'));
+        }
+        const fullById = new Map(detailData.data.map(question => [Number(question.id), question]));
+        const missing = selectedIds.filter(id => !fullById.has(id));
+        if (missing.length) throw new Error(`蓝图结果中有 ${missing.length} 道题已失效，本次未加入试卷。`);
+        let addedCount = 0;
+        selectedItems.forEach(item => {
+            const qid = Number(item.question_id);
+            const question = fullById.get(qid);
+            if (!question || window.isInCart(qid)) return;
+            const score = Number(item.score);
+            store.cart.push({id: qid, score: Number.isInteger(score) && score >= 0 && score <= 100 ? score : defaultQuestionScore(question)});
+            store.questionsMap[qid] = question;
+            addedCount += 1;
+        });
+        const blueprint = data.blueprint;
+        const sections = Array.isArray(blueprint?.sections) ? blueprint.sections : [];
+        const sectionTypes = sections.map(section => section.question_type);
+        if (courseId === 'cn_hs_physics'
+                && (selectedBlueprint?.custom || sectionTypes.some((type, index) => sectionTypes.indexOf(type) !== index))) {
+            store.meta.paper_type = 'physics_custom';
+            store.meta.custom_sections = sections.map((section, index) => ({
+                id: `blueprint-${index + 1}`,
+                title: section.label,
+                question_ids: selectedItems.filter(item => item.section_label === section.label)
+                    .map(item => Number(item.question_id)).filter(qid => qid > 0),
+                collapsed: false
+            }));
+        } else if (typeof blueprint?.paper_type === 'string') {
+            store.meta.paper_type = blueprint.paper_type;
+            if (blueprint.paper_type !== 'physics_custom') store.meta.custom_sections = [];
+        }
+        const diagnostics = data.solution.diagnostics || {};
+        const shortfall = Array.isArray(diagnostics.shortfall_slots) ? diagnostics.shortfall_slots.length : 0;
+        const warnings = [];
+        if (shortfall) warnings.push(`蓝图有 ${shortfall} 个题位未能填充`);
+        if (data.retrieval?.truncated) warnings.push(`候选池达到 ${data.retrieval.candidate_limit} 题上限`);
+        store.meta.ai_analysis = [
+            `蓝图组卷新增 ${addedCount} 题，蓝图要求 ${diagnostics.requested || selectedItems.length} 题，候选池 ${data.retrieval?.returned || 0} 题。`,
+            `复杂度分布 ${JSON.stringify(diagnostics.tier_distribution || {})}；角色短缺 ${JSON.stringify(diagnostics.role_shortfalls || {})}`,
+            warnings.length ? `提示：${warnings.join('；')}` : ''
+        ].filter(Boolean).join('\n');
+        store.meta.ai_model_used = arbitrationLabel || '本地蓝图求解器';
+        store.meta.ai_selection_summary = {
+            requested: diagnostics.requested || selectedItems.length,
+            selected: addedCount,
+            shortfall,
+            blueprint_id: store.aiBlueprintId,
+            retrieval: data.retrieval || {},
+            diagnostics
+        };
+        store.meta.ai_reference_profile = null;
+        saveMetaToStorage();
+        saveCartToStorage();
+        renderPart3QuestionStream();
+        window.renderPaperCanvas();
+        if (window.showToast) window.showToast(`蓝图组卷已加入 ${addedCount} 题${warnings.length ? '，请查看组卷说明' : ''}`, warnings.length ? 'warning' : 'success');
+    }
+
     window.triggerAiPaperSelect = async function () {
         if (paperAiSelectionInFlight) {
             if (window.showToast) window.showToast('选题正在进行，请等待本次结果。', 'info');
             return;
         }
         const request = getPaperAiSelectionRequest();
-        if (!request.prompt) {
+        const blueprintMode = Boolean(window.PaperStore.aiBlueprintId);
+        if (!blueprintMode && !request.prompt) {
             if (window.showToast) window.showToast('请先输入智能选题要求', 'warning');
             return;
         }
-        if (!Number.isInteger(request.limit) || request.limit < 1 || request.limit > 30) {
+        if (!blueprintMode && (!Number.isInteger(request.limit) || request.limit < 1 || request.limit > 30)) {
             if (window.showToast) window.showToast('新增题量请输入 1 到 30 的整数。', 'warning');
             return;
         }
@@ -2057,6 +2511,11 @@
         paperAiSelectionInFlight = true;
         setPaperAiSelectionBusy(true);
         try {
+            if (blueprintMode) {
+                if (window.showToast) window.showToast('正在按蓝图读取候选并进行本地组合求解…', 'info');
+                await runPaperBlueprintAssembly(request, selectionCurrent);
+                return;
+            }
             if (window.showToast) window.showToast('正在结合选题要求与库内参考遴选题目…', 'info');
             const response = await fetch('/api/paper/ai-select', {
                 method: 'POST',
@@ -2654,6 +3113,16 @@
             const currentScore = cartItem ? cartItem.score : (q.question_type === 'detailed_answer' ? 12 : 5);
             const qTypeLabel = getQuestionTypeCn(q.question_type);
             const diffTag = getDifficultyBadge(q.difficulty);
+            const complexityTier = Number(q.effective_complexity_tier ?? q.complexity_tier);
+            const complexitySource = String(q.effective_complexity_source || q.complexity_source || '').trim();
+            const complexitySourceLabels = {
+                manual: '教师显式确认', rubric_ai: '依据结构 rubric 评估',
+                legacy_mapped: '旧难度字段映射', provenance_prior: '来源先验推断',
+                stem_only: '仅依据题干推断', unknown: '来源未确认'
+            };
+            const complexitySourceLabel = complexitySourceLabels[complexitySource] || '来源未确认';
+            const complexityBadge = Number.isInteger(complexityTier) && complexityTier >= 1 && complexityTier <= 4
+                ? `<span class="paper-complexity-provenance ${complexitySource === 'manual' ? 'is-confirmed' : complexitySource === 'rubric_ai' ? 'is-assessed' : 'is-inferred'}" title="${escapeHtml(complexitySourceLabel)}" aria-label="复杂度 T${complexityTier}，${escapeHtml(complexitySourceLabel)}">${complexitySource === 'manual' ? '实线' : complexitySource === 'rubric_ai' ? 'rubric' : '虚线'} T${complexityTier}</span>` : '';
             const usageCount = q.usage_count || 0;
             const questionSource = typeof q.source === 'string' ? q.source.trim() : '';
             const examLabel = typeof window.examTypeLabel === 'function'
@@ -2739,6 +3208,7 @@
 
                     <div class="paper-resource-meta">
                         ${diffTag}
+                        ${complexityBadge}
                         <span class="paper-resource-category" title="${escapeHtml(primaryPath)}">${escapeHtml(primaryPath)}</span>
                         <span class="paper-resource-exam-type" title="真题类型">${escapeHtml(examLabel)}</span>
                         ${additionalPathBadges}

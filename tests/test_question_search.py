@@ -239,6 +239,8 @@ def test_search_rules_filter_before_pagination_and_compose_with_quick_search(iso
 
 def test_topic_filter_uses_exact_reusable_labels_and_lists_course_topics(isolated_app):
     isolated_app(r'''
+        from qsmith.questions.question_search import apply_question_topic_filter as exact_topic_filter
+
         first = seed_question(10)
         second = seed_question(20)
         third = seed_question(30)
@@ -247,12 +249,20 @@ def test_topic_filter_uses_exact_reusable_labels_and_lists_course_topics(isolate
         third.tags = '传送带问题'
         db.commit()
 
+        assert {q.id for q in exact_topic_filter(db.query(Question), '动态平衡').all()} == {10, 20}
+        assert {q.id for q in exact_topic_filter(db.query(Question), '传送带问题').all()} == {20, 30}
+        assert exact_topic_filter(db.query(Question), '动态').count() == 0
+        with pytest.raises(ValueError):
+            exact_topic_filter(db.query(Question), '动态平衡,传送带问题')
+
         assert {item['id'] for item in get('/api/questions', topic='动态平衡', page=1)['items']} == {10, 20}
         assert {item['id'] for item in get('/api/questions', topic='传送带问题', page=1)['items']} == {20, 30}
-        assert get('/api/questions', topic='动态', page=1)['total'] == 0
         assert client.get('/api/questions', params={'topic': '动态平衡,传送带问题', 'page': 1}).status_code == 400
 
         topics = client.get('/api/question-topics').json()
-        assert topics['total'] == 3
-        assert set(topics['topics']) == {'动态平衡', '相似三角形法', '传送带问题'}
+        catalog_names = {item['name'] for item in topics['items'] if item['source'] == 'catalog'}
+        custom_names = {item['name'] for item in topics['items'] if item['source'] == 'question_tag'}
+        assert '集合运算与含参关系' in catalog_names
+        assert custom_names == {'动态平衡', '相似三角形法', '传送带问题'}
+        assert topics['total'] == len(topics['items']) == len(topics['topics'])
     ''')

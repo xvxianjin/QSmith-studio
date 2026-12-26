@@ -264,6 +264,50 @@ def test_api_questions_crud(client):
     assert len(response.json()) == 0
 
 
+def test_math_classification_annotation_saves_suggestions_and_preserves_manual_tier(client, db_session):
+    import json
+    from qsmith.storage.database import Question, QuestionTeachingFacet
+
+    headers = {"X-Local-Token": LOCAL_TOKEN}
+    rubric = {
+        "reasoning_depth": 2, "calc_load": 0, "synthesis_span": 0,
+        "condition_opacity": 0, "basis": "stem_only",
+    }
+    facets = [{
+        "facet_type": "core", "content": "考查函数定义域",
+        "evidence_source": "content", "evidence_quote": "求函数的定义域",
+        "confidence": None,
+    }]
+    payload = {
+        "content": "求函数的定义域", "question_type": "detailed_answer",
+        "difficulty": "normal", "answer_markdown": "", "review": "",
+        "complexity_rubric_json": json.dumps(rubric), "complexity_tier": "3",
+        "complexity_source": "rubric_ai", "facets": json.dumps(facets),
+        "knowledge_points": "[]", "sub_knowledge": "[]", "image_paths": "[]",
+    }
+    invalid = dict(payload)
+    invalid.pop("complexity_rubric_json")
+    rejected = client.post("/api/questions", data=invalid, headers=headers)
+    assert rejected.status_code == 400
+    created = client.post("/api/questions", data=payload, headers=headers)
+    assert created.status_code == 200, created.text
+    question_id = created.json()["question"]["id"]
+    row = db_session.get(Question, question_id)
+    assert row.complexity_tier == 3 and row.complexity_source == "rubric_ai"
+    saved_facet = db_session.query(QuestionTeachingFacet).filter_by(question_id=question_id).one()
+    assert saved_facet.status == "suggested"
+
+    row.complexity_tier = 4
+    row.complexity_source = "manual"
+    db_session.commit()
+    update = dict(payload, complexity_tier="1", content="求函数的定义域")
+    changed = client.put(f"/api/questions/{question_id}", data=update, headers=headers)
+    assert changed.status_code == 200, changed.text
+    db_session.expire_all()
+    row = db_session.get(Question, question_id)
+    assert row.complexity_tier == 4 and row.complexity_source == "manual"
+
+
 def test_questions_support_bounded_server_pagination_without_breaking_legacy_array(
     client, db_session
 ):

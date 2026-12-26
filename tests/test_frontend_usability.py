@@ -2612,6 +2612,8 @@ const questionsMap = Object.fromEntries(cart.map(item => [item.id, {
   source: item.id === 16 ? sourceAttack : item.id === 22 ? longSource : '   ',
   question_type: 'single_choice',
   difficulty: 'easy',
+  complexity_tier: item.id === 16 ? 2 : item.id === 22 ? 3 : null,
+  complexity_source: item.id === 16 ? 'manual' : item.id === 22 ? 'rubric_ai' : 'unknown',
   usage_count: 0,
   has_answer: false
 }]));
@@ -2672,6 +2674,10 @@ if ((html.match(/class="paper-resource-source"/g) || []).length !== 2 ||
     !html.includes(`data-tooltip="${escapeHtml(sourceAttack)}" data-tooltip-variant="paper-source"`) ||
     !html.includes(`data-tooltip="${escapeHtml(longSource)}"`) || html.includes('<img src=x')) {
   throw new Error('selected sources must display safely, retain full tooltips, and hide blank values');
+}
+if (!html.includes('实线 T2') || !html.includes('rubric T3') ||
+    !html.includes('is-confirmed') || !html.includes('is-assessed')) {
+  throw new Error('complexity badges must distinguish manually confirmed and rubric-assessed tiers');
 }
 if (window.PaperStore.streamPagination.selected.page !== 2) {
   throw new Error('selected page was not clamped to the last page');
@@ -2739,6 +2745,21 @@ def test_paper_source_information_is_ellipsized_and_outside_the_printed_canvas()
     for declaration in ('text-overflow: ellipsis', 'white-space: nowrap', 'overflow: hidden'):
         assert declaration in rule.group(1)
     assert re.search(r'@media print\s*\{\s*#paperQuestionStream \.paper-resource-source\s*\{\s*display: none !important;', css)
+
+
+def test_custom_blueprint_editor_is_course_scoped_and_submits_validated_matrix():
+    paper_source = _read(STATIC_JS_DIR / "paper.js")
+    blueprint_source = _read(PROJECT_ROOT / "qsmith" / "papers" / "paper_blueprint.py")
+    assert 'qsmith.custom-paper-blueprints.v1.' in paper_source
+    assert 'data-blueprint-type=' in paper_source and 'data-blueprint-tier=' in paper_source
+    assert 'window.savePaperBlueprintEditor' in paper_source
+    assert "{blueprint: selectedBlueprint.blueprint}" in paper_source
+    for boundary in (
+        'total_slots > 100', 'allowed_types =', 'allowed_roles =',
+        'target_tier', 'max_per_topic',
+    ):
+        assert boundary in blueprint_source
+    assert 'paper-blueprint-table-wrap { max-width: 100%; overflow-x: auto; }' in _read(CSS_PATH)
 
 
 def test_paper_cart_actions_reject_changed_hydration_snapshot_and_are_single_flight():

@@ -229,9 +229,14 @@ def ai_classify(content: str=_core.Form(...), answer_markdown: str=_core.Form(''
                 catalog_semantics=catalog_semantics,
                 image_evidence_status=image_evidence_status,
             )
-        elif input_context.get('image_manifest'):
-            from qsmith.ai.prompts_business import build_classification_image_evidence_rule
-            system_instructions += build_classification_image_evidence_rule()
+        else:
+            if course['subject'] == 'math':
+                from qsmith.ai.math_annotation import build_math_annotation_prompt
+                image_evidence_status = _core.classification_image_evidence_status(input_context)
+                system_instructions += build_math_annotation_prompt(image_evidence_status=image_evidence_status)
+            if input_context.get('image_manifest'):
+                from qsmith.ai.prompts_business import build_classification_image_evidence_rule
+                system_instructions += build_classification_image_evidence_rule()
         started = _core.time.monotonic()
         data = {'model': model_name, 'messages': [{'role': 'system', 'content': system_instructions}, user_message], 'response_format': {'type': 'json_object'}, 'temperature': 0.2, 'max_tokens': classify_policy.output_tokens}
         data = _core.apply_model_thinking_policy(data, provider=provider, task='classify', thinking_enabled=classify_policy.thinking_enabled)
@@ -294,6 +299,18 @@ def ai_classify(content: str=_core.Form(...), answer_markdown: str=_core.Form(''
             response_payload['facets'] = question_input['facets']
             response_payload['annotation_diagnostics'] = question_input['annotation_diagnostics']
             response_payload['annotation_state'] = question_input['annotation_state']
+        elif course['subject'] == 'math':
+            from qsmith.ai.math_annotation import normalize_math_annotation
+            annotation = normalize_math_annotation(
+                result, content=content,
+                answer_markdown=question_input['answer_markdown'],
+                review_markdown=question_input['review_markdown'],
+                image_evidence_status=image_evidence_status,
+            )
+            response_payload.update(annotation)
+            response_payload['knowledge_point_warnings'] = warnings + [
+                item['message'] for item in annotation['annotation_diagnostics']
+            ]
         return response_payload
     except _core.HTTPException as exc:
         return _core.JSONResponse(content={'status': 'error', 'message': str(exc.detail)}, status_code=exc.status_code)

@@ -935,6 +935,7 @@
                     }
                     resetRelatedQuestionPicker();
                     EditorState.useQuestion(fullItem);
+                    hydrateEditorClassificationComplexity(fullItem);
                     document.getElementById('editorTitle').textContent = `编辑${window.QSmithCourse ? window.QSmithCourse.questionLabel() : '数学题'}`;
 
                     // Clear previous OCR state only after the question switch commits.
@@ -1248,6 +1249,7 @@
                 formData.append('category_knowledge', knowledge);
                 formData.append('sub_knowledge', JSON.stringify(subKnowledge));
                 formData.append('knowledge_points', JSON.stringify(knowledgePoints));
+                appendEditorMathClassificationAnnotation(formData);
                 if (curriculumVersion) formData.append('expected_version_code', curriculumVersion);
                 formData.append('difficulty', difficulty);
                 formData.append('source', source);
@@ -1421,6 +1423,7 @@
                             window.QuestionReferenceState.hydrate(data.question);
                         }
                         if (editorSessionStillCurrent) {
+                            hydrateEditorClassificationComplexity(data.question);
                             updateEditorReferencePreviews();
                             refreshRelatedDropdown(relatedQuestionId, { expectedValue: relatedQuestionId });
                             if (typeof window.setQuestionDetailEditAvailability === 'function') {
@@ -1469,6 +1472,67 @@
         let classifyRequestController = null;
         let classifyRefineInFlight = false;
         let classifyRefineLockedControls = [];
+
+        let editorClassificationAnnotation = null;
+        let editorClassificationComplexity = null;
+
+        function hydrateEditorClassificationComplexity(question) {
+            editorClassificationAnnotation = null;
+            editorClassificationComplexity = {
+                session: EditorState.snapshot(), source: question?.complexity_source || 'unknown'
+            };
+        }
+
+        function mathClassificationSource(content, answer, review) {
+            return JSON.stringify([String(content || ''), String(answer || ''), String(review || ''),
+                window.QSmithCourse?.params?.().course_id || 'cn_hs_math', window.activeCurriculumVersion || '']);
+        }
+
+        function currentEditorMathClassificationSource() {
+            return mathClassificationSource(document.getElementById('editContent')?.value,
+                document.getElementById('editAnswerMarkdown')?.value, document.getElementById('editReview')?.value);
+        }
+
+        function captureMathClassificationAnnotation(data, sourceSnapshot) {
+            const course = data?.course_id || window.QSmithCourse?.params?.().course_id || 'cn_hs_math';
+            if (course !== 'cn_hs_math') return null;
+            let rubric = data?.complexity_rubric_json;
+            if (typeof rubric === 'string') {
+                try { rubric = JSON.parse(rubric); } catch (_) { rubric = null; }
+            }
+            const validRubric = rubric && typeof rubric === 'object' && !Array.isArray(rubric)
+                && ['reasoning_depth', 'calc_load', 'synthesis_span', 'condition_opacity']
+                    .every(axis => Number.isInteger(rubric[axis]) && rubric[axis] >= 0 && rubric[axis] <= 2)
+                && ['with_answer', 'stem_only'].includes(rubric.basis)
+                && data.complexity_source === 'rubric_ai'
+                && Number.isInteger(data.complexity_tier) && data.complexity_tier >= 1 && data.complexity_tier <= 4;
+            const facets = Array.isArray(data?.facets) ? data.facets : [];
+            if (!facets.length && !validRubric) return null;
+            return {sourceSnapshot, facets: JSON.parse(JSON.stringify(facets)),
+                ...(validRubric ? {complexity_rubric_json: {...rubric},
+                    complexity_tier: data.complexity_tier, complexity_source: 'rubric_ai'} : {})};
+        }
+
+        function appendMathClassificationAnnotation(formData, annotation, sourceSnapshot, complexitySource) {
+            if (!annotation || annotation.sourceSnapshot !== sourceSnapshot) return;
+            if (Array.isArray(annotation.facets) && annotation.facets.length) {
+                formData.append('facets', JSON.stringify(annotation.facets));
+            }
+            // The server must also enforce manual precedence against its current row.
+            if (complexitySource !== 'manual' && annotation.complexity_source === 'rubric_ai') {
+                formData.append('complexity_rubric_json', JSON.stringify(annotation.complexity_rubric_json));
+                formData.append('complexity_tier', String(annotation.complexity_tier));
+                formData.append('complexity_source', 'rubric_ai');
+            }
+        }
+
+        function appendEditorMathClassificationAnnotation(formData) {
+            if (!editorClassificationAnnotation || !EditorState.isCurrent(editorClassificationAnnotation.session)) return;
+            const source = editorClassificationComplexity && EditorState.isCurrent(editorClassificationComplexity.session)
+                ? editorClassificationComplexity.source : 'unknown';
+            appendMathClassificationAnnotation(formData, editorClassificationAnnotation,
+                currentEditorMathClassificationSource(), source);
+        }
 
         function captureAIClassifyContext() {
             const fields = ['editContent', 'editAnswerMarkdown', 'editReview', 'editQType',
@@ -1999,6 +2063,10 @@
                 qtypeSelect.value = temporaryClassifyQuestionType;
                 qtypeSelect.dispatchEvent(new Event('change', { bubbles: true }));
             }
+
+            const annotation = captureMathClassificationAnnotation(temporaryClassifyData,
+                currentEditorMathClassificationSource());
+            editorClassificationAnnotation = annotation ? {...annotation, session: EditorState.snapshot()} : null;
             
             closeClassifyModal();
             showToast('教材主分类、附加章节、题型及所选知识点已应用。');
@@ -2440,6 +2508,26 @@
                         renderParsedCardSubKnowledge(card, q, index);
                     }
                     const pointCount = mergeParsedClassificationKnowledgePoints(q, data.knowledge_points);
+                    const isMathClassification = (data.course_id || window.QSmithCourse?.params?.().course_id
+                        || 'cn_hs_math') === 'cn_hs_math';
+                    const rubric = isMathClassification ? data.complexity_rubric_json : null;
+                    const validMathRubric = rubric && typeof rubric === 'object' && !Array.isArray(rubric)
+                        && ['reasoning_depth', 'calc_load', 'synthesis_span', 'condition_opacity']
+                            .every(axis => Number.isInteger(rubric[axis]) && rubric[axis] >= 0 && rubric[axis] <= 2)
+                        && ['with_answer', 'stem_only'].includes(rubric.basis)
+                        && data.complexity_source === 'rubric_ai'
+                        && Number.isInteger(data.complexity_tier) && data.complexity_tier >= 1 && data.complexity_tier <= 4;
+                    const annotationFacets = isMathClassification && Array.isArray(data.facets) ? data.facets : [];
+                    if (annotationFacets.length || validMathRubric) {
+                        q.classification_annotation = {
+                            sourceSnapshot: JSON.stringify([content, answer, String(q.review || ''),
+                                window.QSmithCourse?.params?.().course_id || 'cn_hs_math',
+                                window.activeCurriculumVersion || '']),
+                            facets: JSON.parse(JSON.stringify(annotationFacets)),
+                            ...(validMathRubric ? {complexity_rubric_json: {...rubric},
+                                complexity_tier: data.complexity_tier, complexity_source: 'rubric_ai'} : {})
+                        };
+                    } else delete q.classification_annotation;
                     renderParsedKnowledgePoints(card, q, index);
                     if (q.classification_review) {
                         updateParsedClassificationReview(index);
@@ -9025,6 +9113,8 @@
                 formData.append('figure_align_custom', String(q.figure_align_custom === true));
                 formData.append('review', String(q.review || ''));
                 formData.append('knowledge_points', JSON.stringify(KnowledgePointState.normalize(q.knowledge_points)));
+                appendMathClassificationAnnotation(formData, q.classification_annotation,
+                    mathClassificationSource(content, answer_markdown, String(q.review || '')), q.complexity_source);
                 const parsedContentTikzAssets = safePersistedTikzAssets(q.content_tikz_assets);
                 const parsedAnswerTikzAssets = safePersistedTikzAssets(q.answer_tikz_assets);
                 const firstContentTikzAsset = parsedContentTikzAssets[0] || null;

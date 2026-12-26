@@ -9,17 +9,17 @@ from sqlalchemy.orm import Session
 from qsmith.questions.question_annotations import (
     AnnotationValidationError, POLICY_VERSION, annotation_stale_reasons,
     catalog_digest, normalize_external_review, proposal_digest,
-    source_fingerprint, validate_independent_review,
+    source_fingerprint, validate_independent_review, validate_annotation_payload,
 )
 from qsmith.questions.question_annotation_batch import (
-    assemble_proposals, bind_review,
+    apply_proposals, assemble_proposals, bind_review,
 )
 from qsmith.questions.question_annotation_service import (
     apply_reviewed_annotation, build_image_manifest, prepare_annotation_state,
     save_suggested_facets,
 )
 from qsmith.storage.database import (
-    Base, KnowledgePoint, Question, QuestionAnnotationState,
+    Base, KnowledgePoint, Question, QuestionAnnotationState, QuestionDerivedProfile,
     QuestionKnowledgePoint, QuestionTeachingFacet,
 )
 
@@ -415,3 +415,155 @@ def test_ingestion_empty_and_missing_image_are_distinct(annotation_db):
     question.image_paths = ["static/uploads/missing.png"]
     result = save_suggested_facets(db, question, [], uploads_dir=uploads)
     assert result["state"] == "needs_evidence"
+
+
+def _rubric(**changes):
+    return {
+        "reasoning_depth": 2, "calc_load": 1, "synthesis_span": 1,
+        "condition_opacity": 0, "basis": "with_answer", **changes,
+    }
+
+
+def test_optional_rubric_applies_and_derived_rolls_back_with_annotations(annotation_db):
+    db, question, uploads = annotation_db
+    proposal = {**_proposal(db, question, uploads), "complexity_rubric": _rubric()}
+    db.commit()
+    result = apply_reviewed_annotation(db, proposal, _review(proposal), uploads_dir=uploads)
+    assert result["applied"] is True
+    assert question.complexity_rubric == _rubric()
+    assert (question.complexity_tier, question.complexity_source) == (3, "rubric_ai")
+    profile = db.get(QuestionDerivedProfile, question.id)
+    assert (profile.effective_tier, profile.effective_tier_source, profile.calc_load) == (3, "rubric_ai", 1)
+    assert apply_reviewed_annotation(db, proposal, _review(proposal), uploads_dir=uploads)["applied"] is False
+    db.rollback()
+    assert question.complexity_rubric == {}
+    assert (question.complexity_tier, question.complexity_source) == (None, "unknown")
+    assert db.get(QuestionDerivedProfile, question.id) is None
+    assert db.scalar(select(QuestionTeachingFacet)) is None
+    assert db.get(QuestionAnnotationState, question.id).state == "pending"
+
+
+def test_legacy_proposal_preserves_existing_complexity(annotation_db):
+    db, question, uploads = annotation_db
+    question.complexity_rubric = _rubric(calc_load=2)
+    question.complexity_tier = 4
+    question.complexity_source = "rubric_ai"
+    proposal = _proposal(db, question, uploads)
+    assert "complexity_rubric" not in proposal
+    apply_reviewed_annotation(db, proposal, _review(proposal), uploads_dir=uploads)
+    assert question.complexity_rubric == _rubric(calc_load=2)
+    assert (question.complexity_tier, question.complexity_source) == (4, "rubric_ai")
+
+
+@pytest.mark.parametrize("tier", [None, 1, 4])
+def test_manual_complexity_survives_even_with_stale_identity_map(annotation_db, tier):
+    db, question, uploads = annotation_db
+    proposal = {**_proposal(db, question, uploads), "complexity_rubric": _rubric()}
+    db.commit()
+    question_id = question.id
+    # Cache the old values, then model a teacher update in another transaction.
+    assert question.complexity_source == "unknown"
+    with db.bind.begin() as connection:
+        connection.execute(Question.__table__.update().where(Question.id == question_id).values(
+            complexity_source="manual", complexity_tier=tier,
+            complexity_rubric_json=json.dumps(_rubric(reasoning_depth=0)),
+        ))
+    apply_reviewed_annotation(db, proposal, _review(proposal), uploads_dir=uploads)
+    db.commit()
+    assert question.complexity_source == "manual"
+    assert question.complexity_tier == tier
+    assert question.complexity_rubric == _rubric(reasoning_depth=0)
+    if tier is not None:
+        profile = db.get(QuestionDerivedProfile, question_id)
+        assert (profile.effective_tier, profile.effective_tier_source) == (tier, "manual")
+
+
+@pytest.mark.parametrize("rubric", [
+    None, {}, [], "{}", {"reasoning_depth": 1},
+    _rubric(reasoning_depth=None), _rubric(calc_load=True),
+    _rubric(synthesis_span=3), _rubric(condition_opacity=1.0),
+    _rubric(basis="invented"), _rubric(extra="ignored?"),
+])
+def test_explicit_invalid_rubric_is_rejected_before_annotation_writes(annotation_db, rubric):
+    db, question, uploads = annotation_db
+    proposal = {**_proposal(db, question, uploads), "complexity_rubric": rubric}
+    with pytest.raises(AnnotationValidationError) as error:
+        apply_reviewed_annotation(db, proposal, _review(proposal), uploads_dir=uploads)
+    assert error.value.code == "invalid_complexity_rubric"
+    assert db.scalar(select(QuestionTeachingFacet)) is None
+    assert question.complexity_source == "unknown"
+
+
+@pytest.mark.parametrize("field", [
+    "reasoning_depth", "calc_load", "synthesis_span", "condition_opacity", "basis", "remove",
+])
+def test_review_digest_binds_every_rubric_field(annotation_db, field):
+    db, question, uploads = annotation_db
+    proposal = {**_proposal(db, question, uploads), "complexity_rubric": _rubric()}
+    review = _review(proposal)
+    if field == "remove":
+        del proposal["complexity_rubric"]
+    else:
+        proposal["complexity_rubric"][field] = "stem_only" if field == "basis" else 0 if field == "reasoning_depth" else 2
+    with pytest.raises(AnnotationValidationError, match="proposal_changed"):
+        apply_reviewed_annotation(db, proposal, review, uploads_dir=uploads)
+
+
+def test_raw_rubric_is_preserved_before_review_and_validated(annotation_db):
+    db, question, uploads = annotation_db
+    raw = {"question_id": question.id, "annotator_id": "annotator-a", "complexity_rubric": _rubric()}
+    proposal = assemble_proposals(db, [raw], batch_id="b", uploads_dir=uploads)[0]
+    assert proposal["complexity_rubric"] == raw["complexity_rubric"]
+    assert proposal["complexity_rubric"] is not raw["complexity_rubric"]
+    validate_annotation_payload(proposal, {"id": question.id, "course_id": question.course_id}, [])
+    review = bind_review(proposal, reviewer_id="reviewer-b")
+    assert apply_reviewed_annotation(db, proposal, review, uploads_dir=uploads)["applied"] is True
+    with pytest.raises(AnnotationValidationError, match="invalid_complexity_rubric"):
+        assemble_proposals(db, [{**raw, "complexity_rubric": {}}], batch_id="b", uploads_dir=uploads)
+
+
+def test_null_rubric_basis_is_normalized_as_optional(annotation_db):
+    db, question, uploads = annotation_db
+    proposal = {**_proposal(db, question, uploads), "complexity_rubric": _rubric(basis=None)}
+    result = apply_reviewed_annotation(db, proposal, _review(proposal), uploads_dir=uploads)
+    assert result["applied"] is True
+    assert question.complexity_rubric == {key: value for key, value in _rubric().items() if key != "basis"}
+
+
+def test_rubric_failure_rolls_back_entire_batch(annotation_db):
+    db, first, uploads = annotation_db
+    second = Question(content="Synthetic second question", course_id="cn_hs_physics")
+    db.add(second)
+    first_proposal = {**_proposal(db, first, uploads), "complexity_rubric": _rubric()}
+    second_proposal = {**_proposal(db, second, uploads), "complexity_rubric": {}}
+    db.commit()
+    results, all_ok = apply_proposals(db, [
+        (proposal, _review(proposal)) for proposal in (first_proposal, second_proposal)
+    ], uploads_dir=uploads)
+    assert all_ok is False
+    assert results[0]["applied"] is True
+    assert results[1]["error"]["code"] == "invalid_complexity_rubric"
+    db.rollback()
+    assert first.complexity_rubric == {}
+    assert db.scalar(select(QuestionDerivedProfile)) is None
+    assert db.scalar(select(QuestionTeachingFacet)) is None
+    assert all(state.state == "pending" for state in db.scalars(select(QuestionAnnotationState)))
+
+
+def test_derived_sync_failure_rolls_back_rubric_and_review(annotation_db, monkeypatch):
+    db, question, uploads = annotation_db
+    proposal = {**_proposal(db, question, uploads), "complexity_rubric": _rubric()}
+    db.commit()
+    from qsmith.questions import derived_profile
+
+    def fail(*args, **kwargs):
+        raise RuntimeError("injected derived failure")
+
+    monkeypatch.setattr(derived_profile, "sync_question_derived_profile", fail)
+    with pytest.raises(RuntimeError, match="injected derived failure"):
+        apply_reviewed_annotation(db, proposal, _review(proposal), uploads_dir=uploads)
+    db.rollback()
+    assert question.complexity_rubric == {}
+    assert question.complexity_source == "unknown"
+    assert db.scalar(select(QuestionTeachingFacet)) is None
+    assert db.get(QuestionAnnotationState, question.id).state == "pending"

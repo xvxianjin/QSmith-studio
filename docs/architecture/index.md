@@ -9,6 +9,7 @@
 - 哪些依赖方向禁止、循环怎么判：[依赖方向与反向禁止](dependencies.md)。
 - 路径、版本、课程资源以谁为准：[单一来源](sources-of-truth.md)。
 - 哪些文件能进 Git、哪些能进便携包：[发布与隐私边界](release-privacy.md)。
+- 知识分层、复杂度标定、派生索引与智能组卷规范：[knowledge-retrieval-assembly.md](knowledge-retrieval-assembly.md)。
 - 治理检查怎么跑、输出怎么读：[治理检查用法](governance.md)。
 
 ## 与 AGENTS.md 的分工

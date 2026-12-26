@@ -20,7 +20,7 @@ from qsmith.paths import SCHEMA_SNAPSHOT_DIR
 from qsmith.curriculum.sub_knowledge import normalize_sub_knowledge
 
 
-LATEST_SCHEMA_VERSION = 19
+LATEST_SCHEMA_VERSION = 20
 LEGACY_REQUIRED_TABLES = {
     "questions",
     "question_curriculums",
@@ -29,8 +29,9 @@ LEGACY_REQUIRED_TABLES = {
 }
 KNOWLEDGE_POINT_TABLES = {"knowledge_points", "knowledge_point_curriculums", "question_knowledge_points"}
 ANNOTATION_TABLES = {"question_annotation_states", "question_teaching_facets"}
+DERIVED_PROFILE_TABLES = {"question_derived_profile", "question_derived_topics"}
 QUESTION_REFERENCE_TABLES = {"question_source_labels", "question_references"}
-REQUIRED_TABLES = LEGACY_REQUIRED_TABLES | {"question_fingerprints", "question_sub_knowledge", "document_import_receipts", "library_import_receipts"} | KNOWLEDGE_POINT_TABLES | QUESTION_REFERENCE_TABLES | ANNOTATION_TABLES
+REQUIRED_TABLES = LEGACY_REQUIRED_TABLES | {"question_fingerprints", "question_sub_knowledge", "document_import_receipts", "library_import_receipts"} | KNOWLEDGE_POINT_TABLES | QUESTION_REFERENCE_TABLES | ANNOTATION_TABLES | DERIVED_PROFILE_TABLES
 
 V6_QUESTION_FINGERPRINT_COLUMNS = {
     "question_id",
@@ -841,6 +842,89 @@ def _validate_annotation_schema(connection) -> None:
         raise RuntimeError("教学标注审核身份异常")
 
 
+def _ensure_profile_schema_v20(connection) -> dict[str, int]:
+    """Add v20 nullable complexity/role columns, derived tables, and FTS5."""
+    from qsmith.storage.database import QuestionDerivedProfile, QuestionDerivedTopic
+    from qsmith.questions.fts_search import ensure_fts_table
+
+    columns = {
+        row[1] for row in connection.exec_driver_sql('PRAGMA table_info("questions")').fetchall()
+    }
+    additions = {
+        "complexity_tier": (
+            "INTEGER CHECK(complexity_tier IS NULL OR "
+            "(complexity_tier >= 1 AND complexity_tier <= 4))"
+        ),
+        "complexity_source": "VARCHAR(20) NOT NULL DEFAULT 'unknown'",
+        "complexity_rubric_json": "TEXT NOT NULL DEFAULT '{}'",
+        "pedagogical_roles_json": "TEXT NOT NULL DEFAULT '[]'",
+    }
+    stats: dict[str, int] = {}
+    for column, definition in additions.items():
+        added = column not in columns
+        if added:
+            connection.exec_driver_sql(
+                f"ALTER TABLE questions ADD COLUMN {column} {definition}"
+            )
+        stats[f"added_questions_{column}"] = int(added)
+    connection.exec_driver_sql(
+        "CREATE INDEX IF NOT EXISTS ix_questions_complexity_tier "
+        "ON questions (complexity_tier)"
+    )
+    existing = set(inspect(connection).get_table_names())
+    for model in (QuestionDerivedProfile, QuestionDerivedTopic):
+        stats[f"added_{model.__tablename__}"] = int(model.__tablename__ not in existing)
+        model.__table__.create(bind=connection, checkfirst=True)
+    ensure_fts_table(connection)
+    _validate_profile_schema_v20(connection)
+    return stats
+
+
+def _validate_profile_schema_v20(connection) -> None:
+    """Verify v20 complexity/role columns, derived tables, indexes, and FTS5."""
+    from qsmith.storage.database import QuestionDerivedProfile, QuestionDerivedTopic
+
+    inspector = inspect(connection)
+    q_cols = {
+        row[1]: row for row in connection.exec_driver_sql('PRAGMA table_info("questions")').fetchall()
+    }
+    for col in (
+        "complexity_tier", "complexity_source",
+        "complexity_rubric_json", "pedagogical_roles_json",
+    ):
+        if col not in q_cols:
+            raise RuntimeError(f"题目表缺少 v20 字段: {col}")
+    bad_tier = connection.exec_driver_sql(
+        "SELECT id FROM questions WHERE complexity_tier IS NOT NULL AND "
+        "(typeof(complexity_tier) != 'integer' OR complexity_tier < 1 OR complexity_tier > 4) LIMIT 1"
+    ).first()
+    if bad_tier:
+        raise RuntimeError("questions.complexity_tier 包含无效值")
+    q_indexes = {row[1] for row in connection.exec_driver_sql('PRAGMA index_list("questions")').fetchall()}
+    if not any(
+        [r[2] for r in connection.exec_driver_sql(f'PRAGMA index_info("{name}")').fetchall()] == ["complexity_tier"]
+        for name in q_indexes
+    ):
+        raise RuntimeError("questions.complexity_tier 索引缺失")
+    for model in (QuestionDerivedProfile, QuestionDerivedTopic):
+        table = model.__tablename__
+        info = {row[1]: row for row in connection.exec_driver_sql(f'PRAGMA table_info("{table}")')}
+        columns = {column.name: column for column in model.__table__.columns}
+        if set(info) != set(columns):
+            raise RuntimeError(f"派生索引表 {table} 缺少字段")
+        indexes = {
+            tuple(index["column_names"]) for index in inspector.get_indexes(table)
+            if not index.get("dialect_options", {}).get("sqlite_where")
+        }
+        if any(tuple(column.name for column in index.columns) not in indexes for index in model.__table__.indexes):
+            raise RuntimeError(f"派生索引表 {table} 缺少索引")
+    fts_row = connection.exec_driver_sql(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name='question_fts'"
+    ).fetchone()
+    if fts_row is None:
+        raise RuntimeError("全文索引表 question_fts 缺失")
+
+
 def _ensure_document_import_receipts(connection) -> dict[str, int]:
     from qsmith.storage.database import DocumentImportReceipt
     missing = DocumentImportReceipt.__tablename__ not in set(inspect(connection).get_table_names())
@@ -1262,6 +1346,7 @@ def _rebuild_relationship_tables(engine: Engine) -> dict[str, int]:
                 raise RuntimeError(f"迁移后仍存在外键异常: {violations[:5]}")
 
             annotation_stats = _ensure_annotation_schema(connection)
+            profile_stats = _ensure_profile_schema_v20(connection)
             connection.exec_driver_sql(f"PRAGMA user_version={LATEST_SCHEMA_VERSION}")
             connection.exec_driver_sql("COMMIT")
             transaction_started = False
@@ -1277,6 +1362,7 @@ def _rebuild_relationship_tables(engine: Engine) -> dict[str, int]:
                 **knowledge_point_stats,
                 **question_reference_stats,
                 **annotation_stats,
+                **profile_stats,
                 **question_order_stats,
             }
         except Exception:
@@ -1315,6 +1401,7 @@ def _upgrade_derived_schema(engine: Engine) -> dict[str, int]:
             _validate_exam_type_schema(connection)
             _validate_course_schema(connection)
             stats.update(_ensure_annotation_schema(connection))
+            stats.update(_ensure_profile_schema_v20(connection))
             connection.exec_driver_sql(f"PRAGMA user_version={LATEST_SCHEMA_VERSION}")
             connection.exec_driver_sql("COMMIT")
             transaction_started = False
@@ -1393,6 +1480,7 @@ def _upgrade_v6_or_v7_fingerprint_schema(
             _validate_figure_layout_schema(connection)
             _validate_course_schema(connection)
             annotation_stats = _ensure_annotation_schema(connection)
+            profile_stats = _ensure_profile_schema_v20(connection)
             connection.exec_driver_sql(f"PRAGMA user_version={LATEST_SCHEMA_VERSION}")
             connection.exec_driver_sql("COMMIT")
             transaction_started = False
@@ -1407,6 +1495,7 @@ def _upgrade_v6_or_v7_fingerprint_schema(
                 **knowledge_point_stats,
                 **question_reference_stats,
                 **annotation_stats,
+                **profile_stats,
                 **question_order_stats,
             }
         except Exception:
@@ -1444,6 +1533,7 @@ def migrate_database(
             _validate_library_import_receipts(connection)
             _validate_question_order_schema(connection)
             _validate_annotation_schema(connection)
+            _validate_profile_schema_v20(connection)
         return {"from_version": current, "to_version": current, "backup": None}
 
     if not table_names:

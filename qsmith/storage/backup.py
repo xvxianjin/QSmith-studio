@@ -90,6 +90,9 @@ def _backup_count_tables(schema_version: int) -> set[str]:
     if schema_version >= 19:
         from qsmith.storage.db_migrations import ANNOTATION_TABLES
         tables.update(ANNOTATION_TABLES)
+    if schema_version >= 20:
+        from qsmith.storage.db_migrations import DERIVED_PROFILE_TABLES
+        tables.update(DERIVED_PROFILE_TABLES)
     return tables
 
 

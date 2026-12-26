@@ -206,6 +206,49 @@ def test_agent_missing_ids_validation_and_bounded_requests(isolated_app):
     ''')
 
 
+def test_agent_assembly_endpoint_is_read_only_and_returns_solver_diagnostics(isolated_app):
+    isolated_app(r'''
+        before = fingerprint()
+        blueprints = client.get('/api/agent/paper-blueprints').json()
+        assert any(item['id'] == 'cn_hs_math_regular_final' for item in blueprints['items'])
+        response = client.post('/api/agent/assemble-candidates', json={
+            'blueprint_id': 'cn_hs_math_regular_final',
+            'candidate_limit': 1,
+            'excluded_ids': [7],
+        })
+        assert response.status_code == 200, response.text
+        payload = response.json()
+        assert payload['course_id'] == 'cn_hs_math'
+        assert payload['retrieval']['returned'] == 0
+        assert not payload['retrieval']['truncated']
+        assert payload['retrieval']['excluded_count'] == 1
+        assert payload['solution']['diagnostics']['requested'] == 19
+        assert payload['solution']['diagnostics']['filled'] == 0
+        custom = client.post('/api/agent/assemble-candidates', json={
+            'blueprint_id': 'custom_one_slot',
+            'blueprint': {
+                'id': 'custom_one_slot', 'course_id': 'cn_hs_math',
+                'title': '合成单题配方', 'paper_type': 'exam',
+                'sections': [{'question_type': 'single_choice', 'label': '单选题',
+                    'score': 5, 'slots': [{'target_tier': 2, 'required_roles': []}]}],
+                'role_minimums': {}, 'max_per_topic': 1,
+            },
+            'candidate_limit': 5,
+        })
+        assert custom.status_code == 200, custom.text
+        assert custom.json()['solution']['diagnostics']['requested'] == 1
+        assert custom.json()['blueprint']['id'] == 'custom_one_slot'
+        assert client.post('/api/agent/assemble-candidates', json={
+            'blueprint_id': 'cn_hs_math_regular_final',
+            'filters': {'page': 1},
+        }).status_code == 400
+        assert client.post('/api/agent/assemble-candidates', json={
+            'blueprint_id': 'cn_hs_physics_key_school_final',
+        }).status_code == 400
+        assert fingerprint() == before
+    ''')
+
+
 def test_detail_version_parameter_reads_mirror_without_switching_global_version(isolated_app):
     isolated_app(r'''
         db.execute("INSERT INTO question_curriculums(question_id,version_code,compulsory,chapter,knowledge) VALUES(7,'B','B册','B章','B节')")

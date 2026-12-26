@@ -54,3 +54,43 @@ def test_paper_sources_in_candidates_and_selection_stay_outside_exam(browser, wi
     browser.command("wait", "--fn", "PaperStore.filters.tab==='selected'&&!PaperStore.cartQuestionLoad.loading")
     assert browser.evaluate("document.querySelectorAll('#paperQuestionStream .paper-resource-source').length") == 1
     assert source not in browser.evaluate("document.getElementById('a4PaperPreviewSheet').textContent")
+
+
+@pytest.mark.parametrize("width,height", [(1440, 980), (375, 812)])
+def test_custom_blueprint_matrix_persists_and_reopens_without_horizontal_page_overflow(browser, width, height):
+    browser.command("reload")
+    browser.command("set", "viewport", str(width), str(height))
+    browser.command("wait", "--fn", "typeof window.renderPaperWorkspace==='function'")
+    browser.evaluate(r"""(async()=>{
+      PaperStore.isAiExpanded=true;
+      await renderPaperWorkspace();
+      await window.loadPaperBlueprints(true);
+      window.openPaperBlueprintEditor();
+      document.getElementById('paperBlueprintTitle').value='浏览器自定义配方';
+      document.querySelector('[data-blueprint-type="single_choice"][data-blueprint-tier="2"]').value='2';
+      document.querySelector('[data-blueprint-type="detailed_answer"][data-blueprint-tier="4"]').value='1';
+      document.querySelector('[data-blueprint-role="routine"]').value='1';
+      window.savePaperBlueprintEditor();
+      const id=PaperStore.aiBlueprintId;
+      PaperStore.aiBlueprintLoaded=false;
+      await window.loadPaperBlueprints(true);
+      if(!PaperStore.aiBlueprints.some(item=>item.id===id&&item.custom))throw Error('custom recipe was not reloaded');
+      window.openPaperBlueprintEditor();
+      return {id,selected:document.getElementById('paperAiBlueprint').value,
+        count:document.querySelector('[data-blueprint-type="single_choice"][data-blueprint-tier="2"]').value,
+        title:document.getElementById('paperBlueprintTitle').value,
+        overflow:document.documentElement.scrollWidth>innerWidth+1,
+        tableWidth:document.querySelector('.paper-blueprint-table-wrap').scrollWidth,
+        clientWidth:document.querySelector('.paper-blueprint-table-wrap').clientWidth};
+    })()""")
+    browser.command("wait", "--fn", "document.querySelector('#paperBlueprintTitle')?.value==='浏览器自定义配方'")
+    result = browser.evaluate("""(()=>({id:PaperStore.aiBlueprintId,selected:document.getElementById('paperAiBlueprint').value,
+      count:document.querySelector('[data-blueprint-type="single_choice"][data-blueprint-tier="2"]').value,
+      title:document.getElementById('paperBlueprintTitle').value,
+      overflow:document.documentElement.scrollWidth>innerWidth+1,
+      tableWidth:document.querySelector('.paper-blueprint-table-wrap').scrollWidth,
+      clientWidth:document.querySelector('.paper-blueprint-table-wrap').clientWidth}))()""")
+    assert result["id"] and result["selected"] == result["id"]
+    assert result["count"] == "2" and result["title"] == "浏览器自定义配方"
+    assert not result["overflow"]
+    assert result["tableWidth"] >= result["clientWidth"]

@@ -2,7 +2,7 @@
 
 ## 导出
 
-本包公开的模块是 `agent_reads`、`content_locks`、`question_duplicate_service`、`question_duplicates`、`question_queries`、`question_reads`、`question_references`、`question_search`、`source_review_focus`、`source_review_images`、`source_review_repair` 和 `source_review_results`。`question_topics` 是题库、组卷和 AI 选题共用的高中物理专题解析模块。包 `__init__.py` 不集中重导出这些模块，调用方使用完整模块路径，避免把 SQLAlchemy、AI 请求或图像依赖带进每次 import。
+本包公开的模块是 `agent_reads`、`complexity`、`content_locks`、`derived_profile`、`fts_search`、`inventory`、`question_cards`、`question_duplicate_service`、`question_duplicates`、`question_queries`、`question_reads`、`question_references`、`question_search`、`question_topics`、`source_profile`、`source_review_focus`、`source_review_images`、`source_review_repair` 和 `source_review_results`。`question_topics` 是四门课程（`cn_hs_math`、`cn_hs_physics`、`ap_physics_c_mechanics`、`ap_physics_c_em`）共用的静态专题透镜目录与解析模块。包 `__init__.py` 不集中重导出这些模块，调用方使用完整模块路径，避免把 SQLAlchemy、AI 请求或图像依赖带进每次 import。
 
 ## 读取边界
 
@@ -23,6 +23,15 @@
 - 题库、组卷候选和 AI 选题共用 `question_topics` 的课程内筛选。规范名、别名、至少三字的少字写法、单字近似错写和无目录命中后的标注回退使用同一解析结果；过滤在标签、知识点与教学标注之间取并集，不调用模型。响应中的 `topic_matches` 提供自动专题名与命中来源。
 - `content_locks` 只恢复受信公式锁，不匹配的锁保持原文；公式锁恢复、来源比较和知识点证据恢复的信任边界不得放宽。知识点证据恢复分支按需导入 `qsmith.ai.ai_knowledge_points`，不改变包 import 的副作用边界。
 - 课程范围继续由 `course_id`、`curriculum_id` 和教材 revision 校验；本包不把数学题借给其他课程，也不在读取时切换全局教材版本。
+
+## 结构复杂度、派生索引与库存投影
+
+- `complexity` 维护偶数四档结构复杂度 `T1..T4`（由 `reasoning_depth`、`calc_load`、`synthesis_span`、`condition_opacity` 四项 `0/1/2` 特征经 `L∞+L1` 确定性合成）与五维正交教学角色位掩码（`routine`、`pitfall`、`synthesis`、`novel_extension`、`experiment`）。派生优先级固定为 `manual > rubric_ai > provenance_prior > legacy_mapped > unknown`；`easy_error` 不强制映射为低难度档。
+- `source_profile` 在不改写原始 `Question.source` 的前提下提取年份、考试类型、层级、题位与改编标记；AP Physics C FRQ 保留 `source_slot_band='unknown'`。
+- `derived_profile` 与 `fts_search` 维护可随时丢弃重建的 `question_derived_profile`、`question_derived_topics` 和普通 CJK-Bigram FTS5 虚表 `question_fts`（≥3 字中文编译为有序短语，1 字中文回退 `LIKE`）。写入与删除入口在旧库缺少派生表或 FTS 表时安全跳过。
+- `inventory` 接收原始 SQLite 连接，供 `GET /api/questions/inventory` 与 `GET /api/agent/inventory` 共用同一套统计口径；当 `topic_catalog_digest` 不一致或索引缺失时，只读会话透明回退实时 SQL 计算并标记 `derived_index_stale: true`。
+- 库存响应的 `by_complexity_tier` 与 `by_role` 为课程、教材和主分类筛选下的计数投影，前端用作多选筛选项计数；它们不写回题目，也不把未知档位或推断来源伪装成人工确认。
+- `question_cards.project_compact_card` 是纯函数读时投影，生成 `profile="card"` 紧凑题卡，不向数据库持久化冗余题卡摘要列。
 
 ## 导入与兼容
 
@@ -47,6 +56,8 @@
 
 `proposal` 包含 `question_id`、`generation`、`course_id`、`source_fingerprint`、`catalog_digest`、`policy_version`、`batch_id`、`annotator_id`、`knowledge_points` 和 `facets`。
 
+- 可选 `complexity_rubric` 必须含四个完整 `0/1/2` 轴值，可选 `basis` 只能沿用复杂度模块定义的值域。审核摘要绑定此字段。审核应用在同一事务中写入 rubric、重算档位并同步派生画像；当前题目 `complexity_source='manual'` 时完整保留人工 rubric、档位和来源。
+
 - 知识点项：`code`、`role`、`evidence_source`、`evidence_quote`、`reason`。引文存入既有关系的 `evidence` JSON 字段。
 - 知识点证据来源按 `role` 收紧：`main` 保持现有四种来源；`auxiliary` 只允许 `answer_markdown` 或 `review`，`content` 与 `inferred` 一律拒绝。
 - 教学信息项：`facet_type`、`content`、`evidence_source`、`evidence_quote`、可选 `confidence`。无校准值为 `null`，不用于准确率或审核阈值。
@@ -66,9 +77,9 @@
 
 ### 离线批处理
 
-`scripts/annotation_batches.py` 提供 `export`、`prepare`、`validate`、`review`、`apply`、`assemble`、`verify` 子命令；变更命令默认 dry-run，加 `--write` 才提交，失败整体回滚。
+`scripts/annotation_batches.py` 提供 `export`、`prepare`、`validate`、`review`、`apply`、`assemble`、`verify` 子命令；变更命令默认 dry-run，加 `--write` 才提交，失败整体回滚。所有 `--write` 在打开写会话前持有与服务共用的运行锁、创建完整备份并调用 `verify_full_backup`；锁或备份任一步失败都不得开始数据库写入。离线写入期间应关闭服务。备份保留，不由标注 CLI 清理。
 
-`qsmith.questions.question_annotation_batch.assemble_proposals` 接受 raw 输出数组（字段仅 `question_id`、`course_id`、`annotator_id`、`state`、`note`、`knowledge_points`、`facets`），逐题调用 `prepare_annotation_state`，丢弃 `state`/`note`，生成字段精确的 proposal。`bind_review` 与 `bind_reviews` 在提案冻结后绑定真实 reviewer 并生成 `proposal_digest`；只允许 `approved`/`pass`，`needs_fix`/`needs_evidence` 不写入。review manifest 每项必须恰好提供一个白名单决策字段；缺失、多值或未知值一律拒绝，不得默认放行。
+`qsmith.questions.question_annotation_batch.assemble_proposals` 接受 raw 输出数组（字段仅 `question_id`、`course_id`、`annotator_id`、`state`、`note`、`knowledge_points`、`facets` 及可选 `complexity_rubric`），逐题调用 `prepare_annotation_state`，丢弃 `state`/`note`，生成字段精确的 proposal。`bind_review` 与 `bind_reviews` 在提案冻结后绑定真实 reviewer 并生成 `proposal_digest`；只允许 `approved`/`pass`，`needs_fix`/`needs_evidence` 不写入。review manifest 每项必须恰好提供一个白名单决策字段；缺失、多值或未知值一律拒绝，不得默认放行。
 
 ## 契约
 

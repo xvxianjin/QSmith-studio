@@ -35,7 +35,7 @@ def legacy_v18(tmp_path, monkeypatch):
 def test_v18_upgrade_preserves_points_source_and_has_snapshot(legacy_v18):
     engine, path = legacy_v18
     result = db_migrations.migrate_database(engine)
-    assert result["from_version"] == 18 and result["to_version"] == 19
+    assert result["from_version"] == 18 and result["to_version"] == db_migrations.LATEST_SCHEMA_VERSION
     assert Path(result["backup"]).is_file()
     assert result["added_question_annotation_states"] == 1
     assert result["added_question_teaching_facets"] == 1
