@@ -10,6 +10,8 @@
 - **蓝图组卷**：`paper_blueprint` 保存跨课程的试卷配方，`paper_assembly` 将紧凑题卡转换为候选并调用离线求解器；`AgentReader` 在一个只读快照内分页宽召回并返回组卷诊断。
 - **自定义细目表**：工作台按当前课程提供题型 × 复杂度档位编辑器，配方保存在本机浏览器并经过服务端边界校验后参与同一离线组卷流程。
 - **AI 选题输入/输出**：`paper_selection_ai` 生成有界模型输入、缩略长题结构、准备图片复核，并在本地校验模型返回的题号、题型配额与候选修订；模型 HTTP 调用由调用方负责，本模块不联网、不写库。
+- **对话式组卷规划**：`paper_selection` 将当前课程目录解析为可引用的册、章、知识点范围，并为常见整卷、加题、删题、替换和澄清语句提供本地回退规划；`paper_selection_ai` 解析有界的动作与范围计划。真正的题库检索、模型调用、原子应用和 HTTP 响应由 `qsmith/app/routes/papers.py` 的 `/api/paper/agent` 负责。
+- **模板默认蓝图**：AI 整卷重组默认使用当前模板的固定题量、题型配额与满分赋分；教师在消息中明确题量时覆盖模板默认蓝图。国内高中物理 `physics_exam`（以及指定省份组的 `exam`）按对应省份组或通用 100 分标准物理卷（如 7 单选 + 3 多选 + 2 实验 + 3 计算 = 15 题 / 100 分）组卷，优先在填空位选实验题；数学 `exam_19` 按新高考 19 题 / 150 分（8 单选 + 3 多选 + 3 填空 + 5 解答）组卷；AP 2027 结构从课程目录读取。候选单题型不足但总量足够时，在同大类内顺延补足并给出明确提示、同时保持满分；无固定结构的常规/小练模板才使用设置中的默认题量。
 - **课标上下文**：`paper_standards` 读取捆绑资源 `qsmith/resources/paper_curriculum_standards.json`，生成有长度上限、来源可追溯的课标上下文；`paper_standard_alignment` 只把模型建议绑定到真实选中的题干和来源摘录，拒绝无依据的主张。
 - **卷结构校验**：`paper_exam_profile.validate_paper_structure` 按课程与模板返回可持久化的结构 profile。数学保留历史模板；国内物理禁止 19 题数学模板，并支持 `physics_custom` 手动知识点分组；AP Physics C 的 2027 仿真卷必须是 42 道选择题 + 4 道自由作答题，且两部分各占 50%；面向专题课的 `ap_practice` 不限制题数和题型，但仍只用于 AP 课程。
 - **版面共享常量**：`paper_layout` 只提供解答留白的规范化与上下限，供组卷预览和可编辑导出共同使用，不承担排版生成。
@@ -18,10 +20,10 @@
 
 | 模块 | 主要入口 | 用途 |
 | --- | --- | --- |
-| `paper_selection` | `collect_candidates`, `select_local_candidates`, `list_reference_exams`, `build_reference_context` | 本地候选与真题参考的只读规划 |
+| `paper_selection` | `collect_candidates`, `select_local_candidates`, `list_reference_exams`, `build_reference_context`, `paper_agent_scopes`, `local_paper_agent_plan`, `template_paper_blueprint`, `template_type_counts`, `resolve_blueprint_type_counts`, `assign_blueprint_scores` | 本地候选、真题参考、模板蓝图、满分赋分与对话式组卷的只读规划 |
 | `paper_blueprint` | `list_blueprints`, `get_blueprint`, `blueprint_slots` | 数学、国内物理和 AP Physics C 试卷配方 |
 | `paper_assembly` | `card_to_candidate`, `assemble_cards` | 紧凑题卡适配与离线组卷 |
-| `paper_selection_ai` | `candidate_prompt_items`, `prepare_full_review`, `parse_selection_response`, `checked_selection` | 有界 AI 选题输入与本地结果校验 |
+| `paper_selection_ai` | `candidate_prompt_items`, `prepare_full_review`, `parse_selection_response`, `parse_paper_agent_plan_response`, `checked_selection` | 有界 AI 选题输入、对话计划解析与本地结果校验 |
 | `paper_standards` | `build_paper_standard_context` | 读取并裁剪捆绑课标资源 |
 | `paper_standard_alignment` | `validate_standard_alignment`, `standard_analysis_text` | 将课标建议绑定到真实题文/来源 |
 | `paper_exam_profile` | `validate_paper_structure`, `normalize_custom_sections`, `PaperStructureError` | 数学/国内物理/AP 卷结构校验与自定义分组归一化 |
@@ -40,8 +42,8 @@
 在隔离源码副本运行现有组卷/课标/导出关联测试，重点覆盖卷结构校验与选题边界：
 
 ```powershell
-python -B -m pytest -p no:cacheprovider -q tests/test_paper_exam_profile.py tests/test_paper.py tests/test_paper_selection.py tests/test_paper_selection_api.py tests/test_paper_selection_full_reading.py tests/test_paper_standards.py tests/test_paper_standards_api.py tests/test_paper_solution_space.py
-python -B -m pytest -p no:cacheprovider -q tests/test_paper_blueprint_solver.py tests/test_agent_read_api.py
+python -B -m pytest -p no:cacheprovider -q tests/test_paper_agent.py tests/test_paper_agent_frontend.py tests/test_paper_exam_profile.py tests/test_paper.py tests/test_paper_selection.py tests/test_paper_selection_api.py tests/test_paper_selection_full_reading.py tests/test_paper_standards.py tests/test_paper_standards_api.py tests/test_paper_solution_space.py
+python -B -m pytest -p no:cacheprovider -q tests/test_paper_blueprint_solver.py tests/test_paper_blueprint_arbitration.py tests/test_agent_read_api.py
 $env:QSMITH_TEST_BROWSER='1'
 python -B -m pytest --noconftest -p no:cacheprovider -q tests/test_paper_source_browser.py
 ```

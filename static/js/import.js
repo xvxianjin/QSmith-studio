@@ -3831,6 +3831,30 @@
                 (pending ? `；${pending} 道题保留可选提取说明，不影响导入。` : '。'), 'info');
         }
 
+        function appendIndependentAnswerLog(report) {
+            const result = report?.independent_answer_document;
+            if (!result || typeof result !== 'object') return;
+            const source = result.source_filename
+                ? `独立答案文档（${result.source_filename}）`
+                : '独立答案文档';
+            const matched = Number(result.matched || 0);
+            const unmatched = Number(result.unmatched_questions || 0);
+            if (result.status === 'extraction_failed') {
+                appendImportLog(`${source}处理失败：${result.message || '未能提取有效答案。'}`, 'error');
+            } else if (result.status === 'matched') {
+                appendImportLog(`${source}已匹配 ${matched} 道题。`, 'success');
+            } else if (result.status === 'already_present') {
+                appendImportLog(`${source}未覆盖已有答案。`, 'info');
+            } else if (result.status === 'partial') {
+                appendImportLog(
+                    `${source}已匹配 ${matched} 道题，仍有 ${unmatched} 道未匹配，请人工补答。`,
+                    'warning'
+                );
+            } else {
+                appendImportLog(`${source}已读取，但未自动匹配到题目，请人工补答。`, 'warning');
+            }
+        }
+
         function replaceParsedQuestions(nextQuestions) {
             const options = arguments.length > 1 && arguments[1] ? arguments[1] : {};
             if (typeof stopDocumentResultRetention === 'function') stopDocumentResultRetention();
@@ -3958,6 +3982,10 @@
                 : '支持 PNG、JPEG、GIF、WebP；请尽量保留与 \\includegraphics 相同的文件名';
             const note = document.getElementById('importMarkdownNote');
             if (note) note.hidden = !markdown;
+            const answerInput = document.getElementById('importAnswerSourceInput');
+            if (answerInput) {
+                answerInput.accept = '.tex,.md,.MD,.pdf,.docx,.doc,text/markdown,application/x-tex,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword';
+            }
         }
 
         function invalidateImportTextRead() {
@@ -3973,6 +4001,12 @@
         }
 
         function updateImportSourceView(kind) {
+            const answerSection = document.getElementById('importAnswerSourceSection');
+            if (answerSection) {
+                const hasPaper = kind !== 'empty';
+                answerSection.hidden = !hasPaper;
+                answerSection.classList.toggle('hidden', !hasPaper);
+            }
             const wordVerification = document.getElementById('docxVerificationContainer');
             if (wordVerification) {
                 wordVerification.hidden = kind !== 'docx';
@@ -3989,6 +4023,79 @@
             images.hidden = !textSource;
             summary.classList.toggle('hidden', !binary);
             summary.textContent = binary ? (kind === 'pdf' ? 'PDF 已选择。请设置页码范围与识别策略，然后开始解析。' : 'Word 已选择。将提取正文、公式和插图，结果可逐题校对。') : '';
+        }
+
+        function answerDocumentFormat(filename) {
+            const lowerName = String(filename || '').toLowerCase();
+            if (lowerName.endsWith('.tex')) return 'tex';
+            if (lowerName.endsWith('.md')) return 'markdown';
+            if (lowerName.endsWith('.pdf')) return 'pdf';
+            if (lowerName.endsWith('.docx')) return 'docx';
+            if (lowerName.endsWith('.doc')) return 'doc';
+            return '';
+        }
+
+        function answerDocumentFormatLabel(format) {
+            if (format === 'pdf') return 'PDF';
+            if (format === 'docx' || format === 'doc') return 'Word';
+            if (format === 'markdown') return 'Markdown';
+            return 'TeX';
+        }
+
+        function answerDocumentIconClass(format) {
+            if (format === 'pdf') return 'fa-file-pdf';
+            if (format === 'docx' || format === 'doc') return 'fa-file-word';
+            return 'fa-file-lines';
+        }
+
+        function formatImportFileSize(bytes) {
+            if (typeof bytes !== 'number' || !Number.isFinite(bytes) || bytes < 0) return '';
+            if (bytes < 1024) return `${bytes} B`;
+            if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10240 ? 1 : 0)} KB`;
+            return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+        }
+
+        function setImportAnswerSourceView({ file = null, format = '', status = '', tone = 'info' } = {}) {
+            const dropzone = document.getElementById('importAnswerDropzone');
+            const emptyState = document.getElementById('importAnswerDropzoneEmpty');
+            const selectedState = document.getElementById('importAnswerDropzoneSelected');
+            const fileIcon = document.getElementById('importAnswerFileIcon');
+            const fileName = document.getElementById('importAnswerFileName');
+            const fileMeta = document.getElementById('importAnswerFileMeta');
+            const formatBadge = document.getElementById('importAnswerSourceFormatBadge');
+            const statusEl = document.getElementById('importAnswerSourceStatus');
+            const clearButton = document.getElementById('clearImportAnswerSource');
+            const hasFile = Boolean(file);
+            if (dropzone) dropzone.classList.remove('is-drag-over');
+            if (emptyState) emptyState.hidden = hasFile;
+            if (selectedState) selectedState.hidden = !hasFile;
+            if (formatBadge) {
+                formatBadge.hidden = !hasFile;
+                formatBadge.textContent = hasFile ? answerDocumentFormatLabel(format) : '';
+            }
+            if (clearButton) clearButton.classList.toggle('hidden', !hasFile);
+            if (statusEl) {
+                statusEl.textContent = status || '尚未选择答案文档。';
+                statusEl.classList.toggle('is-error', tone === 'error');
+            }
+            if (!hasFile) {
+                if (fileName) {
+                    fileName.textContent = '';
+                    fileName.setAttribute('title', '');
+                }
+                if (fileMeta) fileMeta.textContent = '';
+                if (fileIcon) fileIcon.className = 'fa-solid fa-file-lines import-answer-file-icon';
+                return;
+            }
+            if (fileIcon) fileIcon.className = `fa-solid ${answerDocumentIconClass(format)} import-answer-file-icon`;
+            if (fileName) {
+                fileName.textContent = file.name || '答案文档';
+                fileName.setAttribute('title', file.name || '答案文档');
+            }
+            if (fileMeta) {
+                const sizeText = formatImportFileSize(file.size);
+                fileMeta.textContent = [answerDocumentFormatLabel(format), sizeText].filter(Boolean).join(' · ');
+            }
         }
 
 
@@ -5657,8 +5764,12 @@
 
 
         function setupImportFileHandlers() {
+            const importWorkspace = document.getElementById('importWorkspaceSection');
+            const importDropOverlay = document.getElementById('importCenterDropOverlay');
             const texDrop = document.getElementById('texDropzone');
             const texInput = document.getElementById('texFileInput');
+            const answerInput = document.getElementById('importAnswerSourceInput');
+            const answerDropzone = document.getElementById('importAnswerDropzone');
             const texFileName = document.getElementById('texFileName');
             const texFileIcon = document.getElementById('texFileIcon');
             const latexTextarea = document.getElementById('importLatexContent');
@@ -5677,29 +5788,86 @@
             texDrop.addEventListener('click', () => texInput.click());
             texInput.addEventListener('change', (e) => handleTexFileSelect(e.target.files[0]));
 
-            ['dragenter', 'dragover'].forEach(eventName => {
-                texDrop.addEventListener(eventName, (e) => {
-                    e.preventDefault();
-                    texDrop.classList.add('border-brand-500', 'bg-brand-50/20');
-                }, false);
-            });
+            let workspaceFileDragDepth = 0;
+            const isFileDrag = (event) => {
+                const transfer = event.dataTransfer;
+                if (!transfer) return false;
+                const types = Array.from(transfer.types || []);
+                const items = Array.from(transfer.items || []);
+                return types.includes('Files')
+                    || items.some(item => item && item.kind === 'file')
+                    || Boolean(transfer.files && transfer.files.length);
+            };
+            const isImageDropTarget = (event) => Boolean(
+                imagesDrop
+                && event.target
+                && typeof imagesDrop.contains === 'function'
+                && imagesDrop.contains(event.target)
+            );
+            const isAnswerDropTarget = (event) => Boolean(
+                answerDropzone
+                && event.target
+                && (event.target === answerDropzone
+                    || (typeof answerDropzone.contains === 'function'
+                        && answerDropzone.contains(event.target)))
+            );
+            const clearWorkspaceFileDrag = () => {
+                workspaceFileDragDepth = 0;
+                if (importWorkspace) importWorkspace.classList.remove('is-file-drag-over');
+                if (importDropOverlay) importDropOverlay.setAttribute('aria-hidden', 'true');
+            };
+            const showWorkspaceFileDrag = () => {
+                if (importWorkspace) importWorkspace.classList.add('is-file-drag-over');
+                if (importDropOverlay) importDropOverlay.setAttribute('aria-hidden', 'false');
+            };
 
-            ['dragleave', 'drop'].forEach(eventName => {
-                texDrop.addEventListener(eventName, (e) => {
-                    e.preventDefault();
-                    texDrop.classList.remove('border-brand-500', 'bg-brand-50/20');
-                }, false);
-            });
-
-            texDrop.addEventListener('drop', (e) => {
-                const file = e.dataTransfer.files[0];
-                const lowerFileName = file ? file.name.toLowerCase() : '';
-                if (file && (lowerFileName.endsWith('.tex') || lowerFileName.endsWith('.md') || lowerFileName.endsWith('.pdf') || lowerFileName.endsWith('.docx') || lowerFileName.endsWith('.doc'))) {
-                    handleTexFileSelect(file);
-                } else {
-                    showToast('请拖入有效的 .tex、.md、.pdf、.docx 或 .doc (Word) 格式试卷文件！', 'warning');
-                }
-            });
+            if (importWorkspace) {
+                importWorkspace.addEventListener('dragenter', (event) => {
+                    if (!isFileDrag(event) || isImageDropTarget(event)) return;
+                    if (isAnswerDropTarget(event)) {
+                        clearWorkspaceFileDrag();
+                        return;
+                    }
+                    event.preventDefault();
+                    workspaceFileDragDepth += 1;
+                    showWorkspaceFileDrag();
+                    if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+                });
+                importWorkspace.addEventListener('dragover', (event) => {
+                    if (!isFileDrag(event) || isImageDropTarget(event)) return;
+                    if (isAnswerDropTarget(event)) {
+                        clearWorkspaceFileDrag();
+                        return;
+                    }
+                    event.preventDefault();
+                    showWorkspaceFileDrag();
+                    if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+                });
+                importWorkspace.addEventListener('dragleave', (event) => {
+                    if (!isFileDrag(event) || isImageDropTarget(event)) return;
+                    workspaceFileDragDepth = Math.max(0, workspaceFileDragDepth - 1);
+                    if (workspaceFileDragDepth === 0) clearWorkspaceFileDrag();
+                });
+                importWorkspace.addEventListener('drop', (event) => {
+                    if (!isFileDrag(event) || isImageDropTarget(event)) return;
+                    if (isAnswerDropTarget(event)) {
+                        clearWorkspaceFileDrag();
+                        return;
+                    }
+                    event.preventDefault();
+                    clearWorkspaceFileDrag();
+                    const files = Array.from(event.dataTransfer.files || []);
+                    if (!files.length) {
+                        showToast('未读取到可导入的试卷文件，请重试。', 'warning');
+                        return;
+                    }
+                    if (files.length > 1) {
+                        showToast('一次只能拖入一个试卷文件；配套图片请拖到图片上传区域。', 'warning');
+                        return;
+                    }
+                    handleTexFileSelect(files[0]);
+                });
+            }
 
             function readFileAsArrayBuffer(file) {
                 if (file && typeof file.arrayBuffer === 'function') {
@@ -5753,6 +5921,138 @@
                 throw new Error(`无法识别文件编码，请将 ${label} 另存为 UTF-8 后重试`);
             }
 
+            function clearAnswerSource(message = '尚未选择答案文档。', tone = 'info') {
+                window.currentImportAnswerSource = null;
+                window.currentAnswerReadToken = null;
+                if (answerInput) answerInput.value = '';
+                setImportAnswerSourceView({ status: message, tone });
+            }
+
+            async function handleAnswerSourceSelect(file) {
+                if (!file) {
+                    clearAnswerSource();
+                    return;
+                }
+                if (answerInput) answerInput.value = '';
+                const answerFormat = answerDocumentFormat(file.name);
+                if (!answerFormat) {
+                    const message = '答案文档仅支持 PDF、Word、TeX 或 Markdown。';
+                    const current = window.currentImportAnswerSource;
+                    setImportAnswerSourceView({
+                        file: current?.file || null,
+                        format: current?.format || '',
+                        status: message,
+                        tone: 'error'
+                    });
+                    showToast(message, 'warning');
+                    return;
+                }
+                const readToken = `${Date.now()}-${Math.random()}`;
+                const previousSource = window.currentImportAnswerSource;
+                window.currentAnswerReadToken = readToken;
+                setImportAnswerSourceView({
+                    file: previousSource?.file || null,
+                    format: previousSource?.format || '',
+                    status: `正在读取 ${file.name}...`
+                });
+                if (answerFormat === 'pdf' || answerFormat === 'docx' || answerFormat === 'doc') {
+                    if (window.currentAnswerReadToken !== readToken) return;
+                    window.currentImportAnswerSource = {format: answerFormat, file};
+                    window.currentAnswerReadToken = null;
+                    setImportAnswerSourceView({
+                        file,
+                        format: answerFormat,
+                        status: `已选择 ${file.name}，解析时会提取并匹配答案。`
+                    });
+                    return;
+                }
+                try {
+                    const content = await decodeTexFileLocally(file);
+                    if (window.currentAnswerReadToken !== readToken) return;
+                    window.currentImportAnswerSource = {
+                        format: answerFormat,
+                        content,
+                        file
+                    };
+                    window.currentAnswerReadToken = null;
+                    setImportAnswerSourceView({
+                        file,
+                        format: answerFormat,
+                        status: `已载入 ${file.name}，解析时按题号或内容匹配。`
+                    });
+                } catch (error) {
+                    if (window.currentAnswerReadToken !== readToken) return;
+                    window.currentAnswerReadToken = null;
+                    window.currentImportAnswerSource = previousSource;
+                    setImportAnswerSourceView({
+                        file: previousSource?.file || null,
+                        format: previousSource?.format || '',
+                        status: `读取失败：${error.message}`,
+                        tone: 'error'
+                    });
+                    showToast(`答案文档读取失败：${error.message}`, 'error');
+                }
+            }
+
+            if (answerInput) {
+                answerInput.addEventListener('change', event => handleAnswerSourceSelect(event.target.files[0]));
+            }
+            const clearAnswerControl = document.getElementById('clearImportAnswerSource');
+            if (clearAnswerControl) {
+                clearAnswerControl.addEventListener('click', () => clearAnswerSource());
+            }
+            if (answerDropzone && answerInput) {
+                const openAnswerPicker = () => {
+                    answerInput.value = '';
+                    answerInput.click();
+                };
+                answerDropzone.addEventListener('click', openAnswerPicker);
+                answerDropzone.addEventListener('keydown', (event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        openAnswerPicker();
+                    }
+                });
+
+                let answerDragDepth = 0;
+                const setAnswerDragActive = (active) => {
+                    answerDropzone.classList.toggle('is-drag-over', active);
+                };
+                answerDropzone.addEventListener('dragenter', (event) => {
+                    if (!isFileDrag(event)) return;
+                    event.preventDefault();
+                    answerDragDepth += 1;
+                    setAnswerDragActive(true);
+                    if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+                });
+                answerDropzone.addEventListener('dragover', (event) => {
+                    if (!isFileDrag(event)) return;
+                    event.preventDefault();
+                    setAnswerDragActive(true);
+                    if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+                });
+                answerDropzone.addEventListener('dragleave', () => {
+                    answerDragDepth = Math.max(0, answerDragDepth - 1);
+                    if (answerDragDepth === 0) setAnswerDragActive(false);
+                });
+                answerDropzone.addEventListener('drop', (event) => {
+                    if (!isFileDrag(event)) return;
+                    event.preventDefault();
+                    answerDragDepth = 0;
+                    setAnswerDragActive(false);
+                    const files = Array.from(event.dataTransfer?.files || []);
+                    if (!files.length) {
+                        showToast('未读取到可用的答案文档，请重试。', 'warning');
+                        return;
+                    }
+                    if (files.length > 1) {
+                        showToast('一次只能添加一个独立答案文档。', 'warning');
+                        return;
+                    }
+                    handleAnswerSourceSelect(files[0]);
+                });
+            }
+
             function applyLocallyReadTex(file, source, diagnostics = null, serverTitle = '') {
                 latexTextarea.value = source || '';
                 latexTextarea.disabled = false;
@@ -5778,6 +6078,11 @@
                 }
                 const sourceFormat = lowerFileName.endsWith('.md') ? 'markdown' : 'tex';
                 const sourceLabel = sourceFormat === 'markdown' ? 'Markdown' : 'TeX';
+                if (window.currentAnswerReadToken || window.currentImportAnswerSource) {
+                    clearAnswerSource('主试卷已更换，请重新选择对应的答案文档。');
+                } else {
+                    clearAnswerSource();
+                }
                 invalidateImportTextRead();
                 setImportTextSourceFormat(sourceFormat);
                 window.currentTexDiagnostics = null;
@@ -5981,6 +6286,14 @@
             latexTextarea.addEventListener('input', () => {
                 invalidateImportTextRead();
                 window.currentTexDiagnostics = null;
+                if (!window.currentPdfFile && !window.currentDocxFile) {
+                    const answerSection = document.getElementById('importAnswerSourceSection');
+                    if (answerSection) {
+                        const hasSource = Boolean(latexTextarea.value.trim());
+                        answerSection.hidden = !hasSource;
+                        answerSection.classList.toggle('hidden', !hasSource);
+                    }
+                }
                 const autoTitle = extractTitleFromImportSource(latexTextarea.value, window.currentImportSourceFormat);
                 if (autoTitle) {
                     const titleInput = document.getElementById('importPaperTitle');
@@ -5990,6 +6303,7 @@
                     }
                 }
             });
+            setImportTextSourceFormat(window.currentImportSourceFormat);
         }
 
         function demoteCurrentImportLog(consoleDiv) {
@@ -6035,12 +6349,43 @@
         function runAIPaperParse() {
             const titleInput = document.getElementById('importPaperTitle');
             const title = titleInput.value.trim();
-            const latex = document.getElementById('importLatexContent').value.trim();
+            const sourceText = document.getElementById('importLatexContent').value.trim();
             const sourceFormat = window.currentImportSourceFormat === 'markdown' ? 'markdown' : 'tex';
             const sourceLabel = sourceFormat === 'markdown' ? 'Markdown' : 'TeX';
+            const answerSource = window.currentImportAnswerSource;
 
-            if (!latex && !window.currentPdfFile && !window.currentDocxFile) {
+            if (window.currentAnswerReadToken) {
+                showToast('答案文档仍在读取，请稍后开始解析。', 'warning');
+                return;
+            }
+            const answerContent = answerSource && answerSource.content
+                ? answerSource.content.trim()
+                : '';
+            const sameFormatAnswer = Boolean(
+                answerContent
+                && answerSource?.format === sourceFormat
+                && !window.currentPdfFile
+                && !window.currentDocxFile
+            );
+            const answerHeading = sourceFormat === 'markdown'
+                ? '# 参考答案与解析'
+                : '\\section*{参考答案与解析}';
+            const combinedText = sameFormatAnswer
+                ? `${sourceText}\n\n${answerHeading}\n\n${answerContent}`.trim()
+                : sourceText;
+            const textSourceBytes = new TextEncoder().encode(combinedText).byteLength;
+            const textSourceLimit = window.QSmithLimits?.text_source_bytes || 5 * 1024 * 1024;
+
+            if (answerSource && !sourceText && !window.currentPdfFile && !window.currentDocxFile) {
+                showToast('请先选择或粘贴题目文档，再解析独立答案文档。', 'warning');
+                return;
+            }
+            if (!combinedText && !window.currentPdfFile && !window.currentDocxFile) {
                 showToast('请粘贴或上传 LaTeX、Markdown 试卷内容，或拖入 PDF、Word 文件！', 'warning');
+                return;
+            }
+            if (!window.currentPdfFile && !window.currentDocxFile && textSourceBytes > textSourceLimit) {
+                showToast(`题目与答案合并后超过 ${textSourceLimit / (1024 * 1024)}MB 上限，请精简或拆分文档。`, 'warning');
                 return;
             }
 
@@ -6104,6 +6449,7 @@
                 const docxFormData = new FormData();
                 const creation = createDocumentImportRequest(importTaskGeneration, 'docx');
                 docxFormData.append('file', window.currentDocxFile);
+                if (answerSource?.file) docxFormData.append('answer_file', answerSource.file);
                 docxFormData.append('client_request_id', creation.requestId);
                 docxFormData.append('paper_title', title);
                 docxFormData.append('generate_answers', generateAnswers ? "true" : "false");
@@ -6183,6 +6529,7 @@
                 const pdfFormData = new FormData();
                 const creation = createDocumentImportRequest(importTaskGeneration, 'pdf');
                 pdfFormData.append('file', window.currentPdfFile);
+                if (answerSource?.file) pdfFormData.append('answer_file', answerSource.file);
                 pdfFormData.append('client_request_id', creation.requestId);
                 pdfFormData.append('paper_title', title);
                 pdfFormData.append('generate_answers', generateAnswers ? "true" : "false");
@@ -6320,7 +6667,11 @@
                     appendImportLog(`大纲映射范围：${window.QSmithCourse?.active?.curriculumName || '高中人教版A 必修一至选择性必修三'}。请耐心等候...`, 'info');
 
                     const parseFormData = new FormData();
-                    parseFormData.append('latex_content', latex);
+                    parseFormData.append('latex_content', sourceText);
+                    if (sameFormatAnswer) {
+                        parseFormData.append('answer_content', answerContent);
+                    }
+                    else if (answerSource?.file) parseFormData.append('answer_file', answerSource.file);
                     parseFormData.append('source_format', sourceFormat);
                     parseFormData.append('paper_title', title);
                     parseFormData.append('image_mapping_json', JSON.stringify(imageMapping));
@@ -6737,6 +7088,7 @@
                             }
                         }
                         appendSourceIntegrityLog(task.diagnostics);
+                        appendIndependentAnswerLog(task.diagnostics);
                         
                         renderParsedQuestionsList(parsedQuestionsData, {diagnostics: task.diagnostics,
                             partial: task.partial === true, saveDraft: !workingCopyRestore});
@@ -6784,6 +7136,7 @@
                             }
                         } else if (Array.isArray(task.data) && task.data.length && !parsedQuestionsData.length) {
                             replaceParsedQuestions(task.data);
+                            appendIndependentAnswerLog(task.diagnostics);
                             renderParsedQuestionsList(parsedQuestionsData);
                             renderSourceIntegrityReport(task.diagnostics);
                             document.getElementById('parsedQuestionsWrapper').classList.remove('hidden');
@@ -6932,6 +7285,12 @@
 
             const texFileInput = document.getElementById('texFileInput');
             if (texFileInput) texFileInput.value = '';
+
+            window.currentImportAnswerSource = null;
+            window.currentAnswerReadToken = null;
+            const answerSourceInput = document.getElementById('importAnswerSourceInput');
+            if (answerSourceInput) answerSourceInput.value = '';
+            setImportAnswerSourceView({});
 
             const imagesFileInput = document.getElementById('imagesFileInput');
             if (imagesFileInput) imagesFileInput.value = '';

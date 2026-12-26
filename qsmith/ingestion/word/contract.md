@@ -2,7 +2,7 @@
 
 ## 导出
 
-本包公开模块为 `doc_convert`、`docx_helper`、`docx_source_assets`、`docx_source_evidence`、`docx_source_scopes`、`docx_source_verify`、`mathml_helper`、`mtef_helper`、`omml_helper`、`source_hybrid_request`、`source_metadata`、`source_metadata_request`、`word_classification_scope`、`word_hybrid_plan`、`word_hybrid_request`、`word_source_dependencies`。
+本包公开模块为 `doc_convert`、`docx_helper`、`docx_source_assets`、`docx_source_evidence`、`docx_source_scopes`、`docx_source_verify`、`eq_field_helper`、`mathml_helper`、`mtef_helper`、`omml_helper`、`source_hybrid_request`、`source_metadata`、`source_metadata_request`、`word_classification_scope`、`word_hybrid_plan`、`word_hybrid_request`、`word_source_dependencies`。
 
 ## DOCX 拆分与公式
 
@@ -10,6 +10,7 @@
 
 - `extract_docx_markdown` 必须先做 ZIP/路径/大小/符号链接/外部关系安全校验，再按原文档结构提取段落、表格、编号、文本框、公式和图片；保留来源文本、图片锚点和诊断。不得执行宏、外部链接、Word 或任意子进程。
 - 原生 OMML 通过 `omml_helper` 做结构转换；MathML 通过 `mathml_helper`；MathType OLE 优先 `mtef_helper`。无法安全解码的公式保留可核对的预览图/原文并标记复核，不得猜测公式内容或把失败静默当作成功。
+- 旧 EQ 域通过 `eq_field_helper` 做本地结构转换，指令长度和嵌套深度分别由 `MAX_EQ_FIELD_CHARS`、`MAX_EQ_DEPTH` 限定。成功计入 `equation_fields_converted`。未知开关、非法字形、残缺边界或超限时保留可见缓存与有界原指令证据，计入 `equation_fields_unsupported`、`native_missing_glyphs` 和 `review_required`。
 - `mtef_helper` 的 OLE 解析、MTEF 字符/数据表/边界处理和失败类型保持迁移前行为；`omml_helper` 的私有字符规整、线性边界和 LaTeX 输出保持迁移前行为。
 - `docx_source_assets` 只记录能证明为空白的小栅格资产；不得把普通图片、用户上传或缺失文件伪造成空资产。
 - Word 教师版拆题 JSON 使用可空整数 `source_number` 和字符串 `section_path` 记录题号与区块；落库前由 `word_structure.apply_teacher_structure` 拼入 `source`，不新增数据库列。

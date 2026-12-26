@@ -38,21 +38,41 @@ class Element extends EventTarget {
   constructor() {
     super(); this.value=''; this.disabled=false; this.hidden=false; this.open=false;
     this.textContent=''; this.innerHTML=''; this.checked=false; this.style={}; this.files=[];
-    this.classList={add(){},remove(){},toggle(){}};
+    this.attributes={};
+    const classes=new Set();
+    this.classList={
+      add(...values){values.forEach(value=>classes.add(value));},
+      remove(...values){values.forEach(value=>classes.delete(value));},
+      toggle(value,force){
+        const on=force===undefined?!classes.has(value):Boolean(force);
+        if(on) classes.add(value); else classes.delete(value);
+        return on;
+      },
+      contains(value){return classes.has(value);}
+    };
   }
   click() { this.clicked=true; }
+  contains(node) { return node === this; }
   querySelector() { return null; }
+  setAttribute(name,value) { this.attributes[name]=String(value); }
+  getAttribute(name) { return this.attributes[name] ?? null; }
   focus() {}
 }
 const document={getElementById:id=>elements.get(id)||null};
 for (const id of ['texDropzone','texFileInput','texFileName','texFileIcon','importLatexContent',
+  'importAnswerSourceInput','importAnswerSourceStatus','clearImportAnswerSource',
+  'importAnswerSourceSection','importAnswerDropzone','importAnswerDropzoneEmpty',
+  'importAnswerDropzoneSelected','importAnswerFileIcon','importAnswerFileName',
+  'importAnswerFileMeta','importAnswerSourceFormatBadge',
   'importPaperTitle','importSourceFormat','importSourceLabel','importImagesLabel','importImagesHint',
   'importMarkdownNote','importSourceDetails','importFileSummary','texImagesSection','runParseBtn',
   'pdfPageRangeContainer','pdfPageRange','docxVerificationContainer','importPlaceholder',
   'parsedQuestionsWrapper','importLoadingState','importLogsConsole','importGenerateAnswers',
-  'importLoadingText','importProgressBarContainer']) elements.set(id,new Element());
+  'importLoadingText','importProgressBarContainer','importWorkspaceSection',
+  'importCenterDropOverlay']) elements.set(id,new Element());
 const el=id=>document.getElementById(id);
-const window={currentPdfFile:null,currentDocxFile:null,currentTexReadToken:null};
+const window={currentPdfFile:null,currentDocxFile:null,currentTexReadToken:null,
+  currentImportAnswerSource:null,currentAnswerReadToken:null};
 const localStorage={getItem:()=>''};
 const toasts=[],logs=[],requests=[];
 const showToast=message=>toasts.push(message);
@@ -73,6 +93,7 @@ function file(name,text='题 1. 计算 $x+1$，比例 50%。') {
   const value=new Blob([text]); Object.defineProperty(value,'name',{value:name}); return value;
 }
 function select(value) { el('texFileInput').files=[value];el('texFileInput').dispatchEvent(new Event('change')); }
+function selectAnswer(value) { el('importAnswerSourceInput').files=[value];el('importAnswerSourceInput').dispatchEvent(new Event('change')); }
 function format(value) { el('importSourceFormat').value=value;el('importSourceFormat').dispatchEvent(new Event('change')); }
 function success(request,source,title='') {
   request.resolve({ok:true,json:async()=>({status:'success',source,title,diagnostics:{warnings:[]}})});
@@ -110,10 +131,35 @@ const scenarios={
     assert.equal(el('importMarkdownNote').hidden,false);
     success(requests[0],el('importLatexContent').value);await flush();
     const drop=new Event('drop');drop.dataTransfer={files:[file('dropped.MD','题 2. 比例 75%。')]};
-    el('texDropzone').dispatchEvent(drop);await flush();
+    el('importWorkspaceSection').dispatchEvent(drop);await flush();
     assert.equal(requests[1].url,'/api/upload/markdown-source');
     success(requests[1],'题 2. 比例 75%。');await flush();
     assert.equal(el('importLatexContent').value,'题 2. 比例 75%。');
+  },
+  async workspace_drop_uses_existing_source_flow() {
+    const workspace=el('importWorkspaceSection'), overlay=el('importCenterDropOverlay');
+    const enter=new Event('dragenter',{cancelable:true});
+    enter.dataTransfer={types:['Files'],files:[file('workspace.MD')]};
+    workspace.dispatchEvent(enter);
+    assert.equal(enter.defaultPrevented,true);
+    assert.equal(workspace.classList.contains('is-file-drag-over'),true);
+    assert.equal(overlay.getAttribute('aria-hidden'),'false');
+
+    const drop=new Event('drop',{cancelable:true});
+    drop.dataTransfer={types:['Files'],files:[file('workspace.MD','# **拖入试卷**\n题 1. 比例 80%。')]};
+    workspace.dispatchEvent(drop);await flush();
+    assert.equal(drop.defaultPrevented,true);
+    assert.equal(workspace.classList.contains('is-file-drag-over'),false);
+    assert.equal(overlay.getAttribute('aria-hidden'),'true');
+    assert.equal(requests.at(-1).url,'/api/upload/markdown-source');
+    assert.ok(el('importLatexContent').value.includes('80%'));
+    success(requests.at(-1),'# **拖入试卷**\n题 1. 比例 80%。');await flush();
+    assert.equal(el('importPaperTitle').value,'拖入试卷');
+
+    const multi=new Event('drop',{cancelable:true});
+    multi.dataTransfer={types:['Files'],files:[file('one.tex'),file('two.tex')]};
+    workspace.dispatchEvent(multi);
+    assert.match(toasts.at(-1),/一次只能拖入一个试卷文件/);
   },
   async newer_read_owns_button_and_source() {
     select(file('old.md','原MD'));await flush();
@@ -193,6 +239,156 @@ const scenarios={
     assert.equal(requests.at(-1).options.body.get('source_format'),'tex');
     requests.at(-1).resolve({ok:true,json:async()=>({status:'success',questions:[]})});await flush();
   },
+  async separate_answer_document_accepts_any_supported_format() {
+    select(file('questions.md','# 试卷\n\n1. 求 $x+1$。'));await flush();
+    success(requests.at(-1),'# 试卷\n\n1. 求 $x+1$。');await flush();
+    selectAnswer(file('answers.md','1. $2$，因为 $x=1$。'));await flush();
+    assert.equal(window.currentImportAnswerSource.format,'markdown');
+    assert.match(el('importAnswerSourceStatus').textContent,/answers\.md/);
+    format('tex');await flush();
+    assert.equal(window.currentImportAnswerSource.format,'markdown');
+    format('markdown');await flush();
+    runAIPaperParse();await flush();
+    const parse=requests.at(-1);
+    assert.equal(parse.url,'/api/ai/parse-paper');
+    assert.equal(parse.options.body.get('latex_content'),'# 试卷\n\n1. 求 $x+1$。');
+    assert.equal(parse.options.body.get('answer_content'),'1. $2$，因为 $x=1$。');
+    parse.resolve({ok:true,json:async()=>({status:'success',questions:[]})});await flush();
+
+    selectAnswer(file('answers.tex','\\section*{答案}1. $2$'));await flush();
+    assert.equal(window.currentImportAnswerSource.format,'tex');
+    runAIPaperParse();await flush();
+    const crossFormat=requests.at(-1);
+    assert.equal(crossFormat.url,'/api/ai/parse-paper');
+    assert.equal(crossFormat.options.body.has('answer_content'),false);
+    assert.equal(crossFormat.options.body.has('answer_file'),true);
+    crossFormat.resolve({ok:true,json:async()=>({status:'success',questions:[]})});await flush();
+
+    selectAnswer(file('answers.pdf','%PDF-1.4 answer'));await flush();
+    assert.equal(window.currentImportAnswerSource.format,'pdf');
+    assert.ok(window.currentImportAnswerSource.file);
+    assert.equal(window.currentAnswerReadToken,null);
+    assert.match(el('importAnswerSourceStatus').textContent,/解析时会提取/);
+  },
+  async changing_main_source_and_reset_clear_answer_document() {
+    select(file('questions.tex','\\title{题目}\n\\begin{document}题 1\\end{document}'));await flush();
+    success(requests.at(-1),'\\title{题目}\n\\begin{document}题 1\\end{document}');await flush();
+    selectAnswer(file('answers.tex','\\section*{参考答案}1. $2$'));await flush();
+    assert.ok(window.currentImportAnswerSource);
+    select(file('replacement.tex','新题目'));await flush();
+    assert.equal(window.currentImportAnswerSource,null);
+    assert.equal(el('importAnswerSourceInput').value,'');
+
+    selectAnswer(file('answers.tex','\\section*{参考答案}'));await flush();
+    assert.ok(window.currentImportAnswerSource);
+    clearAllImportInputs();
+    assert.equal(window.currentImportAnswerSource,null);
+    assert.equal(el('importAnswerSourceStatus').textContent,'尚未选择答案文档。');
+  },
+  async reset_discards_a_late_answer_document_read() {
+    select(file('questions.md','# 题目'));await flush();
+    success(requests.at(-1),'# 题目');await flush();
+    let resolveBuffer;
+    const pending=file('late.md');
+    pending.arrayBuffer=()=>new Promise(resolve=>{resolveBuffer=resolve;});
+    selectAnswer(pending);
+    assert.ok(window.currentAnswerReadToken);
+    clearAllImportInputs();
+    resolveBuffer(new TextEncoder().encode('迟到的答案内容').buffer);
+    await flush();
+    assert.equal(window.currentImportAnswerSource,null);
+    assert.equal(window.currentAnswerReadToken,null);
+    assert.equal(el('importAnswerSourceStatus').textContent,'尚未选择答案文档。');
+  },
+  async answer_document_section_shows_for_pasted_source() {
+    clearAllImportInputs();
+    assert.equal(el('importAnswerSourceSection').hidden,true);
+    el('importLatexContent').value='1. 计算 $x+1$。';
+    el('importLatexContent').dispatchEvent(new Event('input'));
+    assert.equal(el('importAnswerSourceSection').hidden,false);
+    el('importLatexContent').value='';
+    el('importLatexContent').dispatchEvent(new Event('input'));
+    assert.equal(el('importAnswerSourceSection').hidden,true);
+  },
+  async answer_dropzone_accepts_dropped_file_and_keyboard_picker() {
+    clearAllImportInputs();
+    select(file('questions.tex','\\title{题目}\n\\begin{document}题 1\\end{document}'));await flush();
+    success(requests.at(-1),'\\title{题目}\n\\begin{document}题 1\\end{document}');await flush();
+    const dropzone=el('importAnswerDropzone');
+    const overlay=el('importCenterDropOverlay');
+    overlay.setAttribute('aria-hidden','true');
+    const drag=new Event('dragenter',{cancelable:true});
+    drag.dataTransfer={types:['Files'],items:[],files:[file('answers.docx','Word 答案')]};
+    dropzone.dispatchEvent(drag);
+    assert.equal(drag.defaultPrevented,true);
+    assert.equal(dropzone.classList.contains('is-drag-over'),true);
+    assert.equal(el('importWorkspaceSection').classList.contains('is-file-drag-over'),false);
+    assert.equal(overlay.getAttribute('aria-hidden'),'true');
+
+    const leave=new Event('dragleave',{cancelable:true});
+    leave.dataTransfer={types:['Files'],items:[],files:[file('answers.docx','Word 答案')]};
+    dropzone.dispatchEvent(leave);
+    assert.equal(dropzone.classList.contains('is-drag-over'),false);
+
+    const drop=new Event('drop',{cancelable:true});
+    drop.dataTransfer={types:['Files'],items:[],files:[file('answers.docx','Word 答案')]};
+    dropzone.dispatchEvent(drop);
+    await flush();
+    assert.equal(drop.defaultPrevented,true);
+    assert.equal(dropzone.classList.contains('is-drag-over'),false);
+    assert.equal(window.currentImportAnswerSource.format,'docx');
+    assert.equal(window.currentImportAnswerSource.file.name,'answers.docx');
+    assert.equal(el('importAnswerDropzoneEmpty').hidden,true);
+    assert.equal(el('importAnswerDropzoneSelected').hidden,false);
+    assert.equal(el('importAnswerFileName').textContent,'answers.docx');
+    assert.match(el('importAnswerFileMeta').textContent,/Word/);
+    assert.equal(el('importAnswerSourceFormatBadge').textContent,'Word');
+    assert.equal(el('clearImportAnswerSource').classList.contains('hidden'),false);
+
+    const picker=new Event('keydown',{cancelable:true});
+    picker.key='Enter';
+    dropzone.dispatchEvent(picker);
+    assert.equal(picker.defaultPrevented,true);
+    assert.equal(el('importAnswerSourceInput').clicked,true);
+  },
+  async answer_dropzone_rejects_multiple_or_invalid_files_and_keeps_selection() {
+    clearAllImportInputs();
+    select(file('questions.tex','\\title{题目}\n\\begin{document}题 1\\end{document}'));await flush();
+    success(requests.at(-1),'\\title{题目}\n\\begin{document}题 1\\end{document}');await flush();
+    selectAnswer(file('answers.docx','Word 答案'));await flush();
+    assert.equal(window.currentImportAnswerSource.format,'docx');
+    const dropzone=el('importAnswerDropzone');
+    const multi=new Event('drop',{cancelable:true});
+    multi.dataTransfer={types:['Files'],items:[],files:[file('a.docx','A'),file('b.pdf','B')]};
+    dropzone.dispatchEvent(multi);
+    await flush();
+    assert.match(toasts.at(-1),/一次只能添加一个独立答案文档/);
+    assert.equal(window.currentImportAnswerSource.file.name,'answers.docx');
+
+    const invalid=new Event('drop',{cancelable:true});
+    invalid.dataTransfer={types:['Files'],items:[],files:[file('answers.txt','不是文档')]};
+    dropzone.dispatchEvent(invalid);
+    await flush();
+    assert.match(toasts.at(-1),/仅支持 PDF、Word、TeX 或 Markdown/);
+    assert.equal(window.currentImportAnswerSource.file.name,'answers.docx');
+    assert.equal(el('importAnswerSourceStatus').classList.contains('is-error'),true);
+    assert.equal(el('importAnswerDropzoneSelected').hidden,false);
+
+    const unreadable=file('broken.tex','1. $2$');
+    unreadable.arrayBuffer=()=>Promise.reject(new Error('模拟读取失败'));
+    selectAnswer(unreadable);await flush();
+    assert.equal(window.currentImportAnswerSource.file.name,'answers.docx');
+    assert.match(el('importAnswerSourceStatus').textContent,/读取失败/);
+    assert.equal(el('importAnswerDropzoneSelected').hidden,false);
+
+    el('clearImportAnswerSource').dispatchEvent(new Event('click'));
+    assert.equal(window.currentImportAnswerSource,null);
+    assert.equal(el('importAnswerDropzoneEmpty').hidden,false);
+    assert.equal(el('importAnswerDropzoneSelected').hidden,true);
+    assert.equal(el('importAnswerSourceFormatBadge').hidden,true);
+    assert.equal(el('clearImportAnswerSource').classList.contains('hidden'),true);
+    assert.equal(el('importAnswerSourceStatus').textContent,'尚未选择答案文档。');
+  },
 };
 scenarios[process.argv[2]]().catch(error=>{console.error(error);process.exitCode=1;});
 """
@@ -201,10 +397,17 @@ scenarios[process.argv[2]]().catch(error=>{console.error(error);process.exitCode
 
 @pytest.mark.parametrize("scenario", [
     "markdown_title_fences_use_full_closing_boundary",
-    "uppercase_selection_and_drop", "newer_read_owns_button_and_source",
+    "uppercase_selection_and_drop", "workspace_drop_uses_existing_source_flow",
+    "newer_read_owns_button_and_source",
     "binary_selection_rejects_old_text", "reset_rejects_pending_local_decode",
     "format_change_rejects_pending_local_decode", "manual_edit_rejects_precheck",
     "markdown_fallback_and_parse_format",
+    "separate_answer_document_accepts_any_supported_format",
+    "changing_main_source_and_reset_clear_answer_document",
+    "reset_discards_a_late_answer_document_read",
+    "answer_document_section_shows_for_pasted_source",
+    "answer_dropzone_accepts_dropped_file_and_keyboard_picker",
+    "answer_dropzone_rejects_multiple_or_invalid_files_and_keeps_selection",
 ])
 def test_markdown_import_runtime(markdown_import_script, scenario):
     node = shutil.which("node")

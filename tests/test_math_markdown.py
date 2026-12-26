@@ -263,3 +263,14 @@ def test_parse_paper_honors_explicit_math_curriculum():
     system_prompt = post.call_args.args[1]["messages"][0]["content"]
     assert expected_book in system_prompt
     assert "旧目录" not in system_prompt
+
+
+def test_protects_textit_and_textrm_with_greek_or_cjk_from_partial_wrapping():
+    source = r"由几何关系可知偏转角\textit{θ}＝53°，且\textrm{外电路}满足 x_1 + y_1 = 1"
+    normalized = normalize_question_math_markdown(source)
+    assert r"$\textit{$" not in normalized
+    assert r"\textit{θ}" in normalized
+    assert r"\textrm{外电路}" in normalized
+    assert "$x_1 + y_1 = 1$" in normalized
+    nested = r"角\textbf{\textit {θ}}，\textrm {外电路}，$\textit{\theta}=53^\circ$"
+    assert normalize_question_math_markdown(nested) == nested

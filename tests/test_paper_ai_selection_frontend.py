@@ -50,7 +50,10 @@ function escapeHtml(value){return String(value);}
 function deferred(){let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b;});return {promise,resolve,reject};}
 const success=data=>({ok:true,status:200,json:async()=>data});
 """
-    result = subprocess.run([node, "-e", harness + AI_SOURCE + "\n" + script], cwd=ROOT, text=True, capture_output=True)
+    result = subprocess.run(
+        [node], input=harness + AI_SOURCE + "\n" + script,
+        cwd=ROOT, encoding="utf-8", text=True, capture_output=True,
+    )
     assert result.returncode == 0, result.stderr
 
 

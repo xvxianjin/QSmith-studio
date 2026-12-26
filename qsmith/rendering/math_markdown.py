@@ -48,6 +48,8 @@ _NON_MATH_COMMANDS = {
     "quad",
     "renewcommand",
     "textbf",
+    "textit",
+    "textrm",
     "thinspace",
     "toprule",
 }
@@ -186,12 +188,20 @@ def _protect_non_candidates(value: str) -> tuple[str, Callable[[str], str]]:
             f"${environment}$" if name in _INNER_MATH_ENVIRONMENTS else environment
         ),
     )
+    for _ in range(24):
+        before = protected
+        protected = _replace_with_placeholders(
+            protected,
+            re.compile(r"\\(?:textbf|textit|textrm)\s*\{[^{}\n]*\}"),
+            placeholders,
+        )
+        if protected == before:
+            break
     patterns = (
         re.compile(r"\\(?:begin|end)\{[^}\n]+\}"),
         re.compile(r"\\item\b"),
         re.compile(r"\\fillin\b"),
         re.compile(r"\\paren\b"),
-        re.compile(r"\\textbf\{[^{}\n]*\}"),
         re.compile(r"\\includegraphics(?:\s*\[[^\]\n]*\])?\s*\{[^}\n]+\}"),
         re.compile(r"</?[A-Za-z][^>\n]*>"),
     )

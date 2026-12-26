@@ -1,6 +1,6 @@
 # qsmith.ingestion.word
 
-Word（DOCX）领域：安全保真拆分、原生 OMML/MathML/MathType MTEF 公式提取、来源证据/资产证明、来源元数据与混合请求、题目依赖分析。
+Word（DOCX）领域负责安全保真拆分、原生 OMML/MathML/MathType MTEF 与旧 EQ 公式域提取、来源证据/资产证明、来源元数据与混合请求、题目依赖分析。
 
 `docx_helper` 本地提取不执行 OCR、不裁图片、不选择图框，也不把提取后的 Markdown 当作原始页面；只有 `docx_text_images` 会在拆分前对“独立段落中的小图”做一次有界识图，判断它是否纯文字/公式。来源核验只提供证明/复核结果，不自动把题目标记为已确认。
 
@@ -21,6 +21,7 @@ Word（DOCX）领域：安全保真拆分、原生 OMML/MathML/MathType MTEF 公
 - `docx_source_verify.py`：用原始渲染页有界复核拆分结果；检索只提出来源候选，必须取得完整视觉裁决才可释放题目。失败传输不自动重试，修正稿仍需新的视觉裁决。
 - `mtef_helper.py`：MathType OLE/MTEF 的结构化提取、字符与数据表解码；未知结构返回可诊断失败，不伪造公式。
 - `omml_helper.py`：OMML 元素到 LaTeX 的结构转换、Word 私有字符规整和线性公式边界规整；不下载字体、不调用 Word。
+- `eq_field_helper.py` 对旧 EQ 域的分式、根式、上下标、有限叠印、括号、大算子和数组做有界结构转换。未知开关、残缺结构和超限指令由提取器保留缓存与来源说明。
 - `source_hybrid_request.py`：Word 来源保留字段、重复图片标注、风险分组和有界来源混合请求的共享实现；不签认模型输出质量。
 - `source_metadata.py`：仅在本地来源证明成立时准备/应用 Word 题目元数据；校验来源身份、消息预算、填空题结构和题目分组，不直接发 HTTP。
 - `source_metadata_request.py`：对已核验 Word 来源正文执行一次有界云端元数据请求；永久 HTTP 错误单独抛出，失败不降级为伪造元数据。
@@ -41,6 +42,7 @@ Word（DOCX）领域：安全保真拆分、原生 OMML/MathML/MathType MTEF 公
 | `qsmith.ingestion.word.docx_source_verify` | `verify_docx_source_suspicions` | Word 来源视觉复核 |
 | `qsmith.ingestion.word.mtef_helper` | `extract_mtef_from_ole`, `decode_mtef_formula`, `mtef_to_latex` | MTEF 公式 |
 | `qsmith.ingestion.word.omml_helper` | `omml_to_latex`, `omml_element_to_latex`, `normalize_word_formula_latex` | OMML/私有字符 |
+| `qsmith.ingestion.word.eq_field_helper` | `eq_field_to_latex` | 旧 EQ 公式域结构转换 |
 | `qsmith.ingestion.word.source_hybrid_request` | `build_source_hybrid_messages`, `request_source_hybrid`, `annotate_duplicate_figures` | 来源混合请求 |
 | `qsmith.ingestion.word.source_metadata` | `prepare_word_source_metadata`, `prepare_word_source_group`, `apply_source_metadata_response` | 来源元数据准备/应用 |
 | `qsmith.ingestion.word.source_metadata_request` | `request_word_source_metadata` | 有界元数据 HTTP |
@@ -90,7 +92,7 @@ python -m scripts.governance.check all
 <!-- S5 id=277 source=AGENTS.md L334 owner=ingestion/word action=证 type=历史证据 -->
 ### L334 · 历史证据
 
-- **Word其它公式表示的边界**：`w:sym`仅在明确Symbol字体时使用对应旧字体码表，`C6`为空集、`D8`为逻辑非；其它受支持Unicode字体仅转换有效非私用Unicode，不能把Wingdings或未知字体的同码认成希腊字母。旧`EQ`公式域保存可见缓存和有界指令证据，登记结构未转换，不执行域。嵌入Presentation MathML由`qsmith.ingestion.word.mathml_helper`有界处理基础行、分式、根式、上下标和矩形矩阵；无横线分式不凭空增加括号，未知结构/属性/编码拒绝整式并保留有界XML证据，不扁平拼接操作数。OMML未知token与未知tag同样触发核对。旧MTEF3/4仅识别合法入口头并明确格式、保留原预览，不能将版本字节改为5冒充结构支持；没有真实旧样本时不声称端到端覆盖。MTEF未给MTCode时，typeface是可重定义样式槽，不能单凭字符位置猜为Symbol或ASCII；没有确认字体编码绑定则保留核对。专项 `tests/test_mtef_legacy_format_boundary.py`、`tests/test_docx_other_formula_representations.py`。
+- **Word其它公式表示的边界**：`w:sym`仅在明确Symbol字体时使用对应旧字体码表，`C6`为空集、`D8`为逻辑非；其它受支持Unicode字体仅转换有效非私用Unicode，不能把Wingdings或未知字体的同码认成希腊字母。旧 `EQ` 公式域在结构可识别时转为 LaTeX，支持跨 run 指令与嵌套 EQ 域。未支持或边界残缺的域保存可见缓存和有界指令证据，登记复核。嵌入Presentation MathML由`qsmith.ingestion.word.mathml_helper`有界处理基础行、分式、根式、上下标和矩形矩阵；无横线分式不凭空增加括号，未知结构/属性/编码拒绝整式并保留有界XML证据，不扁平拼接操作数。OMML未知token与未知tag同样触发核对。旧MTEF3/4仅识别合法入口头并明确格式、保留原预览，不能将版本字节改为5冒充结构支持；没有真实旧样本时不声称端到端覆盖。MTEF未给MTCode时，typeface是可重定义样式槽，不能单凭字符位置猜为Symbol或ASCII；没有确认字体编码绑定则保留核对。专项 `tests/test_mtef_legacy_format_boundary.py`、`tests/test_docx_other_formula_representations.py`。
 
 <!-- S5 id=278 source=AGENTS.md L335 owner=ingestion/word action=证 type=历史证据 -->
 ### L335 · 历史证据

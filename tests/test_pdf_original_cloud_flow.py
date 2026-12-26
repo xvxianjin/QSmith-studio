@@ -334,6 +334,18 @@ if pdf_strategy != "force_ocr" and native_local_indices:
         layout_result["page_texts"] = list(ocr_results)
     diagnostics["pdf_formula_refinement"] = refined["diagnostics"]
 ''', "")
+        _replace_statement_block(node, '''
+_apply_task_independent_answer_document(
+    task_id,
+    final_questions,
+    diagnostics,
+    temp_assets=temp_assets,
+    pdf_strategy=pdf_strategy,
+    whole_page_ocr_dpi=whole_page_ocr_dpi,
+    model_config=pdf_parse_model,
+    check_cancelled=check_pdf_cancelled,
+)
+''', "")
     elif node.name == "post_process_pdf_parsed_questions":
         _replace_statement_block(node, '''
 knowledge_catalog = (load_ai_knowledge_catalog() if any(

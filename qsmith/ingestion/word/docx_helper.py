@@ -22,6 +22,12 @@ from typing import Any, Dict, MutableMapping, Optional
 from defusedxml import ElementTree as SafeET
 from PIL import Image, UnidentifiedImageError
 
+from qsmith.ingestion.word.eq_field_helper import (
+    EqFieldUnsupported,
+    eq_field_to_latex,
+    format_eq_instruction_piece,
+    is_eq_field_instruction,
+)
 from qsmith.ingestion.word.mtef_helper import decode_mtef_formula
 from qsmith.ingestion.word.mathml_helper import MATHML_NS, MathMLUnsupported, mathml_element_to_latex
 from qsmith.ingestion.word.omml_helper import (
@@ -560,14 +566,14 @@ def _block_image_candidates(diagnostics) -> list[Dict[str, Any]]:
 
 _ORPHAN_SCRIPT = re.compile(
     r"(?P<base>(?:\\textit|\\textrm|\\mathbf|\\underline)\{(?:[^{}]|\{[^{}]*\})*\}"
-    r"|(?<![A-Za-z0-9_\\$])[A-Za-z])\$(?P<script>[_^]\{(?:[^{}]|\{[^{}]*\})*\})\$"
+    r"|(?<![A-Za-z0-9_\\$])[A-Za-z]+)\$(?P<script>(?:[_^]\{(?:[^{}]|\{[^{}]*\})*\})+)\$"
 )
 def _merge_orphan_scripts(text: str) -> str:
     """Join a letter run with the standalone sub/superscript run that follows it.
 
     Word often stores ``v`` as an italic text run and ``0`` as a separate
-    subscript run, which became ``\\textit{v}$_{0}$``. A later split sees an
-    unbalanced ``$`` and stops compiling the whole paragraph, so merge them
+    subscript run, or ``at`` followed by an EQ stacked script ``$^{2}_{1}$``.
+    A later split sees an unbalanced ``$`` or orphaned script, so merge them
     into one expression while the original context is still known.
     """
     def replace(match):
@@ -1073,54 +1079,177 @@ def _parse_embedded_mathml(elem, diagnostics: MutableMapping) -> str:
     return f" ${value}$ "
 
 
-def _record_equation_fields(paragraph, diagnostics: MutableMapping) -> int:
-    """Find legacy EQ fields without executing instructions or losing caches.
-
-    Complex field instructions may span runs. Only code before a field's
-    separator is assembled; nested text boxes and deleted revisions have their
-    own visibility/paragraph handling and must not be counted twice here.
-    """
-    instructions = []
-    stack = []
-    orphan_chunks = []
-
-    pending = [paragraph]
-    while pending:
-        node = pending.pop()
-        tag = _local_tag(node)
-        if node is not paragraph and tag in {"p", "txbxContent", "del", "moveFrom"}:
-            continue
-        if node.tag == f"{{{_WORD_NS}}}fldSimple":
-            instructions.append(node.attrib.get(f"{{{_WORD_NS}}}instr", ""))
-        elif node.tag == f"{{{_WORD_NS}}}fldChar":
-            state = node.attrib.get(f"{{{_WORD_NS}}}fldCharType", "")
-            if state == "begin":
-                stack.append({"chunks": [], "code": True})
-            elif state == "separate" and stack:
-                stack[-1]["code"] = False
-            elif state == "end" and stack:
-                instructions.append("".join(stack.pop()["chunks"]))
-        elif node.tag == f"{{{_WORD_NS}}}instrText":
-            text = node.text or ""
-            if stack:
-                if stack[-1]["code"]:
-                    stack[-1]["chunks"].append(text)
-            else:
-                orphan_chunks.append(text)
-        pending.extend(reversed(list(node)))
-    instructions.extend("".join(field["chunks"]) for field in stack)
-    if orphan_chunks:
-        instructions.append("".join(orphan_chunks))
-    found = 0
-    for instruction in instructions:
-        if not re.match(r"^\s*EQ(?=\s|\\|$)", instruction, re.I):
-            continue
-        found += 1
+def _convert_or_record_eq_field(
+    raw_instruction: str,
+    styled_instruction: str,
+    cached_result: str,
+    diagnostics: MutableMapping,
+    *,
+    incomplete: bool = False,
+) -> str:
+    """Convert a supported Word EQ field to LaTeX, or fall back to cached text + review."""
+    try:
+        if incomplete:
+            raise EqFieldUnsupported("unclosed_field")
+        latex = eq_field_to_latex(styled_instruction)
+    except EqFieldUnsupported as exc:
         diagnostics["review_required"] += 1
         diagnostics["equation_fields_unsupported"] = diagnostics.get("equation_fields_unsupported", 0) + 1
-        _retain_formula_source(diagnostics, "Word EQ field", instruction, "旧 EQ 公式域尚未支持结构转换")
+        diagnostics["native_missing_glyphs"] += 1
+        _retain_formula_source(
+            diagnostics,
+            "Word EQ field",
+            raw_instruction,
+            f"旧 EQ 公式域结构无法可靠转换（{exc}）",
+        )
         _warn(diagnostics, "Word 含旧 EQ 公式域：保留可见缓存结果，原公式结构须核对")
-    return found
+        return cached_result
+    diagnostics["equation_fields_converted"] = diagnostics.get("equation_fields_converted", 0) + 1
+    if re.match(r"^[_^]\{", latex):
+        return f"${latex}$"
+    return f" ${latex}$ "
+
+
+def _iter_inline_field_children(container):
+    """Yield inline children while unwrapping transparent containers like sdt/ins/customXml."""
+    for child in container:
+        tag = _local_tag(child)
+        if tag in {"del", "delText", "moveFrom", "rPr", "pPr", "sdtPr", "sdtEndPr", "customXmlPr", "proofErr", "bookmarkStart", "bookmarkEnd"}:
+            continue
+        if child.tag == f"{{{_WORD_NS}}}sdt":
+            content = child.find("w:sdtContent", W_NS)
+            if content is not None:
+                yield from _iter_inline_field_children(content)
+            continue
+        if tag in {"ins", "moveTo", "customXml", "smartTag", "hyperlink"}:
+            yield from _iter_inline_field_children(child)
+            continue
+        yield child
+
+
+def _parse_inline_sequence_with_fields(
+    container,
+    z: zipfile.ZipFile,
+    rels: Dict[str, str],
+    output_dir: Path,
+    url_prefix: str,
+    asset_prefix: str,
+    diagnostics: MutableMapping,
+    asset_cache: MutableMapping[str, str],
+    escape_plain_text: bool = False,
+) -> str:
+    """Parse paragraph/hyperlink inline runs while converting complex EQ fields in place."""
+    output: list[str] = []
+    stack: list[Dict[str, Any]] = []
+    orphan_raw: list[str] = []
+    orphan_styled: list[str] = []
+
+    def emit(piece: str) -> None:
+        if not piece:
+            return
+        if stack:
+            top = stack[-1]
+            if not top["code"]:
+                top["cached"].append(piece)
+        else:
+            output.append(piece)
+
+    def finish_field(raw: str, styled: str, cached: str, *, incomplete: bool = False) -> None:
+        if stack and stack[-1]["code"]:
+            stack[-1]["raw"].append(raw)
+            nested = styled.lstrip()[2:].lstrip() if is_eq_field_instruction(raw) and not incomplete else r"\unsupportedNestedField"
+            stack[-1]["styled"].append(nested)
+        elif is_eq_field_instruction(raw):
+            emit(_convert_or_record_eq_field(raw, styled, cached, diagnostics, incomplete=incomplete))
+        else:
+            emit(cached)
+
+    def flush_orphan_instruction() -> None:
+        if orphan_raw:
+            finish_field("".join(orphan_raw), "".join(orphan_styled), "", incomplete=True)
+            orphan_raw.clear()
+            orphan_styled.clear()
+
+    for child in _iter_inline_field_children(container):
+        tag = _local_tag(child)
+        if tag != "r":
+            flush_orphan_instruction()
+        if child.tag == f"{{{_WORD_NS}}}fldSimple":
+            instr = child.attrib.get(f"{{{_WORD_NS}}}instr", "")
+            cached = _parse_inline_sequence_with_fields(
+                child, z, rels, output_dir, url_prefix, asset_prefix,
+                diagnostics, asset_cache, escape_plain_text,
+            )
+            finish_field(instr, instr, cached)
+            continue
+
+        if tag == "r":
+            has_field_tokens = any(_local_tag(rc) in {"fldChar", "instrText"} for rc in child)
+            if not has_field_tokens:
+                flush_orphan_instruction()
+                emit(_parse_run(
+                    child, z, rels, output_dir, url_prefix, asset_prefix,
+                    diagnostics, asset_cache, escape_plain_text,
+                ))
+                continue
+            props = child.find("w:rPr", W_NS)
+            hidden = _word_property_enabled(props, "vanish") or _word_property_enabled(props, "webHidden")
+            vert_align = _word_attr(props.find("w:vertAlign", W_NS), "val").lower() if props is not None else ""
+            for rc in child:
+                rc_tag = _local_tag(rc)
+                if rc_tag == "rPr":
+                    continue
+                if rc_tag == "fldChar":
+                    flush_orphan_instruction()
+                    state = rc.attrib.get(f"{{{_WORD_NS}}}fldCharType", "")
+                    if state == "begin":
+                        stack.append({"raw": [], "styled": [], "cached": [], "code": True})
+                    elif state == "separate" and stack:
+                        stack[-1]["code"] = False
+                    elif state == "end" and stack:
+                        finished = stack.pop()
+                        raw_ins = "".join(finished["raw"])
+                        styled_ins = "".join(finished["styled"])
+                        cached_res = "".join(finished["cached"])
+                        finish_field(raw_ins, styled_ins, cached_res)
+                elif rc_tag == "instrText":
+                    if not hidden and stack and stack[-1]["code"]:
+                        txt = rc.text or ""
+                        stack[-1]["raw"].append(txt)
+                        stack[-1]["styled"].append(format_eq_instruction_piece(txt, vert_align))
+                    elif not hidden and not stack:
+                        txt = rc.text or ""
+                        orphan_raw.append(txt)
+                        orphan_styled.append(format_eq_instruction_piece(txt, vert_align))
+                else:
+                    flush_orphan_instruction()
+                    if not hidden:
+                        # Visible child inside a mixed run (e.g. w:t alongside w:fldChar)
+                        synthetic = ET.Element(f"{{{_WORD_NS}}}r")
+                        if props is not None:
+                            synthetic.append(props)
+                        synthetic.append(rc)
+                        emit(_parse_run(
+                            synthetic, z, rels, output_dir, url_prefix, asset_prefix,
+                            diagnostics, asset_cache, escape_plain_text,
+                        ))
+            continue
+
+        emit(_parse_inline(
+            child, z, rels, output_dir, url_prefix, asset_prefix,
+            diagnostics, asset_cache, escape_plain_text,
+        ))
+
+    flush_orphan_instruction()
+    # Keep visible caches and diagnostic evidence when field boundaries are incomplete.
+    while stack:
+        unclosed = stack.pop()
+        raw_ins = "".join(unclosed["raw"])
+        styled_ins = "".join(unclosed["styled"])
+        cached_res = "".join(unclosed["cached"])
+        finish_field(raw_ins, styled_ins, cached_res, incomplete=True)
+
+    return "".join(output)
 
 
 def _word_property_enabled(props, tag: str) -> bool:
@@ -1230,6 +1359,15 @@ def _parse_inline(
         return _parse_embedded_mathml(elem, diagnostics)
     if tag in {"del", "delText", "moveFrom", "instrText", "fldChar", "rPr", "pPr", "sdtPr", "sdtEndPr", "customXmlPr", "proofErr", "bookmarkStart", "bookmarkEnd"}:
         return ""
+    if elem.tag == f"{{{_WORD_NS}}}fldSimple":
+        instr = elem.attrib.get(f"{{{_WORD_NS}}}instr", "")
+        cached = _parse_inline_sequence_with_fields(
+            elem, z, rels, output_dir, url_prefix, asset_prefix,
+            diagnostics, asset_cache, escape_plain_text,
+        )
+        if is_eq_field_instruction(instr):
+            return _convert_or_record_eq_field(instr, instr, cached, diagnostics)
+        return cached
     if elem.tag == f"{{{_WORD_NS}}}sdt":
         content = elem.find("w:sdtContent", W_NS)
         return _parse_inline(
@@ -1318,6 +1456,11 @@ def _parse_inline(
         )
         return value or ""
 
+    if tag == "hyperlink":
+        return _parse_inline_sequence_with_fields(
+            elem, z, rels, output_dir, url_prefix, asset_prefix,
+            diagnostics, asset_cache, escape_plain_text,
+        )
     parts = []
     for child in elem:
         parts.append(_parse_inline(
@@ -1338,13 +1481,10 @@ def _parse_paragraph(
     asset_cache: MutableMapping[str, str],
     escape_plain_text: bool = False,
 ) -> str:
-    equation_fields = _record_equation_fields(paragraph, diagnostics)
-    value = _parse_inline(
+    value = _parse_inline_sequence_with_fields(
         paragraph, z, rels, output_dir, url_prefix, asset_prefix,
         diagnostics, asset_cache, escape_plain_text,
     ).strip()
-    if equation_fields:
-        diagnostics["native_missing_glyphs"] += equation_fields
     if value:
         standalone_image = _standalone_image_token(value)
         if standalone_image:

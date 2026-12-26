@@ -991,15 +991,29 @@ def build_latex_document(
     # These streaming commands deliberately do not collect a macro argument:
     # native errors must retain the line of the offending question/figure.
     lines.append(r"\newbox\mathbankquestionbox")
+    lines.append(r"\newbox\mathbanksectionbox")
+    lines.append(r"\newbox\mathbankvoidbox")
+    lines.append(
+        r"\newcommand{\mathbankbeginsection}{\par\begingroup"
+        r"\global\setbox\mathbanksectionbox=\vbox\bgroup\hsize=\linewidth}"
+    )
+    lines.append(r"\newcommand{\mathbankendsection}{\par\egroup\endgroup}")
     lines.append(
         r"\newcommand{\mathbankbeginquestionbody}{\par\begingroup"
         r"\setbox\mathbankquestionbox=\vbox\bgroup\hsize=\linewidth}"
     )
     lines.append(
         r"\newcommand{\mathbankendquestionbody}{\par\egroup"
-        r"\dimen0=\dimexpr\ht\mathbankquestionbox+\dp\mathbankquestionbox\relax"
-        r"\ifdim\dimen0>\textheight\unvbox\mathbankquestionbox"
-        r"\else\mathbankneedspace{\dimen0}\nointerlineskip\box\mathbankquestionbox\fi\endgroup}"
+        r"\dimen0=\dimexpr\ht\mathbankquestionbox+\dp\mathbankquestionbox"
+        r"+\ht\mathbanksectionbox+\dp\mathbanksectionbox\relax"
+        r"\ifdim\dimen0>\textheight"
+        r"\ifvoid\mathbanksectionbox\else\unvbox\mathbanksectionbox"
+        r"\global\setbox\mathbanksectionbox=\box\mathbankvoidbox\fi"
+        r"\unvbox\mathbankquestionbox"
+        r"\else\mathbankneedspace{\dimen0}"
+        r"\ifvoid\mathbanksectionbox\else\nointerlineskip\box\mathbanksectionbox"
+        r"\global\setbox\mathbanksectionbox=\box\mathbankvoidbox\fi"
+        r"\nointerlineskip\box\mathbankquestionbox\fi\endgroup}"
     )
     # Small, non-discardable empty boxes preserve the requested physical space
     # across page breaks. A single vspace or tall minipage cannot do that.
@@ -1151,6 +1165,7 @@ def build_latex_document(
         if q_type not in grouped or not grouped[q_type]:
             continue
         effective_type = custom_group_meta.get(q_type, (None, None, q_type))[2]
+        pending_section_lines = []
         if paper_type == "ap_exam":
             next_section = (
                 "multiple_choice" if q_type in {"single_choice", "multi_choice"}
@@ -1163,8 +1178,10 @@ def build_latex_document(
                     if next_section == "multiple_choice"
                     else r"Section II: Free Response (4 questions, 95 minutes)"
                 )
-                lines.append(rf"\begin{{center}}\large\bfseries {heading}\end{{center}}")
-                lines.append("")
+                pending_section_lines.append(
+                    rf"\begin{{center}}\large\bfseries {heading}\end{{center}}"
+                )
+                pending_section_lines.append("")
         items = grouped[q_type]
         written_type = is_written_question_type(effective_type)
         type_label = _escape_paper_type_label(labels.get(effective_type, effective_type))
@@ -1224,12 +1241,17 @@ def build_latex_document(
             elif q_type == "multi_choice":
                 section_header = f"多选题：本题共 {count} 小题，每小题 {unit_score} 分，共 {sec_score} 分。\n  在每小题给出的四个选项中，有多项符合题目要求。\n  全部选对的得 {unit_score} 分，部分选对的得部分分，有选错的得 0 分。"
             elif q_type == "fill_in_blank":
-                section_header = f"填空题：本题共 {count} 小题，每小题 {unit_score} 分，共 {sec_score} 分。"
+                same_fill_score = all(it.get("score", 5) == unit_score for it in items)
+                section_header = (
+                    f"填空题：本题共 {count} 小题，每小题 {unit_score} 分，共 {sec_score} 分。"
+                    if same_fill_score
+                    else f"填空题：本题共 {count} 小题，共 {sec_score} 分。"
+                )
             else:
                 section_header = f"{'解答题' if q_type == 'detailed_answer' else type_label}：本题共 {count} 小题，共 {sec_score} 分。解答应写出文字说明、证明过程或演算步骤。"
 
-        lines.append(f"\\section{{\n  {section_header}\n}}")
-        lines.append("")
+        pending_section_lines.append(f"\\section{{\n  {section_header}\n}}")
+        pending_section_lines.append("")
 
         for item in items:
             q = item.get("question", {})
@@ -1350,13 +1372,6 @@ def build_latex_document(
                 )
                 fig_body = figure_separator.join(fig_elements)
 
-            question_id = q.get("id")
-            if question_id is not None:
-                lines.append(f"% QSmith-Question-ID: {question_id}")
-            lines.append(f"% QSmith-Question-Number: {question_number}")
-            lines.append("% QSmith-Field: content")
-            if question_id is not None:
-                lines.append(rf"\typeout{{QSmith-Question-Start: {question_id} {question_number} content}}")
             # Page-aware content needs the outer page builder while it is read.
             # Keep its existing flow rather than hiding floats, long tables,
             # footnotes or explicit page changes inside the measuring box.
@@ -1369,6 +1384,22 @@ def build_latex_document(
                 cleaned_content + "\n" + fig_body,
             )
             measure_question_body = bool(fig_body or preserve_inline_images) and not page_aware_body
+            if pending_section_lines:
+                if measure_question_body:
+                    lines.append(r"\mathbankbeginsection")
+                    lines.extend(pending_section_lines)
+                    lines.append(r"\mathbankendsection")
+                    lines.append("")
+                else:
+                    lines.extend(pending_section_lines)
+                pending_section_lines = []
+            question_id = q.get("id")
+            if question_id is not None:
+                lines.append(f"% QSmith-Question-ID: {question_id}")
+            lines.append(f"% QSmith-Question-Number: {question_number}")
+            lines.append("% QSmith-Field: content")
+            if question_id is not None:
+                lines.append(rf"\typeout{{QSmith-Question-Start: {question_id} {question_number} content}}")
             if measure_question_body:
                 lines.append(r"\mathbankbeginquestionbody")
             lines.append(f"\\begin{{{env_name}}}{points_arg}")

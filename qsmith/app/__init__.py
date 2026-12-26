@@ -179,6 +179,13 @@ from qsmith.questions.content_locks import lock_visible_math, reconcile_visible_
 from qsmith.ingestion.word.source_metadata import prepare_word_source_metadata, source_metadata_diagnostics, normalize_source_fillin
 from qsmith.ingestion.word.source_metadata_request import request_word_source_metadata, SourceMetadataNoFallbackError
 from qsmith.ingestion.document_task_store import DocumentTaskStore, DurableDocumentTasks
+from qsmith.ingestion.answer_documents import (
+    MAX_ANSWER_DOCUMENT_TEXT,
+    answer_identity,
+    apply_answer_records,
+    extract_numbered_answers,
+    validate_alignment_payload,
+)
 from qsmith.questions.formula_notices import review_missing_formula_notices, separate_formula_notices
 from qsmith.ingestion.paper_parse import (
     PAPER_SPLIT_TIMEOUT_SECONDS, PAPER_SPLIT_CACHE_MAX_CHARACTERS,
@@ -913,9 +920,13 @@ DOCUMENT_TASKS = DurableDocumentTasks(
     max_queue=LIMITS.document_queue,
     terminal_ttl_seconds=3600,
     temp_asset_cleanup=lambda paths: _delete_task_temp_assets(paths),
-    record_cleanup=lambda task_id: DOCUMENT_TASK_INPUTS.pop(task_id, None),
+    record_cleanup=lambda task_id: (
+        DOCUMENT_TASK_INPUTS.pop(task_id, None),
+        DOCUMENT_TASK_ANSWERS.pop(task_id, None),
+    ),
 )
 DOCUMENT_TASK_INPUTS = {}
+DOCUMENT_TASK_ANSWERS = {}
 _DOCUMENT_PROJECT_STOP = threading.Event()
 
 
@@ -945,6 +956,18 @@ def _register_document_input(task_id, content, document_type, filename, **option
         DOCUMENT_TASK_INPUTS[task_id] = content
     return {**source, "document_type": document_type, "filename": filename, "options": options,
             "curriculum_sha256": _document_curriculum_sha256()}
+
+
+def _register_document_answer_input(task_id, content, filename, document_type):
+    persistent = DOCUMENT_TASK_STORE is not None and not (
+        PDF_CLOUD_ONLY and document_type == "pdf"
+    )
+    if persistent:
+        source = DOCUMENT_TASK_STORE.answer_source(task_id, content)
+    else:
+        DOCUMENT_TASK_ANSWERS[task_id] = content
+        source = {"sha256": hashlib.sha256(content).hexdigest(), "bytes": len(content)}
+    return {**source, "filename": filename}
 
 
 def _document_status(task_id, task):
@@ -3997,6 +4020,365 @@ def process_ocr_illustrations(text: str) -> str:
     return normalize_table_math_wrappers(cleaned).strip()
 
 
+_ANSWER_ALIGNMENT_SYSTEM_PROMPT = """
+你是试卷答案对齐器。输入包含主试卷的候选题目摘要和一份独立答案文档。
+只抄录答案文档中已有的答案并对齐到候选题目，不得解题、补写、改写公式、合并或拆分答案。
+
+只返回 JSON 对象：
+{"answers":[{"question_index":0,"source_number":1,"answer_markdown":"...","source_excerpt":"..."}]}
+
+要求：
+1. question_index 必须来自候选题目列表，每个 question_index 最多返回一次。
+2. source_excerpt 必须逐字连续摘自独立答案文档；answer_markdown 可以去掉外层题号标题，但其余文字、公式和图片必须来自该摘录。
+3. 优先按明确且一致的原题号匹配；没有可靠题号时，只在答案内容与题干明显对应且不存在歧义时匹配。
+4. 找不到、重复或无法确定归属的题目不要返回，不要生成答案解析。
+5. 多小问答案必须作为对应题目的完整答案保留，不能只抄最后一问。
+""".strip()
+
+
+def _extract_pdf_answer_document_text(file_bytes, *, task_id="", pdf_strategy="layout_aware",
+                                      whole_page_ocr_dpi=150, check_cancelled=lambda: None,
+                                      progress=lambda _message: None):
+    import pymupdf as fitz
+
+    if pdf_strategy not in PDF_STRATEGIES:
+        pdf_strategy = "layout_aware"
+    if whole_page_ocr_dpi not in {150, 300}:
+        whole_page_ocr_dpi = 150
+    page_indices = []
+    inspector_pages = {}
+    with fitz.open(stream=file_bytes, filetype="pdf") as document:
+        if len(document) == 0:
+            raise ValueError("独立答案 PDF 没有有效页面。")
+        if len(document) > MAX_PDF_TASK_PAGES:
+            raise ValueError(f"独立答案 PDF 超过 {MAX_PDF_TASK_PAGES} 页，请拆分后上传。")
+        page_indices = list(range(len(document)))
+        if pdf_strategy != "force_ocr":
+            inspected = inspect_and_extract_pdf(
+                file_bytes, f"answer-{task_id}" if task_id else "answer-document",
+                page_indices=page_indices,
+            )
+            inspector_pages = {
+                int(item.get("page_index")): item
+                for item in inspected.get("pages", [])
+                if item.get("page_index") is not None
+            }
+        parts = []
+        for position, page_index in enumerate(page_indices):
+            check_cancelled()
+            page = document[page_index]
+            page_info = inspector_pages.get(page_index) or {}
+            native_text = str(page_info.get("markdown") or "").strip()
+            if (pdf_strategy != "force_ocr" and native_text
+                    and not page_info.get("needs_ocr")):
+                parts.append(native_text)
+                progress(f"独立答案 PDF 第 {page_index + 1}/{len(page_indices)} 页已提取原生文字。")
+                continue
+            progress(f"正在识别独立答案 PDF 第 {page_index + 1}/{len(page_indices)} 页...")
+            image_data = page.get_pixmap(dpi=whole_page_ocr_dpi, alpha=False).tobytes("png")
+            if len(image_data) > 20 * 1024 * 1024:
+                raise ValueError(f"独立答案 PDF 第 {page_index + 1} 页渲染结果过大。")
+            image_path = Path(TMP_UPLOAD_DIR) / (
+                f"answer_pdf_{task_id or 'sync'}_{page_index}_{uuid.uuid4().hex}.png"
+            )
+            try:
+                image_path.write_bytes(image_data)
+                permit = PDF_OCR_CAPACITY.page_slot(
+                    len(image_data), check_cancelled=check_cancelled,
+                )
+                with permit:
+                    check_cancelled()
+                    recognized = ocr_pdf_page_image(
+                        str(image_path), check_cancelled=check_cancelled, page_index=page_index,
+                    )
+                recognized = process_ocr_illustrations(recognized)
+                if not recognized:
+                    raise ValueError(f"独立答案 PDF 第 {page_index + 1} 页未识别出文字。")
+                parts.append(recognized)
+            finally:
+                image_path.unlink(missing_ok=True)
+    text = "\n\n".join(part for part in parts if part.strip()).strip()
+    if not text:
+        raise ValueError("未能从独立答案 PDF 中提取出有效文字。")
+    return text
+
+
+def _extract_answer_document_text(file_bytes, filename, *, task_id="", pdf_strategy="layout_aware",
+                                  whole_page_ocr_dpi=150, check_cancelled=lambda: None,
+                                  register_asset=lambda _path: None,
+                                  progress=lambda _message: None):
+    lower_name = str(filename or "").lower()
+    if lower_name.endswith(".tex"):
+        prepared = decode_and_prepare_tex(file_bytes)
+        text = str(prepared.get("model_source") or prepared.get("source") or "")
+    elif lower_name.endswith(".md"):
+        prepared = decode_and_prepare_markdown(file_bytes)
+        text = str(prepared.get("model_source") or prepared.get("source") or "")
+    elif lower_name.endswith((".docx", ".doc")):
+        from qsmith.ingestion.word import doc_convert
+
+        converted = file_bytes
+        if not doc_convert.is_docx_bytes(converted):
+            progress("正在将独立答案 Word 文档安全转换为 .docx...")
+            converted = doc_convert.convert_doc_bytes_to_docx(converted, filename=filename)
+            check_cancelled()
+        extracted = extract_docx_markdown(
+            converted,
+            output_dir=TMP_UPLOAD_DIR,
+            url_prefix=f"/{UPLOAD_DIR_REL}/tmp",
+            asset_prefix=f"word_answer_{task_id or uuid.uuid4().hex}",
+        )
+        if not extracted.get("success") or not extracted.get("markdown"):
+            raise ValueError(extracted.get("error") or "未能从独立答案 Word 文档中提取出文字。")
+        for image_path in extracted.get("image_paths", []):
+            register_asset(image_path)
+        text = str(extracted.get("markdown") or "")
+    elif lower_name.endswith(".pdf"):
+        text = _extract_pdf_answer_document_text(
+            file_bytes, task_id=task_id, pdf_strategy=pdf_strategy,
+            whole_page_ocr_dpi=whole_page_ocr_dpi,
+            check_cancelled=check_cancelled, progress=progress,
+        )
+    else:
+        raise ValueError("独立答案文档仅支持 .tex、.md、.pdf、.docx 和 .doc。")
+    text = text.strip()
+    if not text:
+        raise ValueError("未能从独立答案文档中提取出有效文字。")
+    if len(text) > MAX_ANSWER_DOCUMENT_TEXT:
+        raise ValueError(f"独立答案文档提取结果超过 {MAX_ANSWER_DOCUMENT_TEXT} 字符，请拆分后上传。")
+    return text
+
+
+def _answer_question_batches(questions, candidate_indices, *, max_questions=60, max_chars=50_000):
+    batch = []
+    size = 0
+    for index in candidate_indices:
+        content = str(questions[index].get("content") or "")[:1_200]
+        item_size = len(content) + 160
+        if batch and (len(batch) >= max_questions or size + item_size > max_chars):
+            yield batch
+            batch = []
+            size = 0
+        batch.append({
+            "question_index": index,
+            "source_number": questions[index].get("source_number"),
+            "content": content,
+        })
+        size += item_size
+    if batch:
+        yield batch
+
+
+def _request_answer_alignment(provider, model_name, provider_name, question_rows, answer_text,
+                              *, task_id="", check_cancelled=lambda: None):
+    user_content = json.dumps({
+        "questions": question_rows,
+        "answer_document": answer_text,
+    }, ensure_ascii=False, separators=(",", ":"))
+    data = {
+        "model": model_name,
+        "messages": [
+            {"role": "system", "content": _ANSWER_ALIGNMENT_SYSTEM_PROMPT},
+            {"role": "user", "content": user_content},
+        ],
+        "response_format": {"type": "json_object"},
+        "temperature": 0.1,
+        "max_tokens": PDF_VISION_MAX_OUTPUT_TOKENS,
+    }
+    data = apply_model_thinking_policy(data, provider=provider, task="parse")
+    check_cancelled()
+    response = post_chat_completion(
+        provider,
+        data,
+        timeout=PAPER_SPLIT_TIMEOUT_SECONDS,
+        provider_name=provider_name,
+    )
+    check_cancelled()
+    response_data = response.json()
+    choices = response_data.get("choices") if isinstance(response_data, dict) else None
+    choice = choices[0] if isinstance(choices, list) and choices else None
+    finish_reason = choice.get("finish_reason") if isinstance(choice, dict) else None
+    if finish_reason not in (None, "stop"):
+        raise ValueError("答案文档对齐模型未正常完成，未采纳不完整结果。")
+    message = choice.get("message") if isinstance(choice, dict) else None
+    raw = message.get("content") if isinstance(message, dict) else None
+    if not isinstance(raw, str) or not raw.strip():
+        raise ValueError("答案文档对齐模型返回了空结果。")
+    return parse_ai_json(raw, raw_markdown=raw)
+
+
+def _apply_independent_answer_document(questions, answer_text, answer_filename, *,
+                                       diagnostics=None, model_config="", task_id="",
+                                       check_cancelled=lambda: None):
+    diagnostics = diagnostics if isinstance(diagnostics, dict) else {}
+    numbered_records, numbered_report = extract_numbered_answers(answer_text)
+    report = apply_answer_records(
+        questions, numbered_records,
+        source_name=answer_filename, alignment="numbered_blocks",
+    )
+    report["numbered_parse"] = numbered_report
+    report["unmatched_questions"] = 0
+
+    candidate_indices = [
+        index for index, question in enumerate(questions)
+        if not str(question.get("answer_markdown") or "").strip()
+    ]
+    if not candidate_indices:
+        if report["matched"] and not report["unmatched_numbers"] and not report["conflicts"] and not report["rejected"]:
+            report["status"] = "matched"
+        elif report["matched"] or report["already_answered"] or report["conflicts"] or report["rejected"]:
+            report["status"] = "partial"
+        else:
+            report["status"] = "already_present"
+        diagnostics["independent_answer_document"] = report
+        return report
+
+    parse_model = (
+        model_config or os.getenv("PREFER_PARSE_MODEL")
+        or os.getenv("DEEPSEEK_PARSE_MODEL", "deepseek-flash")
+    )
+    provider = resolve_text_provider(parse_model)
+    if (not provider.api_key and getattr(provider, "requires_api_key", True)):
+        message = "独立答案文档已读取，但当前未配置拆题模型，未能自动匹配到题目。"
+        diagnostics["independent_answer_document"] = report
+        report.update(
+            status="partial" if report["matched"] or report["already_answered"] else "not_aligned",
+            message=message,
+            unmatched_questions=len(candidate_indices),
+        )
+        warnings = diagnostics.setdefault("warnings", [])
+        if message not in warnings:
+            warnings.append(message)
+        return report
+
+    used_answers = {
+        answer_identity(str(question.get("answer_markdown") or ""))
+        for question in questions
+        if str(question.get("answer_markdown") or "").strip()
+    }
+    alignment_reports = []
+    alignment_error = ""
+    try:
+        for batch in _answer_question_batches(questions, candidate_indices):
+            check_cancelled()
+            payload = _request_answer_alignment(
+                provider, provider.model_name, provider.provider_label, batch, answer_text,
+                task_id=task_id, check_cancelled=check_cancelled,
+            )
+            records, validation = validate_alignment_payload(payload, questions, answer_text)
+            unique_records = []
+            duplicate_answers = 0
+            for record in records:
+                identity = answer_identity(record["answer_markdown"])
+                if identity in used_answers:
+                    duplicate_answers += 1
+                    continue
+                used_answers.add(identity)
+                unique_records.append(record)
+            applied = apply_answer_records(
+                questions, unique_records,
+                source_name=answer_filename, alignment="model_alignment",
+            )
+            applied["validation"] = validation
+            applied["duplicate_answers"] = duplicate_answers
+            alignment_reports.append(applied)
+    except TaskCancelled:
+        raise
+    except Exception as exc:
+        alignment_error = f"独立答案文档自动匹配未完成（{type(exc).__name__}）。"
+    for applied in alignment_reports:
+        report["matched"] += applied["matched"]
+        report["already_answered"] += applied["already_answered"]
+        report["conflicts"].extend(applied["conflicts"])
+        report["rejected"].extend(applied["rejected"])
+        report["unmatched_numbers"].extend(applied["unmatched_numbers"])
+        report["received"] += applied["received"]
+    report["ai_alignment"] = alignment_reports
+    still_unanswered = [
+        index for index in candidate_indices
+        if not str(questions[index].get("answer_markdown") or "").strip()
+    ]
+    report["unmatched_questions"] = len(still_unanswered)
+    if alignment_error:
+        report["message"] = alignment_error
+        report["status"] = "match_failed" if not report["matched"] else "partial"
+    elif not still_unanswered:
+        report["status"] = (
+            "partial"
+            if report["unmatched_numbers"] or report["conflicts"] or report["rejected"]
+            else "matched"
+        )
+    elif report["matched"] or report["already_answered"] or report["conflicts"] or report["rejected"]:
+        report["status"] = "partial"
+    else:
+        report["status"] = "not_aligned"
+    report["unmatched_numbers"] = sorted(set(report["unmatched_numbers"]))
+    if still_unanswered:
+        notice = f"独立答案文档已读取，仍有 {len(still_unanswered)} 道题未自动匹配，请人工补答。"
+        report.setdefault("message", notice)
+        warnings = diagnostics.setdefault("warnings", [])
+        if alignment_error and alignment_error not in warnings:
+            warnings.append(alignment_error)
+        if notice not in warnings:
+            warnings.append(notice)
+    diagnostics["independent_answer_document"] = report
+    return report
+
+
+def _apply_task_independent_answer_document(task_id, questions, diagnostics, *, temp_assets,
+                                            pdf_strategy="layout_aware", whole_page_ocr_dpi=150,
+                                            model_config="", check_cancelled=lambda: None):
+    task = DOCUMENT_TASKS.snapshot(task_id) or {}
+    answer_source = (task.get("document_input") or {}).get("answer_source")
+    if not answer_source:
+        return None
+    check_cancelled()
+    answer_bytes, answer_filename = _read_document_answer_source(task_id, task)
+    DOCUMENT_TASKS.update(task_id, log=f"正在处理独立答案文档 {answer_filename}...")
+
+    def register_answer_asset(path):
+        if path not in temp_assets:
+            temp_assets.append(path)
+        DOCUMENT_TASKS.update(task_id, temp_assets=list(temp_assets))
+
+    try:
+        answer_text = _extract_answer_document_text(
+            answer_bytes,
+            answer_filename,
+            task_id=task_id,
+            pdf_strategy=pdf_strategy,
+            whole_page_ocr_dpi=whole_page_ocr_dpi,
+            check_cancelled=check_cancelled,
+            register_asset=register_answer_asset,
+            progress=lambda message: DOCUMENT_TASKS.update(task_id, log=message),
+        )
+    except TaskCancelled:
+        raise
+    except Exception as exc:
+        report = {
+            "status": "extraction_failed",
+            "source_filename": answer_filename,
+            "message": f"独立答案文档处理失败：{exc}",
+        }
+        diagnostics["independent_answer_document"] = report
+        diagnostics.setdefault("warnings", []).append(report["message"])
+        return report
+    check_cancelled()
+    DOCUMENT_TASKS.update(
+        task_id,
+        log=f"独立答案文档已提取，正在与 {len(questions)} 道题匹配答案...",
+    )
+    return _apply_independent_answer_document(
+        questions,
+        answer_text,
+        answer_filename,
+        diagnostics=diagnostics,
+        model_config=model_config,
+        task_id=task_id,
+        check_cancelled=check_cancelled,
+    )
+
+
 def find_source_page_by_overlap(q_text: str, ocr_results: list) -> int:
     """利用 3-shingle（三字符切片）特征重合度，计算题目最可能所属的 PDF 原始物理页码"""
     if not q_text or not ocr_results:
@@ -5359,6 +5741,16 @@ def run_pdf_parsing_task(
             None if layout_result is not None else ocr_results,
             preserved_indices=pdf_preserved_indices,
         )
+        _apply_task_independent_answer_document(
+            task_id,
+            final_questions,
+            diagnostics,
+            temp_assets=temp_assets,
+            pdf_strategy=pdf_strategy,
+            whole_page_ocr_dpi=whole_page_ocr_dpi,
+            model_config=pdf_parse_model,
+            check_cancelled=check_pdf_cancelled,
+        )
         if native_figure_layout is not None:
             refresh_pdf_review_items(final_questions, native_figure_layout, diagnostics)
         from qsmith.ingestion.pdf.pdf_source_numbers import mark_incomplete_page_start
@@ -5544,8 +5936,11 @@ def parse_page_range(range_str: str, total_pages: int) -> list:
 # ----------------- PDF Upload & Task Routing Endpoints -----------------
 
 def _queue_document_upload(content, filename, document_type, client_request_id, options,
-                           function, call_args, function_kwargs=None):
+                           function, call_args, function_kwargs=None, *,
+                           answer_bytes=None, answer_filename=""):
     """One request identity owns one immutable upload and one dispatch."""
+    if answer_bytes is not None and not isinstance(answer_bytes, bytes):
+        raise HTTPException(status_code=400, detail="独立答案文档内容无效。")
     with DOCUMENT_TASKS._request_lock:
         if client_request_id:
             with DOCUMENT_TASKS._lock:
@@ -5554,14 +5949,23 @@ def _queue_document_upload(content, filename, document_type, client_request_id, 
             previous = DOCUMENT_TASKS.snapshot(previous_id) if previous_id else None
             if previous is not None:
                 source = previous.get("document_input") or {}
+                previous_answer = source.get("answer_source")
+                answer_matches = (
+                    isinstance(previous_answer, dict)
+                    and previous_answer.get("sha256") == hashlib.sha256(answer_bytes).hexdigest()
+                    and previous_answer.get("bytes") == len(answer_bytes)
+                    and previous_answer.get("filename") == answer_filename
+                ) if answer_bytes is not None else not previous_answer
                 if (source.get("sha256") != hashlib.sha256(content).hexdigest()
                         or source.get("bytes") != len(content) or source.get("filename") != filename
-                        or source.get("document_type") != document_type or source.get("options") != options):
+                        or source.get("document_type") != document_type or source.get("options") != options
+                        or not answer_matches):
                     raise HTTPException(status_code=409, detail="本次上传标识已绑定其他文件或设置，请重新选择文件。")
                 return {"status": "success", "task_id": previous_id, "client_request_id": client_request_id,
                         **({"project_id":previous["project_id"]} if previous.get("project_id") else {})}
         project_id = None
-        if document_type == "pdf" and DOCUMENT_PROJECTS and not PDF_CLOUD_ONLY:
+        if (document_type == "pdf" and DOCUMENT_PROJECTS and not PDF_CLOUD_ONLY
+                and answer_bytes is None):
             digest = hashlib.sha256(content).hexdigest()
             existing = next((row for row in DOCUMENT_PROJECTS.find_existing(digest)
                              if row.get("options") == options), None)
@@ -5590,6 +5994,12 @@ def _queue_document_upload(content, filename, document_type, client_request_id, 
             except DocumentProjectError as exc:
                 raise HTTPException(400, str(exc)) from exc
         source_input = _register_document_input(task_id, content, document_type, filename, **options)
+        if answer_bytes is not None:
+            if not answer_filename:
+                raise HTTPException(status_code=400, detail="独立答案文档缺少文件名。")
+            source_input["answer_source"] = _register_document_answer_input(
+                task_id, answer_bytes, answer_filename, document_type,
+            )
         try:
             DOCUMENT_TASKS.create(task_id, status="pending", document_type=document_type, temp_assets=[],
                 log="任务已排队，正在准备提取题目与配图...", client_request_id=client_request_id,
@@ -5608,6 +6018,7 @@ def _queue_document_upload(content, filename, document_type, client_request_id, 
         except TaskQueueFull as exc:
             DOCUMENT_TASKS.remove(task_id)
             DOCUMENT_TASK_INPUTS.pop(task_id, None)
+            DOCUMENT_TASK_ANSWERS.pop(task_id, None)
             raise HTTPException(status_code=429, detail=str(exc)) from exc
         return {"status": "success", "task_id": task_id, "client_request_id": client_request_id,
                 **({"project_id":project_id,"project_revision":0,"expires_at":project["expires_at"]} if project_id else {})}
@@ -5958,6 +6369,13 @@ def run_docx_parsing_task(
             )
         else:
             final_questions = post_process_pdf_parsed_questions(parsed_questions, paper_title, task_id, [full_markdown_content])
+        _apply_task_independent_answer_document(
+            task_id,
+            final_questions,
+            diagnostics,
+            temp_assets=temp_assets,
+            check_cancelled=lambda: DOCUMENT_TASKS.check_cancelled(task_id),
+        )
         prepare_word_extraction_reviews(
             final_questions, diagnostics, full_markdown_content,
             extraction_diagnostics=extraction_diagnostics,
@@ -6242,6 +6660,38 @@ def _read_document_source(task_id, task):
     if len(content) != source["bytes"] or hashlib.sha256(content).hexdigest() != source["sha256"]:
         raise HTTPException(status_code=409, detail="原文档已变化，未发送任何识别请求。")
     return content
+
+
+def _read_document_answer_source(task_id, task):
+    source = (task.get("document_input") or {}).get("answer_source")
+    if (not isinstance(source, dict) or type(source.get("bytes")) is not int
+            or not 0 < source["bytes"] <= MAX_PDF_BYTES
+            or not isinstance(source.get("sha256"), str)
+            or not isinstance(source.get("filename"), str)):
+        raise HTTPException(status_code=409, detail="独立答案文档记录不完整，请重新上传。")
+    persistent = DOCUMENT_TASK_STORE is not None and not (
+        PDF_CLOUD_ONLY and task.get("document_type") == "pdf"
+    )
+    try:
+        content = (DOCUMENT_TASK_STORE.answer_source(task_id) if persistent
+                   else DOCUMENT_TASK_ANSWERS[task_id])
+    except (OSError, KeyError, ValueError):
+        raise HTTPException(status_code=409, detail="独立答案文档已不可用，请重新上传。")
+    if len(content) != source["bytes"] or hashlib.sha256(content).hexdigest() != source["sha256"]:
+        raise HTTPException(status_code=409, detail="独立答案文档已变化，未继续解析。")
+    return content, source["filename"]
+
+
+def _document_answer_source_available(task_id, task):
+    source = (task.get("document_input") or {}).get("answer_source")
+    if not source:
+        return True
+    persistent = DOCUMENT_TASK_STORE is not None and not (
+        PDF_CLOUD_ONLY and task.get("document_type") == "pdf"
+    )
+    if persistent:
+        return DOCUMENT_TASK_STORE.has_answer_source(task_id)
+    return task_id in DOCUMENT_TASK_ANSWERS
 
 
 

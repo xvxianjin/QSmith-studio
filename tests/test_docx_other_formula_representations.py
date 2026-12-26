@@ -8,6 +8,7 @@ import xml.etree.ElementTree as ET
 import pytest
 
 from qsmith.ingestion.word.docx_helper import extract_docx_markdown, _SYMBOL_FONT_MAP
+from qsmith.ingestion.word.eq_field_helper import EqFieldUnsupported, eq_field_to_latex
 from qsmith.ingestion.word.docx_source_scopes import verify_source_review_evidence
 from qsmith.ingestion.word.mathml_helper import MathMLUnsupported, mathml_element_to_latex
 from qsmith.ingestion.word.source_metadata import prepare_word_source_metadata
@@ -100,13 +101,22 @@ def test_partial_adobe_symbol_glyph_pieces_are_never_guessed(code, tmp_path):
     assert_clean_but_uncertified(result, proof)
 
 
-def test_simple_eq_field_keeps_cached_value_and_exact_instruction(tmp_path):
+def test_simple_eq_field_converts_supported_fraction_instead_of_rough_cache(tmp_path):
     result, proof = extract('<w:p><w:r><w:t>1. 求值</w:t></w:r><w:fldSimple w:instr=" EQ \\f(1,2) "><w:r><w:t>缓存结果</w:t></w:r></w:fldSimple></w:p>', tmp_path)
+    assert "缓存结果" not in result["markdown"]
+    assert r"\dfrac{1}{2}" in result["markdown"]
+    assert result["diagnostics"]["equation_fields_converted"] == 1
+    assert not result["diagnostics"].get("equation_fields_unsupported")
+    assert not result["diagnostics"]["review_required"]
+
+
+def test_unsupported_eq_field_keeps_cached_value_and_exact_instruction(tmp_path):
+    result, proof = extract('<w:p><w:r><w:t>1. 求值</w:t></w:r><w:fldSimple w:instr=" EQ \\x\\to(1,2) "><w:r><w:t>缓存结果</w:t></w:r></w:fldSimple></w:p>', tmp_path)
     assert "缓存结果" in result["markdown"]
     assert result["markdown"] == "1. 求值缓存结果"
     assert result["diagnostics"]["equation_fields_unsupported"] == 1
     source = result["diagnostics"]["unsupported_formula_sources"][0]
-    assert source["source"] == r" EQ \f(1,2) "
+    assert source["source"] == r" EQ \x\to(1,2) "
     assert source["sha256"] == sha256(source["source"].encode()).hexdigest()
     assert_clean_but_uncertified(result, proof)
 
@@ -114,10 +124,10 @@ def test_simple_eq_field_keeps_cached_value_and_exact_instruction(tmp_path):
 def test_complex_eq_instruction_is_assembled_across_runs(tmp_path):
     body = '<w:p><w:r><w:t>1. 值为</w:t><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> E</w:instrText></w:r><w:r><w:instrText>Q \\r(3,x)</w:instrText><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>√x</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>'
     result, proof = extract(body, tmp_path)
-    assert "√x" in result["markdown"] and "\\r" not in result["markdown"]
-    assert result["diagnostics"]["equation_fields_unsupported"] == 1
-    assert result["diagnostics"]["unsupported_formula_sources"][0]["source"] == r" EQ \r(3,x)"
-    assert_clean_but_uncertified(result, proof)
+    assert r"\sqrt[3]{x}" in result["markdown"]
+    assert "√x" not in result["markdown"]
+    assert result["diagnostics"]["equation_fields_converted"] == 1
+    assert not result["diagnostics"].get("equation_fields_unsupported")
 
 
 @pytest.mark.parametrize("instruction", ["PAGE", "NUMPAGES", "SEQ Equation", 'IF 1 = 1 "EQ" "no"', "EQUATION", "HIDDEN FIELD"])
@@ -128,12 +138,161 @@ def test_ordinary_word_fields_keep_cached_results_without_formula_risk(instructi
 
 
 def test_deleted_eq_and_nested_textbox_are_not_counted_twice(tmp_path):
-    body = '<w:p><w:del><w:fldSimple w:instr="EQ \\f(a,b)"><w:r><w:t>deleted</w:t></w:r></w:fldSimple></w:del><w:r><w:pict><w:txbxContent><w:p><w:fldSimple w:instr="EQ \\f(c,d)"><w:r><w:t>visible</w:t></w:r></w:fldSimple></w:p></w:txbxContent></w:pict></w:r></w:p>'
+    body = '<w:p><w:del><w:fldSimple w:instr="EQ \\unknown(a,b)"><w:r><w:t>deleted</w:t></w:r></w:fldSimple></w:del><w:r><w:pict><w:txbxContent><w:p><w:fldSimple w:instr="EQ \\unknown(c,d)"><w:r><w:t>visible</w:t></w:r></w:fldSimple></w:p></w:txbxContent></w:pict></w:r></w:p>'
     result, proof = extract(body, tmp_path)
     assert "deleted" not in result["markdown"]
     assert "visible" in result["markdown"]
     assert result["diagnostics"]["equation_fields_unsupported"] == 1
     assert_clean_but_uncertified(result, proof)
+
+
+def test_eq_fields_without_cached_text_convert_fractions_radicals_and_scripts_in_place(tmp_path):
+    body = (
+        '<w:p>'
+        '<w:r><w:t>由几何关系可知偏转角</w:t></w:r>'
+        '<w:r><w:rPr><w:i/></w:rPr><w:t>θ</w:t></w:r>'
+        '<w:r><w:t>满足tan</w:t></w:r>'
+        '<w:r><w:fldChar w:fldCharType="begin"/></w:r>'
+        '<w:r><w:instrText>eq \\f(</w:instrText></w:r>'
+        '<w:r><w:rPr><w:i/></w:rPr><w:instrText>θ,</w:instrText></w:r>'
+        '<w:r><w:instrText>2)</w:instrText></w:r>'
+        '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
+        '<w:r><w:t>＝</w:t></w:r>'
+        '<w:r><w:fldChar w:fldCharType="begin"/></w:r>'
+        '<w:r><w:instrText>eq \\f(\\f(L,2),r)</w:instrText></w:r>'
+        '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
+        '<w:r><w:t>，且E＝</w:t></w:r>'
+        '<w:r><w:fldChar w:fldCharType="begin"/></w:r>'
+        '<w:r><w:instrText>eq \\f(mv</w:instrText></w:r>'
+        '<w:r><w:fldChar w:fldCharType="begin"/></w:r>'
+        '<w:r><w:instrText>eq \\o\\al(</w:instrText></w:r>'
+        '<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:instrText>2</w:instrText></w:r>'
+        '<w:r><w:instrText>,</w:instrText></w:r>'
+        '<w:r><w:rPr><w:vertAlign w:val="subscript"/></w:rPr><w:instrText>0</w:instrText></w:r>'
+        '<w:r><w:instrText>)</w:instrText></w:r>'
+        '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
+        '<w:r><w:instrText>,2ed)</w:instrText></w:r>'
+        '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
+        '<w:r><w:t>，t＝</w:t></w:r>'
+        '<w:r><w:fldChar w:fldCharType="begin"/></w:r>'
+        '<w:r><w:instrText>eq \\r(\\f(2mL,qE))</w:instrText></w:r>'
+        '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
+        '<w:r><w:t>，I＝</w:t></w:r>'
+        '<w:r><w:fldChar w:fldCharType="begin"/></w:r>'
+        '<w:r><w:instrText>eq \\f(E,R</w:instrText></w:r>'
+        '<w:r><w:rPr><w:vertAlign w:val="subscript"/></w:rPr><w:instrText>外</w:instrText></w:r>'
+        '<w:r><w:instrText>＋r)</w:instrText></w:r>'
+        '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
+        '</w:p>'
+    )
+    result, proof = extract(body, tmp_path)
+    md = result["markdown"]
+    assert "满足tan＝＝" not in md
+    assert r"\dfrac{\theta}{2}" in md or r"\dfrac{\theta }{2}" in md
+    assert r"\dfrac{\dfrac{L}{2}}{r}" in md
+    assert r"v^{2}_{0}" in md or r"v_{0}^{2}" in md
+    assert r"\sqrt{\dfrac{2mL}{qE}}" in md
+    assert r"R_{\text{外}}" in md
+    assert result["diagnostics"].get("equation_fields_converted") == 5
+    assert not result["diagnostics"].get("equation_fields_unsupported")
+    assert not result["diagnostics"]["review_required"]
+    assert not proof["blocks"][0]["has_risk"]
+
+
+@pytest.mark.parametrize("instruction,expected", [
+    (r"EQ \f(πIRB,2)", r"\dfrac{\pi IRB}{2}"),
+    (r"EQ \f(\f(L,2),r)", r"\dfrac{\dfrac{L}{2}}{r}"),
+    (r"EQ \f(a\,b,c)", r"\dfrac{a,b}{c}"),
+    (r"EQ \f(\(a+b\),c)", r"\dfrac{(a+b)}{c}"),
+    (r"EQ \f(a\\b,c)", r"\dfrac{a\backslash b}{c}"),
+    (r"EQ \f(a;b)", r"\dfrac{a}{b}"),
+    (r"EQ \r(3,x)", r"\sqrt[3]{x}"),
+    (r"EQ \s\up 8(2)", r"^{2}"),
+    (r"EQ \s\do4(n)", r"_{n}"),
+    (r"EQ \o\al(AB,→)", r"\overrightarrow{AB}"),
+    (r"EQ \o(x,¯)", r"\overline{x}"),
+    (r"EQ \b\lc\{\rc\}(\f(a,b))", r"\left\{ \dfrac{a}{b} \right\}"),
+    (r"EQ \i\su(n,5,n)", r"\sum\limits_{n}^{5} n"),
+    (r"EQ \i\in(0,1,x)", r"\int\nolimits_{0}^{1} x"),
+    (r"EQ \a\co2\al(a,b,c,d)", r"\begin{array}{ll}a & b \\ c & d\end{array}"),
+    (r"EQ freq \f(a,b)", r"freq \dfrac{a}{b}"),
+])
+def test_supported_eq_switches_preserve_structure_and_escaped_literals(instruction, expected):
+    assert eq_field_to_latex(instruction) == expected
+
+
+@pytest.mark.parametrize("instruction", [
+    r"EQ \f(a)", r"EQ \f(,b)", r"EQ \f(a,b", r"EQ \r()",
+    r"EQ \unknown(a)", r"EQ \o(a,b)", r"EQ \s(a,b)",
+    r"EQ \s\up\do(a)", r"EQ \s\up\up(a)", r"EQ \s\up()",
+    r"EQ \a\co0(a)", r"EQ \a\co999999999999999999999(a)",
+    r"EQ \a\co2(a,b,c)", r"EQ \a\al\ar(a,b)",
+    r"EQ \i\su\pr(1,n,x)", r"EQ \f(a^2,b)",
+    "EQ \\f(\ue234,b)", "EQ " + "a" * 4096,
+    "EQ " + r"\r(" * 30 + "x" + ")" * 30,
+])
+def test_unsupported_or_unbounded_eq_instructions_are_rejected(instruction):
+    with pytest.raises(EqFieldUnsupported):
+        eq_field_to_latex(instruction)
+
+
+def test_eq_nested_simple_field_is_retained_in_outer_fraction(tmp_path):
+    body = (
+        '<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r>'
+        '<w:r><w:instrText>EQ \\f(mv</w:instrText></w:r>'
+        '<w:fldSimple w:instr="EQ \\s\\up(2)"/>'
+        '<w:r><w:instrText>,2)</w:instrText></w:r>'
+        '<w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>'
+    )
+    result, proof = extract(body, tmp_path)
+    assert result["markdown"] == r"$\dfrac{mv^{2}}{2}$"
+    assert result["diagnostics"]["equation_fields_converted"] == 1
+    assert not proof["blocks"][0]["has_risk"]
+
+
+@pytest.mark.parametrize("nested", [
+    '<w:fldSimple w:instr="PAGE"><w:r><w:t>2</w:t></w:r></w:fldSimple>',
+    '<w:r><w:fldChar w:fldCharType="begin"/></w:r>'
+    '<w:r><w:instrText>PAGE</w:instrText></w:r>'
+    '<w:r><w:fldChar w:fldCharType="end"/></w:r>',
+])
+def test_unknown_nested_field_keeps_outer_cache_and_review(nested, tmp_path):
+    body = (
+        '<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r>'
+        '<w:r><w:instrText>EQ \\f(a,</w:instrText></w:r>' + nested +
+        '<w:r><w:instrText>)</w:instrText></w:r>'
+        '<w:r><w:fldChar w:fldCharType="separate"/></w:r>'
+        '<w:r><w:t>原缓存</w:t></w:r>'
+        '<w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>'
+    )
+    result, proof = extract(body, tmp_path)
+    assert result["markdown"] == "原缓存"
+    assert result["diagnostics"]["equation_fields_unsupported"] == 1
+    assert_clean_but_uncertified(result, proof)
+
+
+@pytest.mark.parametrize("begin", [True, False])
+def test_unclosed_or_orphan_eq_instructions_retain_source_review(begin, tmp_path):
+    body = '<w:p><w:r><w:t>1. 值</w:t></w:r>'
+    if begin:
+        body += '<w:r><w:fldChar w:fldCharType="begin"/></w:r>'
+    body += '<w:r><w:instrText>E</w:instrText></w:r><w:r><w:instrText>Q \\f(a,b)</w:instrText></w:r></w:p>'
+    result, proof = extract(body, tmp_path)
+    assert result["markdown"] == "1. 值"
+    assert result["diagnostics"]["equation_fields_unsupported"] == 1
+    assert result["diagnostics"]["unsupported_formula_sources"][0]["source"] == r"EQ \f(a,b)"
+    assert_clean_but_uncertified(result, proof)
+
+
+def test_eq_fields_across_hyperlink_runs_keep_the_shared_field_state(tmp_path):
+    body = (
+        '<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r>'
+        '<w:hyperlink><w:r><w:instrText>EQ \\f(a,b)</w:instrText></w:r></w:hyperlink>'
+        '<w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>'
+    )
+    result, proof = extract(body, tmp_path)
+    assert result["markdown"] == r"$\dfrac{a}{b}$"
+    assert not proof["blocks"][0]["has_risk"]
 
 
 @pytest.mark.parametrize("xml,expected", [
