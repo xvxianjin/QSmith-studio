@@ -70,6 +70,8 @@ def _validated_seed(seed, plan, curriculum):
             raise PdfLocalStructureError("cached_structure_question_binding_invalid")
         row = {key: question.get(key, "") for key in ("source_number", "question_type", "difficulty",
                "category_compulsory", "category_chapter", "category_knowledge")}
+        if not row["difficulty"]:
+            row.pop("difficulty")
         row.update(id=qid, stem=bound.get("stem_blocks"), answer=bound.get("answer_blocks"), answer_cells=bound.get("answer_cells"))
         rows.append(row)
     roles = seed.get("roles")

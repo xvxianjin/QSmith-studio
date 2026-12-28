@@ -115,6 +115,34 @@ def assert_bodies(result, draft):
     assert result["preserved_indices"] == frozenset(range(len(draft["questions"])))
 
 
+def test_compact_teaching_suggestions_use_catalog_and_evidence_without_legacy_difficulty():
+    from qsmith.ingestion.pdf.pdf_draft_metadata import _compact_rows, _parse_rows
+
+    curriculum = {"册": {"函数": [], "集合": []}}
+    records = [{"id": "a", "question": {"content": "判断函数的定义域。"}}]
+    teaching = {
+        "complexity_rubric_json": {"reasoning_depth": 2, "calc_load": 0,
+                                   "synthesis_span": 0, "condition_opacity": 0, "basis": "stem_only"},
+        "additional_paths": [{"compulsory": "册", "chapter": "集合", "knowledge": ""}],
+        "pedagogical_roles": ["synthesis", "synthesis", "other"],
+        "tags": ["定义域"],
+        "facets": [{"facet_type": "core", "content": "定义域", "evidence_source": "content",
+                    "evidence_quote": "函数的定义域"}],
+    }
+    rows = _compact_rows({"items": [[1, 0, 1, [], teaching]]}, records, curriculum, {"a": 1})
+    accepted, invalid = _parse_rows(rows, records, curriculum, [])
+    assert not invalid
+    metadata = accepted["a"]["metadata"]
+    assert "difficulty" not in metadata
+    assert metadata["complexity_tier"] == 3 and metadata["complexity_source"] == "rubric_ai"
+    assert metadata["sub_knowledge"] == teaching["additional_paths"]
+    assert metadata["pedagogical_roles"] == ["synthesis"]
+    assert metadata["facets"][0]["content"] == "定义域" and metadata["tags"] == "定义域"
+    records[0]["question"]["content"] = "如图，判断函数的定义域。"
+    accepted, _ = _parse_rows(rows, records, curriculum, [])
+    assert "complexity_tier" not in accepted["a"]["metadata"]
+
+
 def test_metadata_response_keeps_every_body_answer_image_and_review_byte_identical():
     draft = plan(19); original = deepcopy(draft); calls = []
     def post(config, payload, **options):
@@ -128,7 +156,7 @@ def test_metadata_response_keeps_every_body_answer_image_and_review_byte_identic
     result = run(post, draft=draft)
     assert len(calls) == 1 and all(options["timeout"] == DOCUMENT_AI_TIMEOUT_SECONDS for _payload, options in calls)
     assert calls[0][1]["retry_connection"] is False and calls[0][1]["allow_redirects"] is False
-    assert all(payload["max_tokens"] <= 3000 for payload, _options in calls)
+    assert all(payload["max_tokens"] == 256 + 720 * 19 for payload, _options in calls)
     assert all(q["category_chapter"] == "3. 函数" for q in result["questions"])
     assert not result["partial"] and draft == original
     assert_bodies(result, draft)
@@ -800,15 +828,15 @@ def test_only_sufficient_pending_card_count_enables_two_initial_requests(count, 
     assert_bodies(result, plan(count))
 
 
-def test_qwen_compact_budget_keeps_512_floor_for_small_compatible_replies():
+def test_qwen_compact_budget_includes_teaching_evidence_for_one_card():
     calls = []
     def post(config, payload, **options):
         calls.append(deepcopy(payload)); return Response(compact_response_rows(payload))
     run(post, draft=plan(1), provider=STREAM)
-    assert calls[0]["max_tokens"] == 512 and calls[0]["enable_thinking"] is False
+    assert calls[0]["max_tokens"] == 256 + 720 and calls[0]["enable_thinking"] is False
 
 
-def test_non_qwen_explicit_reasoning_retains_the_original_output_budget():
+def test_non_qwen_explicit_reasoning_reserves_teaching_output_budget():
     provider = mutable_provider()
     provider.provider_code = "zhongzhan_gpt"
     provider.model_name = "gemini-3.8-flash"
@@ -819,7 +847,7 @@ def test_non_qwen_explicit_reasoning_retains_the_original_output_budget():
         calls.append(deepcopy(payload)); return Response(compact_response_rows(payload))
     result = run(post, draft=plan(19), provider=provider, parallelism=1)
     assert len(calls) == 1
-    assert calls[0]["reasoning_effort"] == "high" and calls[0]["max_tokens"] == 256 + 128 * 19
+    assert calls[0]["reasoning_effort"] == "high" and calls[0]["max_tokens"] == 256 + 720 * 19
     assert result["diagnostics"]["pdf_draft_metadata"]["classified_count"] == 19
 
 

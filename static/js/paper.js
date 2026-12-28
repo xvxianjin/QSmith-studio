@@ -892,15 +892,14 @@
     function cartStatistics(cart, unavailable = new Set()) {
         const valid = cart.filter(item => !unavailable.has(item.id)
             && window.PaperStore.questionsMap[item.id]?.content?.trim());
-        let easyCount = 0, medCount = 0, hardCount = 0, totalScore = 0;
+        const counts = [0, 0, 0, 0];
+        let totalScore = 0;
         for (const item of valid) {
-            const { difficulty } = window.PaperStore.questionsMap[item.id];
-            if (difficulty === 'easy' || difficulty === 'normal') easyCount++;
-            else if (difficulty === 'hard' || difficulty === 'qiangji') hardCount++;
-            else medCount++;
+            const tier = ClassificationReview.tierOf(window.PaperStore.questionsMap[item.id]);
+            if (tier) counts[tier - 1]++;
             totalScore += cartScore(item);
         }
-        return { totalScore, totalCount: valid.length, easyCount, medCount, hardCount };
+        return {totalScore, totalCount: valid.length, counts};
     }
 
     function cartScore(item) {
@@ -924,11 +923,10 @@
         window.syncBankCartButtons();
         const { cart, questionsMap, cartQuestionLoad } = window.PaperStore;
         const unavailable = new Set([...cartQuestionLoad.confirmedMissingIds, ...cartQuestionLoad.failedIds]);
-        const { totalScore, totalCount, easyCount, medCount, hardCount } = cartStatistics(cart, unavailable);
+        const {totalScore, totalCount, counts} = cartStatistics(cart, unavailable);
         document.getElementById('bankBasketCount').textContent = cart.length;
         document.getElementById('bankBasketScore').textContent = totalScore;
         document.getElementById('bankBasketClear').disabled = !cart.length;
-        const counts = [easyCount, medCount, hardCount];
         document.querySelectorAll('#bankBasket .basket-legend b').forEach((label, index) => {
             label.textContent = counts[index];
         });
@@ -946,8 +944,8 @@
                 <button type="button" class="basket-remove" data-id="${Number(item.id)}" aria-label="移出第 ${index + 1} 题">×</button></li>`;
         }).join('');
         document.getElementById('bankBasketStatus').textContent = !cart.length ? '点击题卡上的「加入选题篮」开始选题'
-            : unavailable.size ? '暂不可用的题目已保留，未计入总分和难度。'
-            : totalCount < cart.length ? '分值和难度仅统计已载入且有题干的题目。' : '';
+            : unavailable.size ? '暂不可用的题目已保留，未计入总分和复杂度。'
+            : totalCount < cart.length ? '分值和复杂度仅统计已载入且有题干的题目。' : '';
     }
 
     window.toggleBankCartItem = async function (question) {
@@ -1883,17 +1881,6 @@
             qTypeOptions += `<option value="${escapeHtml(t.value)}" ${f.question_type === t.value ? 'selected' : ''}>${escapeHtml(t.label)}</option>`;
         });
 
-        // 5. Build Difficulty options
-        let diffOptions = `<option value="">全部难度</option>`;
-        const difficulties = metadata.difficulties || [
-            { value: 'easy', label: '普通题' },
-            { value: 'easy_error', label: '易错题' },
-            { value: 'medium', label: '挑战题' },
-            { value: 'hard', label: '强基题' }
-        ];
-        difficulties.forEach(d => {
-            diffOptions += `<option value="${escapeHtml(d.value)}" ${f.difficulty === d.value ? 'selected' : ''}>${escapeHtml(d.label)}</option>`;
-        });
         container.innerHTML = `
             <div class="question-filter-anchor">
                 <div class="workspace-command-bar paper-command-bar">
@@ -1915,7 +1902,6 @@
                             <label>章节<select id="paperFilterChapter" class="glass-select" onchange="onPaperFilterChange('chapter', this.value)" ${isChapterDisabled ? 'disabled' : ''}>${chapterOptions}</select></label>
                             <label>小节<select id="paperFilterKnowledge" class="glass-select" onchange="onPaperFilterChange('knowledge', this.value)" ${isKnowledgeDisabled ? 'disabled' : ''}>${knowledgeOptions}</select></label>
                             <label>题型<select id="paperFilterType" class="glass-select" onchange="onPaperFilterChange('question_type', this.value)">${qTypeOptions}</select></label>
-                            <label>难度<select id="paperFilterDifficulty" class="glass-select" onchange="onPaperFilterChange('difficulty', this.value)">${diffOptions}</select></label>
                             <label>真题类型<select id="paperFilterExamType" class="glass-select" onchange="onPaperFilterChange('exam_type', this.value)"><option value="">全部来源</option><option value="real_exam" ${f.exam_type === 'real_exam' ? 'selected' : ''}>真题</option><option value="practice" ${f.exam_type === 'practice' ? 'selected' : ''}>非真题</option><option value="unknown" ${f.exam_type === 'unknown' ? 'selected' : ''}>未判定</option></select></label>
                             <label>专题<input id="paperFilterTopic" list="questionTopicSuggestions" value="${escapeHtml(f.topic || '')}" class="glass-input" autocomplete="off" placeholder="专题、别名或近义说法" onchange="onPaperFilterChange('topic', this.value.trim())" onkeydown="if(event.key==='Enter'&&!event.isComposing){this.blur();}"></label>
                             <label>复杂度（多选）<select id="paperFilterComplexity" class="glass-select" multiple size="4" aria-label="复杂度多选，未选择表示全部" onchange="onPaperMultiFilterChange('complexity_tiers', this)"><option value="1" ${(f.complexity_tiers || []).includes('1') ? 'selected' : ''}>T1 保底基础</option><option value="2" ${(f.complexity_tiers || []).includes('2') ? 'selected' : ''}>T2 常规通法</option><option value="3" ${(f.complexity_tiers || []).includes('3') ? 'selected' : ''}>T3 综合变式</option><option value="4" ${(f.complexity_tiers || []).includes('4') ? 'selected' : ''}>T4 压轴拔高</option><option value="unknown" ${(f.complexity_tiers || []).includes('unknown') ? 'selected' : ''}>未判定</option></select></label>
@@ -2457,7 +2443,7 @@
             chapter: f.chapter,
             knowledge: f.knowledge,
             question_type: f.question_type,
-            difficulty: f.difficulty,
+            complexity_tiers: f.complexity_tiers || [], roles: f.roles || [], roles_mode: f.roles_mode || 'any',
             exam_type: f.exam_type,
             topic: f.topic,
             sub_knowledge: f.sub_knowledge || [],
@@ -2842,17 +2828,8 @@
             if (Number.isFinite(Number(message.plan.totalScore))) {
                 parts.push(`总分 ${Number(message.plan.totalScore)}`);
             }
-            const difficultyNames = {
-                normal: '常规', easy: '简单', easy_error: '易错',
-                medium: '中等', challenge: '挑战', hard: '较难',
-                qiangji: '强基', unlabelled: '未标注', '未标注': '未标注'
-            };
-            const difficultyParts = Object.entries(
-                message.plan.difficultyCounts || {}
-            ).map(([name, count]) => `${difficultyNames[name] || name} ${count}`);
-            if (difficultyParts.length) {
-                parts.push(`难度 ${difficultyParts.join(' / ')}`);
-            }
+            const tiers = Object.entries(message.plan.tierCounts || {});
+            if (tiers.length) parts.push('复杂度 ' + tiers.map(([name, count]) => name + ' × ' + count).join(' / '));
             if (parts.length) {
                 appendPaperAgentText(bubble, 'div', 'paper-agent-result', parts.join(' · '));
             }
@@ -3064,6 +3041,10 @@
                 changed = true;
             }
         };
+        if (keys.has('difficulty') && f.complexity_tiers?.length) {
+            f.complexity_tiers = [];
+            changed = true;
+        }
         if (keys.has('curriculum')) {
             clearField('compulsory');
             clearField('chapter');
@@ -3302,8 +3283,7 @@
                     removed: Array.isArray(summary.removed_ids) ? summary.removed_ids.length : 0,
                     finalCount: Number(summary.final_count) || 0,
                     totalScore: Number(summary.total_score) || 0,
-                    difficultyCounts: data.selection_summary
-                        && data.selection_summary.difficulty_counts || {}
+                    tierCounts: data.selection_summary?.tier_counts || {}
                 } : null,
                 warnings
             });
@@ -3902,7 +3882,7 @@
                 : '未找到符合条件的题目';
             const emptyDescription = currentTab === 'selected'
                 ? (cart.length > 0 ? '请重新加载已选题目后再预览或导出试卷。' : `从「${candidateLabel}」中加入的题目会按卷面顺序显示。`)
-                : '请在上方调节学段、章节、题型、难度或搜索条件。';
+                : '请在上方调节学段、章节、题型、复杂度或搜索条件。';
             html += `
                 <div class="ui-state ui-state-empty py-20 bg-white/50 backdrop-blur-md rounded-2xl border border-dashed border-slate-300 dark:bg-slate-800/40 dark:border-slate-700">
                     <div class="ui-state-icon w-12 h-12 rounded-2xl bg-brand-50 text-brand-500 flex items-center justify-center text-xl dark:bg-slate-800">
@@ -3926,9 +3906,9 @@
             const cartItem = cart.find(it => it.id === q.id);
             const currentScore = cartItem ? cartItem.score : (q.question_type === 'detailed_answer' ? 12 : 5);
             const qTypeLabel = getQuestionTypeCn(q.question_type);
-            const diffTag = getDifficultyBadge(q.difficulty);
-            const complexityTier = Number(q.effective_complexity_tier ?? q.complexity_tier);
-            const complexitySource = String(q.effective_complexity_source || q.complexity_source || '').trim();
+
+            const complexityTier = Number(q.effective_complexity?.tier ?? q.effective_complexity_tier ?? q.complexity_tier);
+            const complexitySource = String(q.effective_complexity?.source || q.effective_complexity_source || q.complexity_source || '').trim();
             const complexitySourceLabels = {
                 manual: '教师显式确认', rubric_ai: '依据结构 rubric 评估',
                 legacy_mapped: '旧难度字段映射', provenance_prior: '来源先验推断',
@@ -4021,7 +4001,6 @@
                     </div>
 
                     <div class="paper-resource-meta">
-                        ${diffTag}
                         ${complexityBadge}
                         <span class="paper-resource-category" title="${escapeHtml(primaryPath)}">${escapeHtml(primaryPath)}</span>
                         <span class="paper-resource-exam-type" title="真题类型">${escapeHtml(examLabel)}</span>
@@ -4151,10 +4130,7 @@
         const cartIncomplete = Boolean(cartLoadState.loading)
             || unavailableCartQuestionIds.length > 0;
 
-        const { totalScore, totalCount, easyCount, medCount, hardCount } = cartStatistics(cart);
-        const easyPct = totalCount > 0 ? Math.round((easyCount / totalCount) * 100) : 0;
-        const medPct = totalCount > 0 ? Math.round((medCount / totalCount) * 100) : 0;
-        const hardPct = totalCount > 0 ? Math.max(0, 100 - easyPct - medPct) : 0;
+        const {totalScore, totalCount, counts} = cartStatistics(cart);
 
         let aiAnalysisBanner = '';
         if (meta.ai_analysis) {
@@ -4198,14 +4174,8 @@
                                 <span class="text-slate-400 font-normal">|</span>
                                 <span>${cartIncomplete ? `已加载 ${totalCount} / 已选 ${cart.length} 题` : `${totalCount} 题`}</span>
                             </div>
-                            <!-- Difficulty ratio bar -->
                             <div class="paper-difficulty-summary">
-                                <span class="text-slate-400 font-medium">难度比:</span>
-                                <div class="w-20 h-2 rounded-full bg-slate-200 overflow-hidden flex dark:bg-slate-700" title="普通题: ${easyPct}% | 挑战题: ${medPct}% | 强基题: ${hardPct}%">
-                                    <div class="bg-emerald-500 h-full" style="width: ${easyPct}%"></div>
-                                    <div class="bg-amber-500 h-full" style="width: ${medPct}%"></div>
-                                    <div class="bg-rose-500 h-full" style="width: ${hardPct}%"></div>
-                                </div>
+                                ${counts.map((count,i) => `<span class="cr-badge cr-t${i+1}">T${i+1} · ${count}</span>`).join('')}
                             </div>
                             <!-- Solution Space Selector -->
                             <div class="paper-solution-space-control">

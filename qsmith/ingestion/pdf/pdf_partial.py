@@ -84,7 +84,7 @@ def complete_boundary_drafts(pages, *, source_sha256, paper_title):
                 "pdf_source_card_id": "pdfsrc_" + identity,
                 "pdf_source_scope": {"page_number": number, "source_start": start,
                     "source_end": end, "source_number": part.number, "sha256": _sha(block)},
-                "classification_review": {"required": True, "message": "局部原文题稿，请确认题型、难度和教材分类。"},
+                "classification_review": {"required": True, "message": "局部原文题稿，请确认题型、结构复杂度和教材分类。"},
                 "source_review": {"required": True, "blocking": False, "disposition": "advisory",
                     "reason_codes": ["partial_transcription_draft"],
                     "reasons": ["同页边界题稿，尚未对照原页核验，请教师核对。"],

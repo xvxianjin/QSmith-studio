@@ -237,6 +237,11 @@ def ai_classify(content: str=_core.Form(...), answer_markdown: str=_core.Form(''
             if input_context.get('image_manifest'):
                 from qsmith.ai.prompts_business import build_classification_image_evidence_rule
                 system_instructions += build_classification_image_evidence_rule()
+        from qsmith.ai.teaching_metadata import TEACHING_RULE, teaching_suggestions
+        system_instructions += TEACHING_RULE + (
+            "在原 JSON 顶层追加 teaching 对象，内部只输出 pedagogical_roles、tags、complexity_rubric_json。"
+            "其余字段遵循原顶层协议。"
+        )
         started = _core.time.monotonic()
         data = {'model': model_name, 'messages': [{'role': 'system', 'content': system_instructions}, user_message], 'response_format': {'type': 'json_object'}, 'temperature': 0.2, 'max_tokens': classify_policy.output_tokens}
         data = _core.apply_model_thinking_policy(data, provider=provider, task='classify', thinking_enabled=classify_policy.thinking_enabled)
@@ -311,6 +316,13 @@ def ai_classify(content: str=_core.Form(...), answer_markdown: str=_core.Form(''
             response_payload['knowledge_point_warnings'] = warnings + [
                 item['message'] for item in annotation['annotation_diagnostics']
             ]
+        extra = teaching_suggestions(result.get('teaching'), question_input, image_status=image_evidence_status)
+        for field in ('pedagogical_roles', 'tags'):
+            if field in extra:
+                response_payload[field] = extra[field]
+        if physics_annotation and extra.get('complexity_tier'):
+            for field in ('complexity_tier', 'complexity_source', 'complexity_rubric_json'):
+                response_payload[field] = extra[field]
         return response_payload
     except _core.HTTPException as exc:
         return _core.JSONResponse(content={'status': 'error', 'message': str(exc.detail)}, status_code=exc.status_code)

@@ -20,6 +20,8 @@
 
 ## 分类与复核
 
+提取请求在同一轮返回 `teaching` 建议，字段和校验见 [teaching_metadata.py](../ai/teaching_metadata.py)。程序按当前目录校验附加路径，依据四轴评分计算复杂度。无法验证的评级留空供复核。新题卡使用结构复杂度与教学角色，旧协议仍可读取 `difficulty`。工程入库回执在提交复杂度时一并绑定评分依据、角色和教学标注。
+
 - `import_classification` 的信任只来自本进程私有评审对象；普通 dict、JSON 往返、外部提交和深拷贝后的不可信值必须丢弃。修复只规范分类字段，不改题干、答案、图片或来源。
 - 单题分类和 PDF 拆题可在同一次模型回复中返回 `additional_paths`。只接受当前课程目录中的路径，`knowledge` 可以为空以表示整章或两级课程的主题；去掉与主分类重复的路径后写入 `sub_knowledge`，缺少依据或不在目录中的项不写入，也不为此追加模型调用。
 - `import_review` 只产出诊断/建议：`make_source_review_advisory` 将既有复核转为 advisory，不把 `blocking` 状态当作导入许可；`prepare_word_extraction_reviews` / `finalize_word_extraction_reviews` 只维护复核项和 warning 状态，不自动确认题目。

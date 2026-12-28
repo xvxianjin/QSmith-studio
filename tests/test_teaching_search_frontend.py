@@ -287,7 +287,7 @@ new Function('window', 'document', 'fetch', source)(window, document, fetch);
   let finishFirst;
   responder = () => new Promise(resolve => { finishFirst = resolve; });
   elements.teachingSearchQuery.value = '  牛顿第二定律 连接体  ';
-  elements.teachingSearchDifficulty.value = 'normal';
+  elements.teachingSearchDifficulty.value = '2';
   elements.teachingSearchForm.emit('submit');
   await flush();
   assert.equal(requests.length, requestCountBeforeFirstSearch + 1);
@@ -295,7 +295,7 @@ new Function('window', 'document', 'fetch', source)(window, document, fetch);
   assert.equal(firstUrl.pathname, '/api/agent/questions');
   assert.equal(firstUrl.searchParams.get('course_id'), 'cn_hs_physics');
   assert.equal(firstUrl.searchParams.get('teaching_query'), '牛顿第二定律 连接体');
-  assert.equal(firstUrl.searchParams.get('difficulty'), 'normal');
+  assert.equal(firstUrl.searchParams.get('complexity_tiers'), '2');
   assert.equal(firstUrl.searchParams.get('profile'), 'teaching');
   assert.equal(firstUrl.searchParams.get('page_size'), '20');
   assert.equal(firstUrl.searchParams.get('page'), '1');
@@ -350,8 +350,8 @@ new Function('window', 'document', 'fetch', source)(window, document, fetch);
   assert.equal(secondUrl.searchParams.get('course_id'), 'cn_hs_physics');
   assert.equal(secondUrl.searchParams.get('teaching_query'), '牛顿第二定律 连接体',
     'paging reuses the submitted query, not unsubmitted edits');
-  assert.equal(secondUrl.searchParams.get('difficulty'), 'normal',
-    'paging reuses the submitted difficulty filter');
+  assert.equal(secondUrl.searchParams.get('complexity_tiers'), '2',
+    'paging reuses the submitted tier filter');
   assert.match(elements.teachingSearchResults.textContent, /第二页候选/);
   assert.doesNotMatch(elements.teachingSearchResults.textContent, /连接体加速度相同/);
   assert.equal(elements.teachingSearchPrev.disabled, false);

@@ -81,6 +81,37 @@ class QuestionPage:
     total_pages: int
 
 
+def teaching_conditions(tiers, roles, mode="any"):
+    """SQL conditions for a linked derived profile in bank and paper queries."""
+    from sqlalchemy import or_
+    from qsmith.questions.complexity import ROLE_BITS, normalize_complexity_tier
+    from qsmith.storage.database import QuestionDerivedProfile as Profile
+
+    if mode not in ("any", "all"):
+        raise ValueError("角色组合必须是 any 或 all")
+    conditions = []
+    options = []
+    for token in tiers:
+        if str(token).lower() in {"unknown", "none", "null"}:
+            options.append(Profile.effective_tier.is_(None))
+        else:
+            tier = normalize_complexity_tier(str(token).lstrip("Tt"))
+            if tier is None:
+                raise ValueError("请选择 T1 至 T4")
+            options.append(Profile.effective_tier == tier)
+    if options:
+        conditions.append(or_(*options))
+    if roles:
+        mask = 0
+        for role in roles:
+            if not isinstance(role, str) or role not in ROLE_BITS:
+                raise ValueError("不支持的教学角色")
+            mask |= ROLE_BITS[role]
+        matched = Profile.effective_roles_mask.op("&")(mask)
+        conditions.append(matched == mask if mode == "all" else matched != 0)
+    return conditions
+
+
 def supports_materialized_cte(db):
     """Use the connected driver capability, without changing old installations."""
     dialect = db.connection().dialect

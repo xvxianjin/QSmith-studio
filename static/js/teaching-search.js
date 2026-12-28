@@ -190,7 +190,7 @@
                 const params = new URLSearchParams();
                 params.set('course_id', course || courseId());
                 params.set('teaching_query', query);
-                if (difficulty) params.set('difficulty', difficulty);
+                if (difficulty) params.set('complexity_tiers', difficulty);
                 params.set('profile', 'teaching');
                 params.set('page_size', String(PAGE_SIZE));
                 params.set('page', String(page));

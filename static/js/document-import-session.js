@@ -6,7 +6,7 @@
     const LEGACY_STORAGE_KEY = 'mathbank_document_import_session_v1';
     const fields = {
         content: 'content-textarea', answer_markdown: 'answer-textarea',
-        question_type: 'qtype', difficulty: 'difficulty', source: 'source',
+        question_type: 'qtype', exam_type: 'exam-type', source: 'source',
         category_compulsory: 'compulsory', category_chapter: 'chapter', category_knowledge: 'knowledge'
     };
     const clone = value => JSON.parse(JSON.stringify(value));
@@ -230,7 +230,9 @@
         return question?.project_card_id || question?.import_item_id || question?.source_item_id || '';
     }
 
-    const metadataFields = ['question_type', 'difficulty', 'category_compulsory', 'category_chapter', 'category_knowledge'];
+    const teachingFields = ['sub_knowledge', 'complexity_tier', 'complexity_source', 'complexity_rubric_json',
+        'pedagogical_roles', 'facets', 'tags'];
+    const metadataFields = [...teachingFields, 'question_type', 'category_compulsory', 'category_chapter', 'category_knowledge'];
 
     function mergeKnowledgePointSuggestions(current, incoming) {
         const labels = window.KnowledgePointState.normalize(current);
@@ -265,15 +267,20 @@
         const same = field => String(current?.[field] || '') === String(original?.[field] || '');
         const manualPath = current?.classification_review?.confirmed_by === 'user'
             && original?.classification_review?.confirmed_by !== 'user';
-        const keepPath = !original || manualPath || !path.every(same);
-        const keepPoints = !original || JSON.stringify(current.knowledge_points || []) !== JSON.stringify(original.knowledge_points || []);
+        const keepPath = current.review_confirmed || current.review_edits?.path || !original || manualPath || !path.every(same);
+        const keepPoints = current.review_confirmed || current.review_edits?.points || !original || JSON.stringify(current.knowledge_points || []) !== JSON.stringify(original.knowledge_points || []);
         if (!keepPoints && Array.isArray(incoming.knowledge_points)) {
             result.knowledge_points = mergeKnowledgePointSuggestions(current.knowledge_points, incoming.knowledge_points);
             result.knowledge_point_warnings = clone(incoming.knowledge_point_warnings || []);
         }
-        ['question_type', 'difficulty'].forEach(field => {
-            if (original && same(field) && incoming[field] !== undefined) result[field] = incoming[field];
-        });
+        const edits = current.review_edits || {};
+        const locks = {sub_knowledge: edits.sub, pedagogical_roles: edits.roles, facets: edits.facets,
+            tags: edits.tags, question_type: edits.metadata};
+        for (const field of ['question_type', ...teachingFields]) {
+            if (current.review_confirmed || locks[field] || (field.startsWith('complexity_') && edits.tier)) continue;
+            if (original && JSON.stringify(current[field] ?? null) === JSON.stringify(original[field] ?? null)
+                && incoming[field] !== undefined) result[field] = clone(incoming[field]);
+        }
         if (!keepPath) {
             path.forEach(field => { if (incoming[field] !== undefined) result[field] = incoming[field]; });
             if (incoming.classification_review) {
@@ -285,7 +292,7 @@
             }
         }
         const differs = metadataFields.some(field => incoming[field] !== undefined
-            && String(result[field] || '') !== String(incoming[field] || ''))
+            && JSON.stringify(result[field]) !== JSON.stringify(incoming[field]))
             || (keepPoints && Array.isArray(incoming.knowledge_points)
                 && JSON.stringify(result.knowledge_points || []) !== JSON.stringify(incoming.knowledge_points));
         if (differs) {
@@ -456,6 +463,7 @@
         const result = text.map(field => String(question?.[field] || ''));
         ['image_paths', 'content_tikz_assets', 'answer_tikz_assets'].forEach(field => result.push(question?.[field] || []));
         result.push(question?.knowledge_points || []);
+        result.push(...teachingFields.map(key => question?.[key]), question?.review_confirmed);
         result.push(question?.image_layouts || {}, question?.figure_align || '', question?.figure_size || '',
             question?.figure_align_custom === true);
         // A teacher's classification confirmation is itself a correction even
@@ -1031,7 +1039,6 @@
             (Array.isArray(chapters[values.category_chapter]) ? chapters[values.category_chapter] : [])
                 .forEach(value => addOption(knowledge, value));
             (metadata.question_types || []).forEach(item => addOption(card.querySelector('.card-qtype'), item.value, item.label));
-            (metadata.difficulties || []).forEach(item => addOption(card.querySelector('.card-difficulty'), item.value, item.label));
             // Appending a first option can select it implicitly; preserve even an
             // explicit empty choice and every edit made while the catalog loaded.
             Object.entries(fields).forEach(([name, selector]) => {
@@ -1056,6 +1063,7 @@
             }
         });
         renderSourceIntegrityReport(state?.diagnostics || null);
+        window.ClassificationReview?.refresh();
         updateSelectedCount();
         element('importPlaceholder')?.classList.add('hidden');
         element('parsedQuestionsWrapper')?.classList.toggle('hidden', validId(state?.projectId) && !questions.length);

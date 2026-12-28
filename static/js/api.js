@@ -2364,20 +2364,7 @@
                 setEditorMetadataValue(editQType, currentVal, currentLabel);
             }
 
-            // 2. Edit Difficulty select
-            const editDiff = document.getElementById('editDifficulty');
-            if (editDiff) {
-                const currentVal = editDiff.value;
-                const currentLabel = editDiff.options[editDiff.selectedIndex]?.textContent || '';
-                editDiff.innerHTML = '';
-                systemMetadata.difficulties.forEach(item => {
-                    const opt = document.createElement('option');
-                    opt.value = item.value;
-                    opt.textContent = item.label;
-                    editDiff.appendChild(opt);
-                });
-                setEditorMetadataValue(editDiff, currentVal, currentLabel);
-            }
+            window.ClassificationReview?.initFilters();
 
             // 3. Sidebar Filter Question Type select
             const filterQType = document.getElementById('filterQType');
@@ -2393,19 +2380,6 @@
                 filterQType.value = currentVal;
             }
 
-            // 4. Sidebar Filter Difficulty select
-            const filterDiff = document.getElementById('filterDifficulty');
-            if (filterDiff) {
-                const currentVal = filterDiff.value || '';
-                filterDiff.innerHTML = '<option value="">全部难度</option>';
-                systemMetadata.difficulties.forEach(item => {
-                    const opt = document.createElement('option');
-                    opt.value = item.value;
-                    opt.textContent = item.label;
-                    filterDiff.appendChild(opt);
-                });
-                filterDiff.value = currentVal;
-            }
         }
 
         // Keep only a small task receipt in storage. Questions and ZIP bytes stay

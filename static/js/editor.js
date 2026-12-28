@@ -101,7 +101,7 @@ function questionHasTopic(tags, topic) {
 function setupBankSearchControls() {
     const input = document.getElementById('searchInput');
     if (input) bindSidebarSearchInput(input);
-    for (const id of ['filterType', 'filterDifficulty', 'filterExamType', 'filterTopic', 'filterSort']) {
+    for (const id of ['filterType', 'filterDifficulty', 'filterRole', 'filterExamType', 'filterTopic', 'filterSort']) {
         document.getElementById(id)?.addEventListener('change', runSidebarSearchImmediately);
     }
     document.getElementById('filterTopic')?.addEventListener('keydown', event => {
@@ -1494,7 +1494,8 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                 answer_markdown: document.getElementById('editAnswerMarkdown').value,
                 review: document.getElementById('editReview').value,
                 question_type: document.getElementById('editQType').value,
-                difficulty: document.getElementById('editDifficulty').value,
+                complexity_tier: Number(document.getElementById('editDifficulty').value) || null,
+                pedagogical_roles: ClassificationReview.editorRoles(),
                 source: document.getElementById('editSource').value,
                 exam_type: document.getElementById('editExamType')?.value || 'unknown',
                 category_compulsory: document.getElementById('editCompulsory').value,
@@ -1527,7 +1528,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                 answer_markdown: snapshot.answer_markdown,
                 review: snapshot.review,
                 question_type: snapshot.question_type,
-                difficulty: snapshot.difficulty,
+                complexity_tier: snapshot.complexity_tier, pedagogical_roles: snapshot.pedagogical_roles,
                 source: snapshot.source,
                 exam_type: snapshot.exam_type || 'unknown',
                 category_compulsory: snapshot.category_compulsory,
@@ -1668,7 +1669,8 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                    currentAnswer === snapshot.answer_markdown &&
                    currentReview === snapshot.review &&
                    currentType === snapshot.question_type &&
-                   currentDifficulty === snapshot.difficulty &&
+                   currentDifficulty === String(snapshot.complexity_tier || '') &&
+                   JSON.stringify(ClassificationReview.editorRoles()) === JSON.stringify(snapshot.pedagogical_roles || []) &&
                    currentSource === snapshot.source &&
                    currentExamType === (snapshot.exam_type || 'unknown') &&
                    currentComp === snapshot.category_compulsory &&
@@ -2052,7 +2054,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             const label = document.getElementById('bankFilterToggleText');
             const clear = document.getElementById('clearBankFiltersBtn');
             if (!label || !clear) return;
-            const selected = ['filterCompulsory', 'filterChapter', 'filterKnowledge', 'filterType', 'filterDifficulty', 'filterExamType', 'filterSource', 'filterTopic']
+            const selected = ['filterCompulsory', 'filterChapter', 'filterKnowledge', 'filterType', 'filterDifficulty', 'filterRole', 'filterExamType', 'filterSource', 'filterTopic']
                 .map(id => document.getElementById(id)).filter(element => element && element.value);
             const subdivisions = getFilterSubKnowledge();
             const searchRules = getBankSearchRules();
@@ -2073,7 +2075,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             KnowledgePointState.setFilter('bank', {knowledge_point_codes: [], knowledge_point_mode:'any',
                 knowledge_point_role:'main', knowledge_point_status:'all', knowledge_point_unlabeled:false});
             renderKnowledgePointPicker('bank');
-            ['filterCompulsory', 'filterChapter', 'filterKnowledge', 'filterType', 'filterDifficulty', 'filterExamType', 'filterSource', 'filterTopic'].forEach(id => {
+            ['filterCompulsory', 'filterChapter', 'filterKnowledge', 'filterType', 'filterDifficulty', 'filterRole', 'filterExamType', 'filterSource', 'filterTopic'].forEach(id => {
                 const element = document.getElementById(id);
                 if (element) element.value = '';
             });
@@ -2404,7 +2406,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             const compulsory = document.getElementById('editCompulsory').value;
             const chapter = document.getElementById('editChapter').value;
             const knowledge = document.getElementById('editKnowledge').value;
-            const difficulty = document.getElementById('editDifficulty').value;
+            const tier = document.getElementById('editDifficulty').value;
             const source = document.getElementById('editSource').value;
             const examType = document.getElementById('editExamType')?.value || 'unknown';
             const answerMarkdown = document.getElementById('editAnswerMarkdown').value;
@@ -2429,7 +2431,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                 classification_by_version: {...(previousDraft.classification_by_version || {}), ...editorClassificationVersionSnapshot()},
                 saved_question_id: EditorState.questionId || previousDraft.saved_question_id || null,
                 saved_sub_knowledge_by_version: previousDraft.saved_sub_knowledge_by_version || originalQuestionState?.sub_knowledge_by_version || {},
-                difficulty: difficulty,
+                complexity_tier: Number(tier) || null, pedagogical_roles: ClassificationReview.editorRoles(),
                 source: source,
                 exam_type: examType,
                 answer_markdown: answerMarkdown,
@@ -2496,7 +2498,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             document.getElementById('editContent').value = draft.content || '';
             if (typeof syncBankDetailEmptyState === 'function') syncBankDetailEmptyState();
             setEditorMetadataValue(document.getElementById('editQType'), draft.question_type || 'single_choice');
-            setEditorMetadataValue(document.getElementById('editDifficulty'), draft.difficulty || 'easy_error');
+            ClassificationReview.setEditor(draft);
             setEditorMetadataValue(document.getElementById('editExamType'), draft.exam_type || 'unknown');
             document.getElementById('editSource').value = draft.source || '';
             document.getElementById('editAnswerMarkdown').value = draft.answer_markdown || '';
@@ -2607,7 +2609,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             const qListContainer = document.getElementById('questionsList');
             const q = document.getElementById('searchInput').value.trim().toLowerCase();
             const qtype = document.getElementById('filterType').value;
-            const difficulty = document.getElementById('filterDifficulty').value;
+            const tier = document.getElementById('filterDifficulty').value;
             const examType = document.getElementById('filterExamType')?.value || '';
             const topic = document.getElementById('filterTopic')?.value || '';
             const compulsory = document.getElementById('filterCompulsory').value;
@@ -2622,10 +2624,9 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                 drafts = drafts.filter(item => item.question_type === qtype);
             }
             
-            // Filter by difficulty
-            if (difficulty) {
-                drafts = drafts.filter(item => item.difficulty === difficulty);
-            }
+            if (tier) drafts = drafts.filter(item => ClassificationReview.tierOf(item) === Number(tier));
+            const role = document.getElementById('filterRole').value;
+            if (role) drafts = drafts.filter(item => item.pedagogical_roles?.includes(role));
             if (examType) {
                 drafts = drafts.filter(item => (item.exam_type || 'unknown') === examType);
             }
@@ -2728,7 +2729,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             const pageItems = drafts.slice((currentDraftPage - 1) * PAGE_LIMIT, currentDraftPage * PAGE_LIMIT);
             
             pageItems.forEach(item => {
-                const difficultyBadge = getDifficultyBadge(item.difficulty);
+                const tierBadge = ClassificationReview.badge(item);
                 const typeText = getTypeText(item.question_type);
                 
                 const itemCard = document.createElement('div');
@@ -2772,7 +2773,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                         </div>
                         <div class="bank-question-badges flex items-center gap-1.5 justify-end flex-wrap flex-1 ml-2">
                             <div class="bank-question-tags">${tagsHtml}</div>
-                            ${difficultyBadge}
+                            ${tierBadge}
                             <button type="button" aria-label="删除草稿" class="delete-draft-btn bank-card-delete-btn opacity-0 group-hover:opacity-100" title="删除草稿">
                                 <i class="fa-solid fa-trash-can text-[11px]" aria-hidden="true"></i>
                             </button>
@@ -2865,10 +2866,9 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                         
                         // Render total counters
                         document.getElementById('statsTotalCount').textContent = data.total_count;
-                        document.getElementById('statsNormalCount').textContent = data.normal_count;
-                        document.getElementById('statsEasyErrorCount').textContent = data.easy_error_count;
-                        document.getElementById('statsChallengeCount').textContent = data.challenge_count;
-                        document.getElementById('statsQiangjiCount').textContent = data.qiangji_count;
+                        ['statsNormalCount','statsEasyErrorCount','statsChallengeCount','statsQiangjiCount'].forEach((id, i) => {
+                            document.getElementById(id).textContent = data.tier_counts?.[i + 1] || 0;
+                        });
                         
                         // Populate compulsory stages for stats query
                         populateStatsQueryCompulsory();
@@ -3241,7 +3241,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
 
             const q = document.getElementById('searchInput').value;
             const qtype = document.getElementById('filterType').value;
-            const difficulty = document.getElementById('filterDifficulty').value;
+            const tier = document.getElementById('filterDifficulty').value;
             const examType = document.getElementById('filterExamType')?.value || '';
             const topic = document.getElementById('filterTopic')?.value || '';
             const compulsory = document.getElementById('filterCompulsory').value;
@@ -3256,7 +3256,9 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             getBankSearchRules().forEach(({field, operator, keyword}) =>
                 params.append('search_rule', JSON.stringify({field, operator, keyword})));
             if (qtype) params.append('qtype', qtype);
-            if (difficulty) params.append('difficulty', difficulty);
+            if (tier) params.append('complexity_tiers', tier);
+            const role = document.getElementById('filterRole').value;
+            if (role) params.append('roles', role);
             if (examType) params.append('exam_type', examType);
             if (topic) params.append('topic', topic);
             if (compulsory) params.append('compulsory', compulsory);
@@ -3339,7 +3341,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                     
                     questions.forEach(item => {
                         // Create card element
-                        const difficultyBadge = getDifficultyBadge(item.difficulty);
+                        const tierBadge = ClassificationReview.badge(item);
                         const typeText = getTypeText(item.question_type);
                         
                         const itemCard = document.createElement('div');
@@ -3406,7 +3408,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                                 </div>
                                 <div class="bank-question-badges flex items-center gap-1.5 justify-end flex-wrap ml-2">
                                     <div class="bank-question-tags">${tagsHtml}</div>
-                                    ${difficultyBadge}
+                                    ${tierBadge}
                                     <button type="button" class="bank-cart-toggle" data-question-id="${item.id}" aria-pressed="false">加入选题篮</button>
                                     <time class="bank-question-time" title="录入于 ${window.QSmithSafe.escapeText(formatChineseDate(item.created_at))}">${window.QSmithSafe.escapeText(String(item.created_at || '').slice(0, 10))}</time>
                                     <button type="button" aria-label="删除题目" onclick="event.stopPropagation(); deleteQuestion(${item.id})" class="bank-card-delete-btn opacity-0 group-hover:opacity-100" title="删除">
@@ -3612,16 +3614,13 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                 });
             }
 
-            const diffColor = (typeof getDifficultyColor === 'function')
-                ? getDifficultyColor(editDifficulty.value)
-                : 'ui-tag ui-tag-muted';
             const examVal = editExamType?.value || 'unknown';
             const examTagClass = examVal === 'real_exam' ? 'ui-tag-ok' : examVal === 'unknown' ? 'ui-tag-warn' : 'ui-tag-muted';
 
             badges.innerHTML = `
                 ${seqBadge}
                 <span class="ui-tag ui-tag-ac">题型：${escapeEditorMetaText(getTypeText(editQType.value))}</span>
-                <span class="${diffColor}">难度：${escapeEditorMetaText(getDifficultyText(editDifficulty.value))}</span>
+                ${ClassificationReview.badge({complexity_tier: editDifficulty.value})}
                 <span class="ui-tag ${examTagClass}">${escapeEditorMetaText(examTypeLabel(examVal))}</span>
                 ${createdAtBadge}
                 ${paperTagsHtml}
@@ -3923,7 +3922,10 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             const editTags = document.getElementById('editTags');
 
             editQType.addEventListener('change', renderEditorPaperMeta);
-            editDifficulty.addEventListener('change', renderEditorPaperMeta);
+            editDifficulty.addEventListener('change', () => {
+                editDifficulty.dataset.origin = 'manual';
+                renderEditorPaperMeta();
+            });
             document.getElementById('editExamType')?.addEventListener('change', renderEditorPaperMeta);
             editSource.addEventListener('input', renderEditorPaperMeta);
             if (editTags) editTags.addEventListener('input', renderEditorPaperMeta);

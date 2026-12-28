@@ -835,7 +835,7 @@ def build_paper_selection_prompts(
         "4. 参考真题的题型内梯度、物理模型与情境、推理和运算负荷、实验设计及多问递进，不照搬题目，"
         "不强制选真题，不假定不同年份或地区结构相同。专项范围优先于整卷比例。"
         "partial样本不能外推出整卷占比；参考来源仅为库内标注，不等于官方原卷已经复核。\n"
-        "5. difficulty_label是本地教学标签，normal/easy/easy_error/challenge/medium/hard/qiangji"
+        "5. 优先按 complexity_tier 1至4安排结构复杂度梯度，按 pedagogical_roles 匹配教学用途。旧 difficulty_label "
         "不构成已标定的难度系数，尤其easy_error表示易错。依据实际设问安排梯度，不能编造得分率或作答时间。\n"
         "6. 过滤完全重复或只换数字的同质题，优先有代表性的结构变化。检查目标误解是否有可辨的错误路径，"
         "不宣称已演算核验答案或学生必然出错。usage_count只是次要排序依据，“复习”不等于用过的题。\n"
@@ -852,7 +852,7 @@ def build_paper_selection_prompts(
         "4. 参考真题的题型内梯度、知识组合、推理与运算负荷、情境设问和多问递进，不照搬题目，"
         "不强制选真题，不假定不同年份或地区结构相同。专项范围优先于整卷比例。"
         "partial样本不能外推出整卷占比；参考来源仅为库内标注，不等于官方原卷已经复核。\n"
-        "5. difficulty_label是本地教学标签，normal/easy/easy_error/challenge/medium/hard/qiangji"
+        "5. 优先按 complexity_tier 1至4安排结构复杂度梯度，按 pedagogical_roles 匹配教学用途。旧 difficulty_label "
         "不构成已标定的难度系数，尤其easy_error表示易错。依据实际设问安排梯度，不能编造得分率。"
         "普通高考训练不主动加入强基题，教师明确要求时除外。\n"
         "6. 过滤完全重复或只换数字的同质题，优先有代表性的结构变化。检查目标误解是否有可辨的错误路径，"
@@ -1002,6 +1002,7 @@ def build_pdf_parse_system_prompt(
     *, subject: str = "math", exam=None, annotation_enabled: bool = False,
 ) -> str:
     from qsmith.ai.ai_knowledge_points import build_ai_knowledge_prompt
+    from qsmith.ai.teaching_metadata import TEACHING_RULE
     curriculum_text = build_curriculum_text(curriculum)
     
     if generate_answers_bool:
@@ -1025,7 +1026,6 @@ def build_pdf_parse_system_prompt(
             "`category_chapter`，以及该层下真实小节 `category_knowledge`（必须与目录逐字一致）；"
             "无法确定时返回空字符串，绝不猜测。题型 `question_type`"
             "（single_choice / multi_choice / fill_in_blank / detailed_answer）；"
-            "难度 `difficulty`（normal / easy_error / challenge / qiangji）；"
             "题号写入可空整数 `source_number`（无法确定时为 null），区块、例题号、角度、变式、即学即练、"
             "知识点、专题强化写入 `section_path`（如 `知识点一 > 例1`），出处信息写入 `source`；"
             "`content` 正文不重复题号。\n"
@@ -1049,7 +1049,6 @@ def build_pdf_parse_system_prompt(
                 f"{exam.get('free_response_minutes', '')} 分钟。\n"
             )
         knowledge_prompt = ""
-        difficulty_values = "normal / easy_error / challenge / qiangji"
         extra_question_fields = (
             '      "facets": [],\n'
             '      "diagnostics": [],\n'
@@ -1062,7 +1061,6 @@ def build_pdf_parse_system_prompt(
             "（必须与大纲列表逐字一致）；若无法确定小节，返回空字符串表示整章待细分，"
             "绝不猜测或将章节名充作小节。题型 `question_type`"
             "（single_choice / multi_choice / fill_in_blank / detailed_answer）；"
-            "难度 `difficulty`（easy_error / challenge / qiangji）；"
             "题号写入可空整数 `source_number`（无法确定时为 null），区块、例题号、角度、变式、即学即练、"
             "知识点、专题强化写入 `section_path`（如 `知识点一 > 例1`），出处信息"
             "（如 2024·全国·高考真题）写入 `source`；`content` 正文不重复题号。\n"
@@ -1073,7 +1071,6 @@ def build_pdf_parse_system_prompt(
         )
         exam_note = ""
         knowledge_prompt = build_ai_knowledge_prompt(knowledge_catalog)
-        difficulty_values = "easy_error / challenge / qiangji"
         extra_question_fields = ""
 
     system_instructions = (
@@ -1102,7 +1099,7 @@ def build_pdf_parse_system_prompt(
         "6. 题干净化与客观题答案：若题干/括号/下划线中夹带了答案，必须擦除还原为纯净的空占位符；仅在答案规则允许提取或生成时，客观题（选择题/填空题）才在 `answer_markdown` 第一行输出最终答案；若规则要求空字符串则保持空白，不得自行生成。\n"
         "6.1 原版评分信息：卷面分值的排版净化仅限content题号旁的“本小题若干分”等元信息。answer_markdown中的原版评分点、评分说明以及推导末尾“……3分”“……6分”“……13分”“……15分”等必须在原位置逐字保留，不得把它们当作页脚、题号旁元信息或多余解释删去；这些不是要求重新推导的答案。题干或答案中作为数学条件、单位的“分”也必须保留，禁止按包含“分”一概清理。原文没有的评分点不得推测或补写。\n"
         f"{answer_rule}\n\n"
-        + knowledge_prompt
+        + knowledge_prompt + TEACHING_RULE
         + "【输出约束与 JSON 格式】:\n"
         "必须且只能输出严格合法的 JSON 对象，绝对不要包裹 ```json Markdown 代码块！字符串内部换行必须输出 JSON 转义序列 `\\n`（反斜杠+n），LaTeX 命令的反斜杠必须按 JSON 规范转义为双反斜杠 `\\\\`。\n"
         "{\n"
@@ -1117,7 +1114,7 @@ def build_pdf_parse_system_prompt(
         '      "additional_paths": [],\n'
         '      "knowledge_points": [],\n'
         + extra_question_fields
-        + f'      "difficulty": "{difficulty_values}",\n'
+        + '      "teaching": {},\n'
         '      "source_number": 1,\n'
         '      "section_path": "知识点一 > 例1",\n'
         '      "source": "出处信息或 null",\n'
@@ -1147,7 +1144,6 @@ def build_import_parse_system_prompt(
             "3. 图片链接的原始路径须保留并放入 referenced_images，题干、选项和答案中的图片均保留原位；不得下载、虚构或改名，不得把代码中的图片示例当成配图。\n"
             "4. 原卷答案/解析按题号与对应题干关联，标记 [EXTRACTED_ORIGINAL]，不能拆成新题或自行补答；无法确定所属题目时保留核对提示。\n"
             "5. 公式锁定协议沿用上述规则。不得把 Markdown 的格式符号与题号误当成数学内容；不确定的表格或扩展语法保留原文供核对。\n"
-            "6. `difficulty` 完整可选值为 `normal`、`easy_error`、`challenge`、`qiangji`；没有充分依据判定为易错、压轴或强基题时统一填 `\"normal\"`。\n"
         )
     return base + (
         "\n【单文件 TeX 源码专项规则】:\n"
@@ -1159,7 +1155,6 @@ def build_import_parse_system_prompt(
         "6. 完整保留 tabular/array/matrix/cases/aligned 等数学和表格结构；TikZ 源码不得擅自改写，若无法安全转为题干插图则原样保留并提示人工核对。\n"
         "7. includegraphics 的原始文件名必须同时放入 referenced_images；不要虚构、改名或丢弃图片引用。\n"
         "8. input/include 指向的外部子文件在单文件模式下不可读取，不得根据文件名猜测缺失题目。\n"
-        "9. `difficulty` 完整可选值为 `normal`、`easy_error`、`challenge`、`qiangji`；没有充分依据判定为易错、压轴或强基题时统一填 `\"normal\"`。\n"
     )
 
 

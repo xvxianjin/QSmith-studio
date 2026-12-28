@@ -126,11 +126,11 @@ def build_source_hybrid_messages(plan: dict, curriculum: dict, groups: list[dict
         + "\n以下拆题与排版规则仅用于split_groups，严禁用于改写metadata_items：\n" + split_rules
         + '\n只输出完整JSON对象{"metadata":{"items":[{"id":"metadata输入id","question_type":"题型",'
           '"category_compulsory":"目录学段","category_chapter":"目录章节",'
-          '"category_knowledge":"真实小节或空字符串","difficulty":"难度","knowledge_points":[]}]},'
+          '"category_knowledge":"真实小节或空字符串","teaching":{},"knowledge_points":[]}]},'
           '"splits":[{"group_id":"split输入group_id","questions":[{"source_id":"本组输入source_ids中的id",'
           '"content":"完整题干","answer_markdown":"原版答案或空字符串","question_type":"题型",'
           '"category_compulsory":"目录学段","category_chapter":"章节",'
-          '"category_knowledge":"真实小节或空字符串","difficulty":"难度","knowledge_points":[],'
+          '"category_knowledge":"真实小节或空字符串","teaching":{},"knowledge_points":[],'
           '"source_number":1,"section_path":"知识点一 > 例1",'
           '"source":"出处","referenced_images":[]}]}]}。'
           "每个metadata id和每个split group及source_id恰好返回一次，不能混合、增删、交换题目或按小问拆题。"

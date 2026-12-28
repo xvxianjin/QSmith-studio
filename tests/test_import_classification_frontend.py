@@ -233,7 +233,7 @@ const classificationScenarios={
   const first=classified({category_compulsory:'',category_chapter:'',category_knowledge:'',classification_review:review()});
   const second=classified({category_compulsory:'必修一',category_chapter:'',category_knowledge:''});
   const complete=classified();
-  const tagged=classified({sub_knowledge:[{compulsory:'必修二',chapter:'9. 统计',knowledge:'9.2 用样本估计总体'}]});
+  const tagged=classified({pedagogical_roles:['routine'],sub_knowledge:[{compulsory:'必修二',chapter:'9. 统计',knowledge:'9.2 用样本估计总体'}]});
   window.normalizeSubKnowledge=value=>Array.isArray(value)
     ? value.filter(item=>item&&item.compulsory&&item.chapter) : [];
   window.subKnowledgeCandidates=selected=>selected;
@@ -259,8 +259,8 @@ const classificationScenarios={
   assert.equal(complete.sub_knowledge.length,1);
   assert.equal(tagged.sub_knowledge.length,1);
   assert.equal(taggedCard.querySelector('.card-compulsory').value,'必修一');
-  assert.equal(document.getElementById('classifyAllParsedBtnText').textContent,'全部智能分类');
-  assert.ok(toasts.at(-1).includes('全部智能分类完成：成功 3，未完成 0'));
+  assert.equal(document.getElementById('classifyAllParsedBtnText').textContent,'补全分类');
+  assert.ok(toasts.at(-1).includes('补全分类完成：成功 3，未完成 0'));
   assert.ok(toasts.at(-1).includes('本次共补充 3 个附加章节'));
  }
 };
@@ -328,7 +328,7 @@ def test_batch_precheck_exit_keeps_per_card_skip_reasons(classification_script, 
 
 def test_session_preserves_pending_and_confirmed_classification_without_paid_requests(pdf_script):
     question = {
-        'content': '原题', 'answer_markdown': '原版答案', 'question_type': 'single_choice',
+        'content': '原题', 'answer_markdown': '原版答案', 'question_type': 'single_choice', 'complexity_tier': 2,
         'category_compulsory': '必修一', 'category_chapter': '1. 集合', 'category_knowledge': '',
         'classification_review': {'required': True, 'reason_codes': ['knowledge_not_found'],
                                   'original': {'category_compulsory': '必修一', 'category_chapter': '集合',
@@ -370,7 +370,7 @@ assert.equal(requests.length,0);
 
 def test_session_restores_teacher_confirmation_before_catalogs_finish_loading(pdf_script):
     values = {'category_compulsory': '必修一', 'category_chapter': '1. 集合', 'category_knowledge': ''}
-    question = {'content': '已人工确认分类的恢复题', 'answer_markdown': '', 'question_type': 'single_choice',
+    question = {'content': '已人工确认分类的恢复题', 'answer_markdown': '', 'question_type': 'single_choice', 'complexity_tier': 2,
                 **values, 'classification_review': {'required': False, 'confirmed_by': 'user',
                     'confirmed_classification': values, 'original': {'category_chapter': '集合'}}}
     saved = {'version': 1, 'phase': 'completed', 'questions': [question], 'baselineQuestions': [question]}

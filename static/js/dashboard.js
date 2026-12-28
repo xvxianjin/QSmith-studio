@@ -147,7 +147,7 @@
                 tone: 'accent'
             },
             {
-                count: Math.max(0, Number(stats && stats.easy_error_count) || 0),
+                count: Math.max(0, Number(stats && stats.role_counts?.pitfall) || 0),
                 icon: 'fa-flag',
                 title: '复核易错题',
                 description: '检查答案、解析和教师评析是否完整。',
@@ -245,8 +245,8 @@
             const papers = Array.isArray(paperPayload.data) ? paperPayload.data : [];
             const monthlyAdds = monthAdditionCount(stats.daily_adds);
             setText('dashboardQuestionTotal', formatCount(stats.total_count));
-            setText('dashboardQuestionTotalMeta', `当前本地题库 · ${formatCount(stats.normal_count)} 道常规题`);
-            setText('dashboardReviewCount', formatCount(stats.easy_error_count));
+            setText('dashboardQuestionTotalMeta', `当前本地题库 · ${formatCount(stats.role_counts?.routine)} 道常规题`);
+            setText('dashboardReviewCount', formatCount(stats.role_counts?.pitfall));
             setText('dashboardReviewMeta', '按题目属性统计');
             setText('dashboardPaperCount', formatCount(papers.length));
             setText('dashboardPaperMeta', papers.length ? '可从试卷记录继续编辑' : '还没有保存的试卷');

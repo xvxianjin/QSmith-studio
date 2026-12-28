@@ -115,7 +115,7 @@ resilience[SCENARIO]().catch(error=>{console.error(error);process.exitCode=1});
 
 def test_crop_close_and_open_other_question_rejects_late_result(pdf_script):
     source = (ROOT / 'static/js/import.js').read_text(encoding='utf-8')
-    start = source.index('function openPdfCropModalForQuestion(')
+    start = source.index('function parsedQuestionCropSourceSearchText(')
     modal_functions = source[start:source.index('function renderPdfPagesThumbnails()', start)]
     script = base_script(pdf_script) + modal_functions + r"""
 window.QSmithModal={open(){},close(){}};
@@ -234,7 +234,7 @@ flush().then(()=>{
 
 
 def test_restored_classification_and_metadata_survive_empty_then_late_catalogs(pdf_script):
-    question = {'content': '恢复分类题', 'question_type': 'detailed_answer', 'difficulty': 'challenge',
+    question = {'content': '恢复分类题', 'question_type': 'detailed_answer', 'complexity_tier': 3, 'complexity_source': 'manual',
                 'source': '教师修订的来源', 'category_compulsory': '必修一', 'category_chapter': '集合',
                 'category_knowledge': '集合的概念'}
     saved = {'version': 1, 'phase': 'completed', 'questions': [question], 'baselineQuestions': [question]}
@@ -245,7 +245,7 @@ const card=document.getElementById('parsed-card-0');
 assert.equal(card.querySelector('.card-compulsory').value,'必修一');
 assert.equal(card.querySelector('.card-chapter').value,'集合');
 assert.equal(card.querySelector('.card-knowledge').value,'集合的概念');
-assert.equal(card.querySelector('.card-difficulty').value,'challenge');
+assert.equal(card.__sourceQuestion.complexity_tier,3);
 assert.equal(card.querySelector('.card-qtype').value,'detailed_answer');
 window.QSmithDocumentImportSession.flush();
 let saved=JSON.parse(storage.get('mathbank_document_import_session_v1')).questions[0];
@@ -256,7 +256,7 @@ window.systemMetadata={question_types:[{value:'single_choice',label:'单选'}],d
 window.QSmithDocumentImportSession.refreshCatalogs();window.QSmithDocumentImportSession.flush();
 saved=JSON.parse(storage.get('mathbank_document_import_session_v1')).questions[0];
 assert.equal(saved.category_compulsory,'必修一');assert.equal(saved.category_chapter,'集合');
-assert.equal(saved.category_knowledge,'集合的概念');assert.equal(saved.difficulty,'challenge');
+assert.equal(saved.category_knowledge,'集合的概念');assert.equal(saved.complexity_tier,3);
 assert.equal(saved.question_type,'detailed_answer');assert.equal(saved.source,'目录等待期间的新来源');
 window.QSmithDocumentImportSession.clear();
 """

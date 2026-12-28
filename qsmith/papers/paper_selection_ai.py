@@ -156,6 +156,8 @@ def candidate_prompt_items(questions, *, status_scope="all", version_code=None):
                            "role": row.role, "status": row.status})
         items.append({
             "id": question.id, "question_type": question.question_type,
+            "complexity_tier": getattr(question, "complexity_tier", None),
+            "pedagogical_roles": getattr(question, "pedagogical_roles", []),
             "difficulty_label": question.difficulty, "usage_count": question.usage_count or 0,
             "source": (question.source or "")[:240],
             "exam_type": getattr(question, "exam_type", "") or "unknown",
@@ -480,6 +482,9 @@ def selection_summary(questions, *, requested, candidate_count, type_counts=None
             target.update({row.point.name for row in question.knowledge_points if row.role == role})
     return {"requested": requested, "selected": len(questions), "candidate_count": candidate_count,
             "type_counts": types, "difficulty_counts": difficulties,
+            "tier_counts": dict(Counter(
+                f"T{q.complexity_tier}" if getattr(q, "complexity_tier", None) else "待定级" for q in questions
+            )),
             "requested_type_counts": type_counts or {},
             "main_knowledge_counts": dict(main.most_common(24)),
             "auxiliary_knowledge_counts": dict(auxiliary.most_common(16)),

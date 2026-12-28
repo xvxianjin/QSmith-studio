@@ -372,7 +372,7 @@
                     <div class="bank-quick-filters">
                         <select aria-label="快捷筛选学段" data-filter="filterCompulsory"></select>
                         <select aria-label="快捷筛选题型" id="bankQuickType" data-filter="filterType"></select>
-                        <select aria-label="快捷筛选难度" data-filter="filterDifficulty"></select>
+                        <select aria-label="快捷筛选复杂度" data-filter="filterDifficulty"></select>
                         <select aria-label="快捷筛选来源" data-filter="filterExamType"></select>
                         <button type="button" class="bank-filter-toggle" aria-expanded="false" aria-controls="bankFilterFields" onclick="toggleBankFilters()"><i data-icon="filter"></i><span id="bankFilterToggleText">筛选</span></button>
                     </div>
@@ -432,14 +432,12 @@
                                     <option value="detailed_answer">解答题</option>
                                 </select>
                             </label>
-                            <label>难度
-                                <select id="filterDifficulty" aria-label="难度" class="glass-select text-xs px-2.5 py-2.5 rounded-xl">
-                                    <option value="">所有级别</option>
-                                    <option value="easy_error">易错题</option>
-                                    <option value="challenge">挑战题</option>
-                                    <option value="qiangji">强基题</option>
-                                </select>
-                            </label>
+                                <label>结构复杂度
+                                    <select id="filterDifficulty" aria-label="结构复杂度" class="glass-select"></select>
+                                </label>
+                                <label>教学角色
+                                    <select id="filterRole" aria-label="教学角色" class="glass-select"></select>
+                                </label>
                             <label>真题类型
                                 <select id="filterExamType" aria-label="真题类型" class="glass-select text-xs px-2.5 py-2.5 rounded-xl">
                                     <option value="">全部来源</option>
@@ -558,14 +556,8 @@
                         <textarea id="teachingSearchQuery" rows="3" maxlength="500"
                                   aria-describedby="teachingSearchHelp"
                                   placeholder="例如：理解牛顿第二定律，并能处理连接体问题"></textarea>
-                        <label for="teachingSearchDifficulty" class="teaching-search-filter-label">难度类型</label>
-                        <select id="teachingSearchDifficulty" class="teaching-search-filter">
-                            <option value="">全部难度</option>
-                            <option value="easy_error">易错题</option>
-                            <option value="normal">常规题（基础与典型）</option>
-                            <option value="challenge">挑战题</option>
-                            <option value="qiangji">强基题</option>
-                        </select>
+                            <label for="teachingSearchDifficulty" class="teaching-search-filter-label">结构复杂度</label>
+                            <select id="teachingSearchDifficulty" class="teaching-search-filter"></select>
                         <div class="teaching-search-form-foot">
                             <p id="teachingSearchHelp">只检索当前课程中已保存的教学目标、知识点标注与依据；不会调用模型，也不会自动加入题篮。</p>
                             <button type="submit" id="teachingSearchSubmit" class="teaching-search-submit">
@@ -614,6 +606,7 @@
                         <button type="button" data-bank-view="compact" title="紧凑" aria-label="紧凑" aria-pressed="false" onclick="setBankViewMode('compact')"><i data-icon="list"></i></button>
                         <button type="button" data-bank-view="table" title="表格" aria-label="表格" aria-pressed="false" onclick="setBankViewMode('table')"><i data-icon="table"></i></button>
                     </div>
+                    <div id="classifyTeaching" class="cr-panel"><div class="cr-fields"></div></div>
                 </div>
             </div>
 
@@ -656,9 +649,9 @@
                 <button type="button" id="bankBasketToggle" aria-expanded="false" aria-controls="bankBasketBody">展开 ↑</button>
             </div>
             <div id="bankBasketBody">
-                <h4>难度分布</h4>
-                <div class="basket-distribution" aria-hidden="true"><span></span><span></span><span></span></div>
-                <div class="basket-legend"><span>简单 <b id="bankBasketEasy">0</b></span><span>中等 <b id="bankBasketMedium">0</b></span><span>较难 <b id="bankBasketHard">0</b></span></div>
+                        <h4>复杂度分布</h4>
+                        <div class="basket-distribution" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+                        <div class="basket-legend"><span>T1 <b>0</b></span><span>T2 <b>0</b></span><span>T3 <b>0</b></span><span>T4 <b>0</b></span></div>
                 <div class="basket-list-heading"><h4>已选试题</h4><button type="button" id="bankBasketClear" onclick="clearCart()" disabled>清空</button></div>
                 <ol id="bankBasketList"></ol>
                 <p id="bankBasketStatus" role="status"></p>
@@ -733,12 +726,8 @@
                             </select>
                         </div>
                         <div>
-                            <label for="editDifficulty" class="block text-xs font-medium text-slate-500 mb-1">难度</label>
-                            <select id="editDifficulty" class="glass-select w-full px-2.5 text-xs rounded-xl">
-                                <option value="easy_error">易错题</option>
-                                <option value="challenge">挑战题</option>
-                                <option value="qiangji">强基题</option>
-                            </select>
+                                    <label for="editDifficulty" class="block text-xs font-medium text-slate-500 mb-1">结构复杂度</label>
+                                    <select id="editDifficulty" class="glass-select w-full px-2.5 text-xs rounded-xl"></select>
                         </div>
                         <div>
                             <label for="editSource" class="block text-xs font-medium text-slate-500 mb-1">来源</label>
@@ -809,6 +798,7 @@
 
                     <!-- Row 3: Topics -->
                     <div class="mt-3">
+                                <div id="editRoles" class="cr-roles" aria-label="教学角色"></div>
                         <label for="editTags" class="block text-xs font-medium text-slate-500 mb-1 flex items-center">
                             <i class="fa-solid fa-tags text-slate-400 mr-1"></i>
                             <span>专题（可多个，逗号分隔）</span>
@@ -1275,7 +1265,7 @@
                         <!-- Badges -->
                         <div class="flex flex-wrap gap-1.5" id="paperBadges">
                             <span class="text-xs font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">题型：未定</span>
-                            <span class="text-xs font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">难度：未定</span>
+                            <span class="text-xs font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">复杂度待定</span>
                         </div>
 
                         <!-- Content Render Box Container -->
@@ -1826,7 +1816,7 @@
                                 <i class="fa-solid fa-code text-brand-500"></i>
                                 <span>自定义维度 JSON 配置编辑器</span>
                             </h4>
-                            <p class="text-xs text-slate-400 mt-0.5">可在此处编辑自定义的题型、难度等级（含颜色）以及层级教学大纲树状结构。</p>
+                            <p class="text-xs text-slate-400 mt-0.5">可在此处编辑自定义的题型以及层级教学大纲树状结构。</p>
                         </div>
                         <div class="flex flex-wrap items-center gap-1.5">
                             <span class="text-xs font-semibold text-slate-400">预设模板一键载入：</span>
@@ -1866,7 +1856,7 @@
                     <div class="bg-amber-50/80 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-900/60 rounded-lg p-3 text-xs text-amber-800 dark:text-amber-300 space-y-1">
                         <p class="font-semibold flex items-center space-x-1"><i class="fa-solid fa-circle-info"></i><span>配置说明：</span></p>
                         <p>1. <strong>question_types</strong>: 题型列表。例如：<code>{"value": "single_choice", "label": "单选题"}</code>。</p>
-                        <p>2. <strong>difficulties</strong>: 难度等级列表。必须包含 value, label 和 color 属性。color 使用 Tailwind CSS 类名控制徽章样式。</p>
+                        <p>2. <strong>difficulties</strong>: 历史题目兼容字段。</p>
                         <p>3. <strong>curriculum</strong>: 树状大纲目录结构。格式为：<code>"学段名称": {"章节名称": ["知识点/小节1", "知识点/小节2"]}</code>。修改并保存后，AI 智能分类与试卷智能拆解将立刻感知并应用新大纲！</p>
                         <p>4. <strong>curriculum_version</strong>: 当前教材版本编码（A 人教A、B 人教B、S 苏教、H 沪教、N 北师大、X 湘教）。编辑目录名称时保留此项；切换教材请载入对应预设。</p>
                     </div>
@@ -2165,7 +2155,7 @@
                     <!-- Normal Count Card (常规题) -->
                     <div class="ui-kpi stats-kpi-card">
                         <div class="stats-kpi-head">
-                            <span class="stats-kpi-label">常规题数量</span>
+                            <span class="stats-kpi-label">T1 保底基础</span>
                             <span class="stats-kpi-icon is-ok" aria-hidden="true"><i class="fa-solid fa-cube"></i></span>
                         </div>
                         <div class="stats-kpi-value" id="statsNormalCount">0</div>
@@ -2174,7 +2164,7 @@
                     <!-- Easy Error Count Card -->
                     <div class="ui-kpi stats-kpi-card">
                         <div class="stats-kpi-head">
-                            <span class="stats-kpi-label">易错题数量</span>
+                            <span class="stats-kpi-label">T2 常规通法</span>
                             <span class="stats-kpi-icon is-warn" aria-hidden="true"><i class="fa-solid fa-triangle-exclamation"></i></span>
                         </div>
                         <div class="stats-kpi-value" id="statsEasyErrorCount">0</div>
@@ -2183,7 +2173,7 @@
                     <!-- Challenge Count Card -->
                     <div class="ui-kpi stats-kpi-card">
                         <div class="stats-kpi-head">
-                            <span class="stats-kpi-label">挑战题数量</span>
+                            <span class="stats-kpi-label">T3 综合变式</span>
                             <span class="stats-kpi-icon is-bad" aria-hidden="true"><i class="fa-solid fa-fire"></i></span>
                         </div>
                         <div class="stats-kpi-value" id="statsChallengeCount">0</div>
@@ -2192,7 +2182,7 @@
                     <!-- Qiangji Count Card -->
                     <div class="ui-kpi stats-kpi-card">
                         <div class="stats-kpi-head">
-                            <span class="stats-kpi-label">强基题数量</span>
+                            <span class="stats-kpi-label">T4 压轴拔高</span>
                             <span class="stats-kpi-icon is-accent" aria-hidden="true"><i class="fa-solid fa-medal"></i></span>
                         </div>
                         <div class="stats-kpi-value" id="statsQiangjiCount">0</div>
@@ -2618,10 +2608,10 @@
                     <!-- Parsed Questions List Container -->
                     <div id="parsedQuestionsWrapper" class="flex-1 flex flex-col space-y-4 hidden">
                         <!-- Top actions bar -->
-                        <div class="flex flex-wrap items-center justify-between gap-3 shrink-0 bg-white/70 backdrop-blur-sm p-3.5 border border-white/50 rounded-xl shadow-sm">
+                        <div class="cr-actions">
                             <div class="flex items-center space-x-3.5">
                                 <div class="flex items-center space-x-2">
-                                    <span class="text-xs font-bold text-slate-700">拆解结果审查</span>
+                                <strong>入库复核</strong>
                                     <span class="text-xs font-bold px-2 py-0.5 rounded bg-brand-50 text-brand-600 border border-brand-100" id="parsedCountBadge">共 0 题</span>
                                 </div>
                                 <div class="flex items-center space-x-3 border-l pl-3.5 border-slate-200" id="batchSelectActions">
@@ -2636,7 +2626,9 @@
                                     <span class="text-xs font-bold text-slate-400 bg-slate-100/80 px-1.5 py-0.5 rounded border border-slate-200" id="selectedCountBadge">已选 0 / 0 题</span>
                                 </div>
                             </div>
-                            <div class="flex items-center space-x-2.5">
+                            <details class="cr-more">
+                                <summary>更多操作 <i class="fa-solid fa-chevron-down"></i></summary>
+                                <div>
                                 <a id="downloadImportSourceBtn" class="hidden flex items-center space-x-1.5 px-3 py-2 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-600 font-bold text-xs border border-slate-200 shadow-sm transition-all" title="下载本次导入的原文件" download>
                                     <i class="fa-solid fa-file-arrow-down text-[10px]"></i>
                                     <span>下载原文件</span>
@@ -2660,9 +2652,12 @@
                                     <i class="fa-solid fa-eraser text-[10px]"></i>
                                     <span>一键清除标题</span>
                                 </button>
+                                </div>
+                            </details>
+                            <div class="flex items-center gap-2">
                                 <button onclick="classifyAllParsedQuestions()" id="classifyAllParsedBtn" class="flex items-center space-x-1.5 px-4 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 font-bold text-xs border border-sky-200 shadow-sm transition-all" title="批量补全主分类、附加章节和知识点；处理主分类缺失、待确认或尚未附加章节的未入库题">
                                     <i class="fa-solid fa-tags text-[10px]"></i>
-                                    <span id="classifyAllParsedBtnText">全部智能分类</span>
+                                    <span id="classifyAllParsedBtnText">补全分类</span>
                                 </button>
                                 <button onclick="saveAllParsedQuestions()" id="saveAllParsedBtn" class="flex items-center space-x-1.5 px-4 py-2 rounded-xl bg-brand-600/80 hover:bg-brand-600 text-white font-bold text-xs backdrop-blur-sm border border-brand-500/20 shadow-sm transition-all">
                                     <i class="fa-solid fa-cloud-arrow-up"></i>
@@ -2771,6 +2766,7 @@
     </div>
 
     <!-- MAIN APP JAVASCRIPT -->
+    <script src="/static/js/classification-review.js"></script>
     <script src="/static/js/api.js"></script>
     <script src="/static/js/image-resize.js"></script>
     <script src="/static/js/course.js"></script>

@@ -26,6 +26,8 @@ def review_script():
 
     shipped = "\n".join([
         FRONTEND_TIMEOUTS,
+        (ROOT / "static/js/classification-review.js").read_text(encoding="utf-8"),
+        "const ClassificationReview = window.ClassificationReview;",
         editor_source[editor_source.index("function previewLiteralPattern()"):editor_source.index("function replaceLatexEnvironmentsForPreview")],
         (ROOT / "static/js/import-formula-review.js").read_text(encoding="utf-8"),
         api_source[api_source.index("const KnowledgePointState ="):api_source.index("// Global variables")],
@@ -81,6 +83,10 @@ class Element extends EventTarget {
   setSelectionRange(start, end) { this.selectionStart = start; this.selectionEnd = end; }
   get firstChild() { return this.children[0] || null; }
   appendChild(child) { child.parentElement = this; this.children.push(child); return child; }
+  prepend(...items) { items.reverse().forEach(item => this.insertBefore(item,this.children[0])); }
+  after(item) { this.parentElement.appendChild(item); }
+  add(item) { this.appendChild(item); }
+  closest(selector) { return this.matches(selector) ? this : this.parentElement?.closest(selector); }
   append(...children) { children.forEach(child => this.appendChild(child)); }
   replaceChildren(...children) { this.children = []; this.append(...children); }
   setAttribute(name, value) { this[name] = value; }
@@ -120,6 +126,9 @@ class Element extends EventTarget {
   focus() {} scrollIntoView() {}
   getBoundingClientRect() { return {width: 0, height: 0}; }
 }
+class Option extends Element {
+  constructor(text,value) { super('option');this.textContent=text;this.value=value; }
+}
 const root = new Element();
 function create(id, parent = root) { const el = new Element(); el.id = id; parent.appendChild(el); return el; }
 const wrapper = create('parsedQuestionsWrapper');
@@ -138,6 +147,7 @@ create('importTopToggleIcon');
 create('importPaneToggle', importHeaderActions);
 create('importPaneToggleLabel');
 const document = {
+  addEventListener: root.addEventListener.bind(root),
   createElement: tag => new Element(tag),
   getElementById: id => elements.get(id) || null,
   querySelectorAll: selector => selector.startsWith('#parsedCardsContainer ')
@@ -183,6 +193,7 @@ function pendingQuestion() {
   }};
 }
 function show(questions) {
+  questions.forEach(q=>{if(q.complexity_tier===undefined) q.complexity_tier=2;});
   replaceParsedQuestions(questions); renderParsedQuestionsList(questions);
   requests.length = 0; logs.length = 0; toasts.length = 0;
   return document.getElementById('parsed-card-0');

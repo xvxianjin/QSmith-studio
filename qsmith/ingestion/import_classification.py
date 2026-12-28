@@ -265,6 +265,13 @@ def normalize_import_classifications(
     for question in questions:
         if isinstance(question, dict):
             _normalize_question(question, catalogue, signature)
+            teaching = question.pop("teaching", None)
+            if isinstance(teaching, dict):
+                from qsmith.ai.teaching_metadata import teaching_suggestions
+                if "content" in question:
+                    question.update(teaching_suggestions(teaching, question))
+                if not question.get("additional_paths"):
+                    question["additional_paths"] = teaching.get("additional_paths", [])
             if "additional_paths" in question:
                 question["sub_knowledge"] = normalize_additional_paths(
                     question.pop("additional_paths"),

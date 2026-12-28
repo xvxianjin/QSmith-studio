@@ -166,13 +166,13 @@
             renderIllustrationBadges();
             
             document.getElementById('editQType').value = 'single_choice';
-            document.getElementById('editDifficulty').value = 'easy_error';
+            ClassificationReview.setEditor();
             document.getElementById('editExamType').value = 'unknown';
             document.getElementById('editCompulsory').value = '';
             document.getElementById('editCompulsory').onchange();
             
             document.getElementById('editQType').dispatchEvent(new Event('change'));
-            document.getElementById('editDifficulty').dispatchEvent(new Event('change'));
+            renderEditorPaperMeta();
             clearContentOcrPreview();
             clearOcrPreview();
             
@@ -248,13 +248,13 @@
                 
                 // Reset select lists
                 document.getElementById('editQType').value = 'single_choice';
-                document.getElementById('editDifficulty').value = 'easy_error';
+                ClassificationReview.setEditor();
                 document.getElementById('editExamType').value = 'unknown';
                 document.getElementById('editCompulsory').value = '';
                 document.getElementById('editCompulsory').onchange();
                 
                 document.getElementById('editQType').dispatchEvent(new Event('change'));
-                document.getElementById('editDifficulty').dispatchEvent(new Event('change'));
+                renderEditorPaperMeta();
                 
                 // Clear OCR preview
                 clearContentOcrPreview();
@@ -312,13 +312,13 @@
             
             // Reset selects
             document.getElementById('editQType').value = 'single_choice';
-            document.getElementById('editDifficulty').value = 'easy_error';
+            ClassificationReview.setEditor();
             document.getElementById('editExamType').value = 'unknown';
             document.getElementById('editCompulsory').value = '';
             document.getElementById('editCompulsory').onchange();
             
             document.getElementById('editQType').dispatchEvent(new Event('change'));
-            document.getElementById('editDifficulty').dispatchEvent(new Event('change'));
+            renderEditorPaperMeta();
             
             // Clear OCR preview
             clearContentOcrPreview();
@@ -985,7 +985,7 @@
                     
                     // Cascade bindings
                     setEditorMetadataValue(document.getElementById('editQType'), fullItem.question_type);
-                    setEditorMetadataValue(document.getElementById('editDifficulty'), fullItem.difficulty);
+                    ClassificationReview.setEditor(fullItem);
                     setEditorMetadataValue(document.getElementById('editExamType'), fullItem.exam_type || 'unknown');
                     if (document.getElementById('editTags')) {
                         document.getElementById('editTags').value = fullItem.tags || '';
@@ -1115,7 +1115,8 @@
                 const chapter = document.getElementById('editChapter').value;
                 const knowledge = document.getElementById('editKnowledge').value;
                 const subKnowledge = typeof window.getEditorSubKnowledge === 'function' ? window.getEditorSubKnowledge() : [];
-                const difficulty = document.getElementById('editDifficulty').value;
+                const tierSelect = document.getElementById('editDifficulty');
+                const tier = Number(tierSelect.value);
                 const source = document.getElementById('editSource').value;
                 const examType = document.getElementById('editExamType')?.value || 'unknown';
                 const answerMarkdown = document.getElementById('editAnswerMarkdown').value;
@@ -1185,6 +1186,12 @@
                     return false;
                 }
 
+                if (!tier) {
+                    switchQuestionEditorPanel('classification');
+                    showToast('请先选择结构复杂度', 'warning');
+                    tierSelect.focus();
+                    return false;
+                }
                 let duplicateDecision = {
                     allowed: true,
                     duplicateOverride: '',
@@ -1209,7 +1216,7 @@
                     answer_markdown: answerMarkdown,
                     review: review,
                     question_type: qtype,
-                    difficulty: difficulty,
+                    complexity_tier: tier, pedagogical_roles: ClassificationReview.editorRoles(),
                     source: source,
                     exam_type: examType,
                     category_compulsory: compulsory,
@@ -1251,7 +1258,12 @@
                 formData.append('knowledge_points', JSON.stringify(knowledgePoints));
                 appendEditorMathClassificationAnnotation(formData);
                 if (curriculumVersion) formData.append('expected_version_code', curriculumVersion);
-                formData.append('difficulty', difficulty);
+                if (tierSelect.dataset.origin === 'manual' || (!formData.has('complexity_tier') && tierSelect.dataset.origin !== 'rubric_ai')) {
+                    formData.set('complexity_tier', String(tier));
+                    formData.set('complexity_source', 'manual');
+                    formData.delete('complexity_rubric_json');
+                }
+                formData.set('pedagogical_roles', JSON.stringify(ClassificationReview.editorRoles()));
                 formData.append('source', source);
                 formData.append('exam_type', examType);
                 formData.append('answer_markdown', answerMarkdown);
@@ -1494,8 +1506,6 @@
         }
 
         function captureMathClassificationAnnotation(data, sourceSnapshot) {
-            const course = data?.course_id || window.QSmithCourse?.params?.().course_id || 'cn_hs_math';
-            if (course !== 'cn_hs_math') return null;
             let rubric = data?.complexity_rubric_json;
             if (typeof rubric === 'string') {
                 try { rubric = JSON.parse(rubric); } catch (_) { rubric = null; }
@@ -1906,6 +1916,7 @@
                         if (previous) resultBox.replaceChildren(...previous.nodes.map(node => node.cloneNode(true)));
                         temporaryClassifyData = data;
                         renderClassifyKnowledgePoints(data);
+                        window.ClassificationReview?.preview(data);
                         document.getElementById('recCompulsory').textContent = data.compulsory || '未可靠定位';
                         document.getElementById('recChapter').textContent = data.chapter || '未可靠定位';
                         const recKnowledge = document.getElementById('recKnowledge');
@@ -2067,6 +2078,17 @@
             const annotation = captureMathClassificationAnnotation(temporaryClassifyData,
                 currentEditorMathClassificationSource());
             editorClassificationAnnotation = annotation ? {...annotation, session: EditorState.snapshot()} : null;
+            const tierSelect = document.getElementById('editDifficulty');
+            const suggestedTier = temporaryClassifyData.complexity_tier;
+            const manualRoles = document.getElementById('editRoles').dataset.touched;
+            ClassificationReview.setEditor({
+                complexity_tier: suggestedTier || tierSelect.value,
+                complexity_source: suggestedTier ? temporaryClassifyData.complexity_source : tierSelect.dataset.origin,
+                pedagogical_roles: temporaryClassifyData.pedagogical_roles || ClassificationReview.editorRoles()
+            });
+            document.getElementById('editRoles').dataset.touched = temporaryClassifyData.review_edits?.roles ? 'yes' : manualRoles;
+            if (temporaryClassifyData.tags !== undefined) document.getElementById('editTags').value = temporaryClassifyData.tags;
+            renderEditorPaperMeta();
             
             closeClassifyModal();
             showToast('教材主分类、附加章节、题型及所选知识点已应用。');
@@ -2408,7 +2430,9 @@
             return JSON.stringify([
                 String(content ? content.value : (q?.content || '')),
                 String(answer ? answer.value : (q?.answer_markdown || '')),
-                window.activeCurriculumVersion || ''
+                window.activeCurriculumVersion || '', q.review_confirmed, q.review_edits,
+                q.complexity_tier, q.pedagogical_roles, q.facets, q.tags, q.knowledge_points, q.sub_knowledge,
+                parsedClassificationValues(card, q)
             ]);
         }
 
@@ -2449,6 +2473,10 @@
             }
             if (!Object.keys(parsedClassificationCatalog()).length) {
                 if (!silent) showToast('当前课程的教材目录尚未加载，请稍后再试。', 'warning');
+                return false;
+            }
+            if (q.review_confirmed) {
+                if (!silent) showToast('已保留人工确认的分类。修改对应字段后可重新分类。', 'info');
                 return false;
             }
             const snapshot = parsedClassificationSnapshot(index, q, card);
@@ -2496,38 +2524,25 @@
                         return false;
                     }
                     const previousReviewRequired = q.classification_review?.required === true;
-                    Object.assign(q, values);
-                    if (data.classification_review && typeof data.classification_review === 'object') {
-                        q.classification_review = data.classification_review;
-                    } else {
-                        delete q.classification_review;
+                    if (!q.review_edits?.path) {
+                        Object.assign(q, values);
+                        if (data.classification_review) q.classification_review = data.classification_review;
+                        else delete q.classification_review;
+                        card.__applyClassification?.(values);
                     }
-                    card.__applyClassification?.(values);
-                    if (Array.isArray(data.additional_paths) && typeof window.normalizeSubKnowledge === 'function') {
+                    if (!q.review_edits?.sub && Array.isArray(data.additional_paths) && typeof window.normalizeSubKnowledge === 'function') {
                         q.sub_knowledge = window.normalizeSubKnowledge(data.additional_paths);
                         renderParsedCardSubKnowledge(card, q, index);
                     }
-                    const pointCount = mergeParsedClassificationKnowledgePoints(q, data.knowledge_points);
-                    const isMathClassification = (data.course_id || window.QSmithCourse?.params?.().course_id
-                        || 'cn_hs_math') === 'cn_hs_math';
-                    const rubric = isMathClassification ? data.complexity_rubric_json : null;
-                    const validMathRubric = rubric && typeof rubric === 'object' && !Array.isArray(rubric)
-                        && ['reasoning_depth', 'calc_load', 'synthesis_span', 'condition_opacity']
-                            .every(axis => Number.isInteger(rubric[axis]) && rubric[axis] >= 0 && rubric[axis] <= 2)
-                        && ['with_answer', 'stem_only'].includes(rubric.basis)
-                        && data.complexity_source === 'rubric_ai'
-                        && Number.isInteger(data.complexity_tier) && data.complexity_tier >= 1 && data.complexity_tier <= 4;
-                    const annotationFacets = isMathClassification && Array.isArray(data.facets) ? data.facets : [];
-                    if (annotationFacets.length || validMathRubric) {
-                        q.classification_annotation = {
-                            sourceSnapshot: JSON.stringify([content, answer, String(q.review || ''),
-                                window.QSmithCourse?.params?.().course_id || 'cn_hs_math',
-                                window.activeCurriculumVersion || '']),
-                            facets: JSON.parse(JSON.stringify(annotationFacets)),
-                            ...(validMathRubric ? {complexity_rubric_json: {...rubric},
-                                complexity_tier: data.complexity_tier, complexity_source: 'rubric_ai'} : {})
-                        };
-                    } else delete q.classification_annotation;
+                    const pointCount = q.review_edits?.points ? 0 : mergeParsedClassificationKnowledgePoints(q, data.knowledge_points);
+                    if (!q.review_edits?.metadata && ['fill_in_blank', 'detailed_answer'].includes(data.question_form)) {
+                        const type = card.querySelector('.card-qtype');
+                        if (Array.from(type.options || []).some(item => item.value === data.question_form)) {
+                            q.question_type = data.question_form;
+                            type.value = data.question_form;
+                        }
+                    }
+                    ClassificationReview.adopt(card, data);
                     renderParsedKnowledgePoints(card, q, index);
                     if (q.classification_review) {
                         updateParsedClassificationReview(index);
@@ -2549,6 +2564,10 @@
                     }
                     return true;
                 } catch (error) {
+                    if (requestIsCurrent() && !q.review_confirmed) {
+                        q.review_failed = true;
+                        ClassificationReview.refresh();
+                    }
                     if (requestIsCurrent() && !silent) {
                         showToast(`第 ${index + 1} 题自动分类失败：${error.message || '未知错误'}`, 'error');
                     }
@@ -2568,7 +2587,7 @@
             }
         }
 
-        function classifyAllParsedQuestions() {
+        function classifyAllParsedQuestions(selectedIndices = null) {
             if (parsedBatchClassificationInFlight) return parsedBatchClassificationInFlight;
             if (parsedBatchSaveInFlight) {
                 showToast('批量入库正在进行，请等待完成后再批量分类。', 'info');
@@ -2580,18 +2599,19 @@
             }
             const generation = parsedQuestionsGeneration;
             const indices = parsedQuestionsData.map((q, index) => {
-                if (!q || q.saved) return -1;
+                if (!q || q.saved || q.review_confirmed) return -1;
+                if (Array.isArray(selectedIndices)) return selectedIndices.includes(index) ? index : -1;
                 const card = document.getElementById(`parsed-card-${index}`);
                 const values = parsedClassificationValues(card?.__sourceQuestion === q ? card : null, q);
                 const needsPrimary = parsedClassificationProblem(values) || q.classification_review?.required === true;
-                return needsPrimary || parsedQuestionSubKnowledgeCount(q) === 0 ? index : -1;
+                return needsPrimary || !q.complexity_tier || !q.pedagogical_roles?.length || parsedQuestionSubKnowledgeCount(q) === 0 ? index : -1;
             }).filter(index => index >= 0);
             if (!indices.length) {
-                showToast('当前未入库题卡的主分类和附加章节均已处理；如需重新分析某一题，请使用题卡内的“智能分类”。', 'info');
+                showToast('当前范围没有需要分类的未确认题目。', 'info');
                 return Promise.resolve(false);
             }
             if (typeof window.confirm === 'function'
-                    && !window.confirm(`将对 ${indices.length} 道主分类缺失、待确认或尚未附加章节的未入库题调用 AI 分类，是否继续？`)) {
+                    && !window.confirm(`将对 ${indices.length} 道未确认题目调用 AI 分类，是否继续？`)) {
                 return Promise.resolve(false);
             }
 
@@ -2619,7 +2639,7 @@
                 const additionalTotal = indices.reduce((sum, index) => (
                     sum + parsedQuestionSubKnowledgeCount(parsedQuestionsData[index])
                 ), 0);
-                showToast(`全部智能分类完成：成功 ${succeeded}，未完成 ${failed}。`
+                showToast(`补全分类完成：成功 ${succeeded}，未完成 ${failed}。`
                     + (additionalTotal ? `本次共补充 ${additionalTotal} 个附加章节。` : '')
                     + (failed ? '未完成的题仍保留原分类，可再次点击题卡内的“智能分类”。' : ''),
                     failed ? 'warning' : 'success');
@@ -2627,7 +2647,7 @@
             })().finally(() => {
                 if (parsedBatchClassificationInFlight === operation) parsedBatchClassificationInFlight = null;
                 if (button) button.disabled = false;
-                if (label) label.textContent = '全部智能分类';
+                if (label) label.textContent = '补全分类';
                 if (generation !== parsedQuestionsGeneration) return;
                 updateSelectedCount();
                 window.QSmithDocumentImportSession?.saveSoon();
@@ -2759,7 +2779,7 @@
                 });
                 panel.appendChild(confirm);
                 const linkage = card.querySelector('.card-compulsory')?.parentElement;
-                if (linkage) card.insertBefore(panel, linkage.nextSibling);
+                if (linkage) (linkage.closest('.cr-panel') || card).insertBefore(panel, linkage.nextSibling);
                 else card.prepend(panel);
             }
             panel.dataset.classificationRequired = String(required);
@@ -3575,6 +3595,7 @@
                 button.addEventListener('click', () => {
                     const card = document.getElementById(`parsed-card-${questionIndex}`);
                     if (!card) return;
+                    window.ClassificationReview?.show(card);
                     card.scrollIntoView({behavior: 'smooth', block: 'start'});
                     card.tabIndex = -1;
                     card.focus({preventScroll: true});
@@ -8239,6 +8260,7 @@
             const firstIndex = indices[0];
             const card = document.getElementById(`parsed-card-${firstIndex}`);
             if (!card) return;
+            window.ClassificationReview?.show(card);
             card.scrollIntoView({ behavior: 'smooth', block: 'center' });
             card.classList.add('ring-2', 'ring-amber-400');
             setTimeout(() => card.classList.remove('ring-2', 'ring-amber-400'), 2200);
@@ -8299,16 +8321,17 @@
             const labels = KnowledgePointState.normalize(question.knowledge_points);
             const warnings = (Array.isArray(question.knowledge_point_warnings) ? question.knowledge_point_warnings : [])
                 .filter(item => typeof item === 'string');
-            if (!labels.length && !warnings.length) { host.hidden = true; return; }
             host.hidden = false;
             host.append(knowledgePointNode('strong', '知识点分类', 'text-xs text-slate-700'));
             const change = callback => {
                 if (parsedQuestionsData[index] !== question || card.__sourceQuestion !== question) return;
                 question.knowledge_points = callback(KnowledgePointState.normalize(question.knowledge_points));
+                ClassificationReview.mark(card, 'points');
                 renderParsedKnowledgePoints(card, question, index);
                 updateParsedSavedState(index);
                 window.QSmithDocumentImportSession?.saveSoon();
             };
+            ClassificationReview.addPointPicker(host, change);
             labels.forEach(item => {
                 const row = knowledgePointNode('div', '', 'flex flex-wrap items-center gap-2 text-xs');
                 row.append(knowledgePointNode('span', item.name || item.code));
@@ -8369,6 +8392,7 @@
             });
             updateParsedCountBadge();
             syncParsedPendingEmptyState();
+            ClassificationReview.refresh();
             if (typeof updateSelectedCount === 'function') updateSelectedCount();
         }
 
@@ -8533,6 +8557,7 @@
             const options = arguments.length > 1 && arguments[1] ? arguments[1] : {};
             const container = document.getElementById('parsedCardsContainer');
             container.innerHTML = '';
+            document.getElementById('parsedBatchImportReport')?.remove();
             updateParsedCountBadge();
 
             if (questions.length === 0) {
@@ -8578,22 +8603,6 @@
                     qTypeOptionsHtml = '<option value="" selected>-- 请确认题型 --</option>' + qTypeOptionsHtml;
                 }
 
-                let difficultyOptionsHtml = '';
-                if (window.systemMetadata && window.systemMetadata.difficulties) {
-                    window.systemMetadata.difficulties.forEach(item => {
-                        difficultyOptionsHtml += `<option value="${window.QSmithSafe.escapeAttribute(item.value)}" ${q.difficulty === item.value ? 'selected' : ''}>${window.QSmithSafe.escapeText(item.label)}</option>`;
-                    });
-                } else {
-                    difficultyOptionsHtml = `
-                        <option value="easy_error" ${q.difficulty === 'easy_error' ? 'selected' : ''}>易错题</option>
-                        <option value="normal" ${q.difficulty === 'normal' ? 'selected' : ''}>常规题</option>
-                        <option value="challenge" ${q.difficulty === 'challenge' ? 'selected' : ''}>挑战题</option>
-                        <option value="qiangji" ${q.difficulty === 'qiangji' ? 'selected' : ''}>强基题</option>
-                    `;
-                }
-                if (q.difficulty === null) {
-                    difficultyOptionsHtml = '<option value="" selected>-- 请确认难度 --</option>' + difficultyOptionsHtml;
-                }
                 const examTypeOptionsHtml = [
                     ['unknown', '未判定'], ['real_exam', '真题'], ['practice', '非真题']
                 ].map(([value, label]) => `<option value="${value}" ${(q.exam_type || 'unknown') === value ? 'selected' : ''}>${label}</option>`).join('');
@@ -8605,17 +8614,14 @@
                 
                 card.innerHTML = `
                     <!-- Card Top Configs Bar -->
-                    <div class="grid grid-cols-2 sm:grid-cols-6 gap-2 border-b pb-3 shrink-0">
+                    <div class="cr-header">
                         <div class="flex items-center space-x-2 select-none text-slate-700 text-xs font-bold">
                             <input type="checkbox" data-index="${index}" class="card-select-checkbox h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500 cursor-pointer transition-colors" ${q.saved ? 'disabled' : ((typeof q.document_import_selected === 'boolean' ? q.document_import_selected : q.classification_review?.required !== true) ? 'checked' : '')} onclick="event.stopPropagation()">
                             <span class="h-5 w-5 bg-brand-50 text-brand-600 rounded-full flex items-center justify-center text-xs font-bold border border-brand-100">${index + 1}</span>
-                            <span>题型与难度</span>
+                            <span>题型</span>
                         </div>
                         <select class="card-qtype glass-select px-2 py-1.5 rounded-lg text-xs font-semibold">
                             ${qTypeOptionsHtml}
-                        </select>
-                        <select class="card-difficulty glass-select px-2 py-1.5 rounded-lg text-xs font-semibold">
-                            ${difficultyOptionsHtml}
                         </select>
                         <select class="card-exam-type glass-select px-2 py-1.5 rounded-lg text-xs font-semibold" aria-label="真题类型">
                             ${examTypeOptionsHtml}
@@ -8629,7 +8635,7 @@
                     </div>
 
                     <!-- Curriculum linkage section -->
-                    <div class="grid grid-cols-3 gap-2 border-b pb-3 shrink-0">
+                    <div class="cr-location"><strong>教材位置</strong>
                         <select class="card-compulsory glass-select px-2 py-1.5 rounded-lg text-xs font-semibold">
                             <option value="">所有学段</option>
                         </select>
@@ -8743,7 +8749,7 @@
                     closeParsedFormulaReview();
                     const expanded = card.classList.toggle('parsed-card-reading');
                     event.currentTarget.setAttribute('aria-expanded', String(expanded));
-                    event.currentTarget.textContent = expanded ? '返回编辑' : '展开题文';
+                    event.currentTarget.textContent = expanded ? '编辑题文' : '展开题文';
                     if (expanded) card.querySelector('.parsed-card-preview').scrollIntoView({block: 'start', behavior: 'smooth'});
                 };
 
@@ -8755,6 +8761,7 @@
                 setupCardCategoryLinkage(card, q);
                 setupParsedCardSubKnowledge(card, q, index);
                 renderParsedKnowledgePoints(card, q, index);
+                ClassificationReview.mount(card, index);
                 updateParsedClassificationReview(index);
                 card.addEventListener('focusin', () => updateParsedClassificationReview(index));
 
@@ -8819,6 +8826,7 @@
                 card.addEventListener('change', () => updateParsedSavedState(index));
             });
 
+            ClassificationReview.start(container);
             syncParsedPendingEmptyState();
             if (typeof updateSelectedCount === 'function') updateSelectedCount();
             if (options.saveDraft !== false) window.QSmithDocumentImportSession?.saveSoon();
@@ -9221,9 +9229,9 @@
             } else if (!questionType) {
                 message = `请确认第 ${index + 1} 题的题型！`;
                 target = card.querySelector('.card-qtype');
-            } else if (q.difficulty === null && !card.querySelector('.card-difficulty')?.value) {
-                message = `请选择第 ${index + 1} 题的难度，当前识图稿尚未分类！`;
-                target = card.querySelector('.card-difficulty');
+            } else if (!q.complexity_tier) {
+                message = `请确认第 ${index + 1} 题的结构复杂度`;
+                target = card.querySelector('.cr-tiers button');
             } else if (parsedQuestionNeedsClassificationReview(index, q)) {
                 updateParsedClassificationReview(index);
                 const problem = parsedClassificationProblem(parsedClassificationValues(card, q));
@@ -9246,6 +9254,7 @@
             options.onInvalid?.(message);
             if (options.notify !== false) showToast(message, 'warning');
             if (options.focus !== false && target) {
+                ClassificationReview.show(card);
                 target.scrollIntoView({ behavior: 'smooth', block: 'center' });
                 target.focus();
             }
@@ -9287,7 +9296,7 @@
             return {
                 content: field('content-textarea').trim(), answer_markdown: field('answer-textarea').trim(),
                 review: String(q.review || ''),
-                question_type: field('qtype'), difficulty: field('difficulty'), source: field('source').trim(),
+                question_type: field('qtype'), ...ClassificationReview.snapshot(q), source: field('source').trim(),
                 exam_type: field('exam-type') || q.exam_type || 'unknown',
                 category_compulsory: field('compulsory'), category_chapter: field('chapter'),
                 category_knowledge: field('knowledge'),
@@ -9421,7 +9430,6 @@
                 const content = card.querySelector('.card-content-textarea').value.trim();
                 const answer_markdown = card.querySelector('.card-answer-textarea').value.trim();
                 const question_type = card.querySelector('.card-qtype').value;
-                const difficulty = card.querySelector('.card-difficulty').value;
                 const source = card.querySelector('.card-source').value.trim();
                 const examType = card.querySelector('.card-exam-type')?.value || 'unknown';
                 const category_compulsory = card.querySelector('.card-compulsory').value;
@@ -9462,7 +9470,7 @@
                 formData.append('category_knowledge', category_knowledge);
                 formData.append('sub_knowledge', JSON.stringify(q.sub_knowledge || []));
                 if (curriculumVersion) formData.append('expected_version_code', curriculumVersion);
-                formData.append('difficulty', difficulty);
+                ClassificationReview.append(formData, q);
                 formData.append('source', source);
                 formData.append('exam_type', examType);
                 formData.append('answer_markdown', answer_markdown);
@@ -9472,8 +9480,6 @@
                 formData.append('figure_align_custom', String(q.figure_align_custom === true));
                 formData.append('review', String(q.review || ''));
                 formData.append('knowledge_points', JSON.stringify(KnowledgePointState.normalize(q.knowledge_points)));
-                appendMathClassificationAnnotation(formData, q.classification_annotation,
-                    mathClassificationSource(content, answer_markdown, String(q.review || '')), q.complexity_source);
                 const parsedContentTikzAssets = safePersistedTikzAssets(q.content_tikz_assets);
                 const parsedAnswerTikzAssets = safePersistedTikzAssets(q.answer_tikz_assets);
                 const firstContentTikzAsset = parsedContentTikzAssets[0] || null;
@@ -9813,7 +9819,8 @@
                 report.id = 'parsedBatchImportReport';
                 report.className = 'rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs mb-3';
                 report.open = true;
-                container.insertBefore(report, container.firstChild);
+                if (container.querySelector('.cr-tools')) container.parentElement.insertBefore(report, container);
+                else container.insertBefore(report, container.firstChild);
             }
             report.replaceChildren();
             const summary = document.createElement('summary');

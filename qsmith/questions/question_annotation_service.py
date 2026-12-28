@@ -279,6 +279,9 @@ independently reviewed result survive automatic ingestion. Caller owns commit.
     clean = [{key: row[key] for key in (
         "facet_type", "content", "evidence_source", "evidence_quote", "confidence",
     ) if key in row} for row in facets]
+    for facet in clean:
+        if facet.get("evidence_source") == "review_markdown":
+            facet["evidence_source"] = "review"
     snapshot, points, _, _ = _fresh_context(db, question_id, uploads_dir)
     payload = {
         **{key: state_data[key] for key in (

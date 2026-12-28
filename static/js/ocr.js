@@ -1284,6 +1284,11 @@
                 state.applied = true;
                 registerAssets(state);
                 render(state);
+                if (state.target === 'content' && !state.original.trim() && !visibleSlotMatches(state.data.latex).length
+                        && element('content', 'editor').value.trim() && typeof window.runAIClassify === 'function') {
+                    window.openClassifyModal();
+                    window.runAIClassify();
+                }
             }
             function complete(state, data) {
                 if (!current(state)) return;

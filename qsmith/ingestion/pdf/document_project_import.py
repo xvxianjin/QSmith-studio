@@ -18,6 +18,19 @@ _JSON = {"image_paths":[], "content_tikz_assets":[], "answer_tikz_assets":[],
 
 def import_payload_hash(values):
     normalized = {key:str(values.get(key) or "").strip() for key in _TEXT}
+    # Bind new classifications without changing the hash of legacy receipts.
+    if values.get("complexity_tier"):
+        normalized["complexity_tier"] = int(values["complexity_tier"])
+        normalized["complexity_source"] = values.get("complexity_source") or "manual"
+        normalized["difficulty"] = ""
+        from qsmith.questions.question_search import normalize_question_topics
+        normalized["tags"] = normalize_question_topics(normalized["tags"])
+        for field in ("complexity_rubric_json", "pedagogical_roles", "facets"):
+            value = values.get(field)
+            if isinstance(value, str) and value:
+                value = json.loads(value)
+            if value:
+                normalized[field] = value
     for key, default in _JSON.items():
         value = values.get(key)
         if value is None or value == "":

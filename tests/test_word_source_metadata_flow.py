@@ -48,7 +48,7 @@ def run_task(on_created=lambda _task_id: None):
     main.DOCUMENT_TASKS.create(task_id, document_type="docx", temp_assets=[])
     on_created(task_id)
     try:
-        main.run_docx_parsing_task(task_id, b"isolated-test", "试题.docx",
+        main.run_docx_parsing_task(task_id, b"PK\x03\x04isolated-test", "试题.docx",
                                    docx_verify_suspicions=False)
         return main.DOCUMENT_TASKS.snapshot(task_id)
     finally:

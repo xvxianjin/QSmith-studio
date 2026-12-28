@@ -80,6 +80,32 @@ def arbitrate_blueprint_cards(payload: dict):
         return {'status': 'fallback', 'items': [], 'warning': 'AI题卡仲裁失败或未通过本地校验，保留本地求解结果。'}
     return {'status': 'success', 'items': items, 'model': f'{provider.provider_label} ({provider.model_name})'}
 
+def _filter_teaching(query, payload, *, requested=""):
+    from qsmith.questions.question_queries import teaching_conditions
+    from qsmith.storage.database import QuestionDerivedProfile as Profile
+
+    tiers = payload.get("complexity_tiers", [])
+    roles = payload.get("roles", [])
+    if not isinstance(tiers, list) or not isinstance(roles, list):
+        raise ValueError("复杂度和教学角色须为数组")
+    if requested == "easy_error":
+        roles = ["pitfall"]
+    elif requested and requested != "qiangji":
+        tiers = {"normal": [1, 2], "easy": [1], "medium": [2], "challenge": [3, 4], "hard": [4]}.get(requested, tiers)
+    conditions = teaching_conditions(tiers, roles, payload.get("roles_mode", "any"))
+    if requested == "qiangji":
+        conditions.append(Profile.source_exam_kind == "contest_qiangji")
+    if conditions:
+        from sqlalchemy import select
+        match = _core.Question.id.in_(select(Profile.question_id).where(*conditions))
+        if requested and not payload.get("complexity_tiers") and not payload.get("roles"):
+            # Legacy rows may be queried before their derived profile is rebuilt.
+            missing = ~_core.Question.id.in_(select(Profile.question_id))
+            match = match | (missing & (_core.Question.difficulty == requested))
+        query = query.filter(match)
+    return query
+
+
 @router.post('/api/paper/ai-select')
 def ai_select_paper(payload: dict, db: _core.Session=_core.Depends(_core.get_db)):
     """Plan a filtered paper with one screen and at most one full-reading call."""
@@ -109,6 +135,7 @@ def ai_select_paper(payload: dict, db: _core.Session=_core.Depends(_core.get_db)
             query = query.filter(_core.Question.question_type.in_(request['question_types']))
         if request.get('excluded_question_types'):
             query = query.filter(~_core.Question.question_type.in_(request['excluded_question_types']))
+        query = _filter_teaching(query, payload)
         if payload.get('difficulty'):
             query = query.filter(_core.Question.difficulty == payload['difficulty'])
         topic_plan = resolve_topic_query(payload.get('topic'), course['id']) if payload.get('topic') else None
@@ -415,6 +442,9 @@ def paper_agent_chat(payload: dict, db: _core.Session=_core.Depends(_core.get_db
                         'question_type', 'exam_type', 'topic')
         }
         filtered_payload.update({
+            'complexity_tiers': payload.get('complexity_tiers', []),
+            'roles': payload.get('roles', []),
+            'roles_mode': payload.get('roles_mode', 'any'),
             'sub_knowledge': sub_knowledge,
             'sub_knowledge_mode': payload.get('sub_knowledge_mode', 'any'),
             'search_rules': search_rules,
@@ -693,6 +723,8 @@ def paper_agent_chat(payload: dict, db: _core.Session=_core.Depends(_core.get_db
     if 'curriculum' in clear_filter_keys:
         clear_filter_keys.update({'sub_knowledge', 'knowledge_points'})
     effective_filters = dict(filtered_payload)
+    if 'difficulty' in clear_filter_keys:
+        effective_filters['complexity_tiers'] = []
     if 'curriculum' in clear_filter_keys:
         effective_filters.update(compulsory='', chapter='', knowledge='')
     if 'knowledge_points' in clear_filter_keys:
@@ -760,7 +792,7 @@ def paper_agent_chat(payload: dict, db: _core.Session=_core.Depends(_core.get_db
     counts = dict(plan['type_counts']) or None
     selected_types = list(plan['type_counts']) or list(plan['question_types'])
     excluded_types = list(plan['excluded_question_types'])
-    effective_difficulty = plan['difficulty'] or effective_filters['difficulty']
+    effective_difficulty = effective_filters['difficulty']
     effective_topic = plan['topic'] or effective_filters['topic']
     review_intent = parsed_request['review']
     prompt_topics = list(dict.fromkeys(
@@ -772,7 +804,7 @@ def paper_agent_chat(payload: dict, db: _core.Session=_core.Depends(_core.get_db
     ]))
 
     def build_scope_query(scope):
-        query = question_query()
+        query = _filter_teaching(question_query(), effective_filters, requested=plan['difficulty'])
         if scope is not None:
             query = _core.apply_curriculum_filters(
                 query, scope.get('compulsory', ''), scope.get('chapter', ''),

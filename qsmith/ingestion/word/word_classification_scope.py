@@ -189,7 +189,7 @@ def classification_scope_instruction(scope: WordClassificationScope) -> str:
         "不要为了符合当前目录而强行映射成集合、立体几何等不相符模块。"
         "当前目录排序的分类优先级只适用于目录实际涵盖的模块；本例按原题实际知识标注。"
         "这些目录外分类只是供教师人工归类的建议，不新增教材目录。"
-        "仍只返回原协议的id、question_type、category_compulsory、category_chapter、difficulty五个字段，"
+        "仍需按协议返回题型、知识点和教学标注，附加路径留空，"
         "不得另返source_grade、content、answer_markdown或source_review。"
     )
 
