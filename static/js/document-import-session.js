@@ -231,7 +231,7 @@
     }
 
     const teachingFields = ['sub_knowledge', 'complexity_tier', 'complexity_source', 'complexity_rubric_json',
-        'pedagogical_roles', 'facets', 'tags'];
+        'pedagogical_roles', 'training_goals', 'solution_style', 'facets', 'tags'];
     const metadataFields = [...teachingFields, 'question_type', 'category_compulsory', 'category_chapter', 'category_knowledge'];
 
     function mergeKnowledgePointSuggestions(current, incoming) {
@@ -274,7 +274,8 @@
             result.knowledge_point_warnings = clone(incoming.knowledge_point_warnings || []);
         }
         const edits = current.review_edits || {};
-        const locks = {sub_knowledge: edits.sub, pedagogical_roles: edits.roles, facets: edits.facets,
+        const locks = {sub_knowledge: edits.sub, pedagogical_roles: edits.roles,
+            training_goals: edits.goals, solution_style: edits.style, facets: edits.facets,
             tags: edits.tags, question_type: edits.metadata};
         for (const field of ['question_type', ...teachingFields]) {
             if (current.review_confirmed || locks[field] || (field.startsWith('complexity_') && edits.tier)) continue;

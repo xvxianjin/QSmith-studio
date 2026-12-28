@@ -1216,7 +1216,9 @@
                     answer_markdown: answerMarkdown,
                     review: review,
                     question_type: qtype,
-                    complexity_tier: tier, pedagogical_roles: ClassificationReview.editorRoles(),
+                    complexity_tier: tier,
+                    training_goals: window.ClassificationReview?.editorTrainingGoals?.() || [],
+                    solution_style: window.ClassificationReview?.editorSolutionStyle?.() || '',
                     source: source,
                     exam_type: examType,
                     category_compulsory: compulsory,
@@ -1263,7 +1265,8 @@
                     formData.set('complexity_source', 'manual');
                     formData.delete('complexity_rubric_json');
                 }
-                formData.set('pedagogical_roles', JSON.stringify(ClassificationReview.editorRoles()));
+                formData.set('training_goals', JSON.stringify(window.ClassificationReview?.editorTrainingGoals?.() || []));
+                formData.set('solution_style', window.ClassificationReview?.editorSolutionStyle?.() || '');
                 formData.append('source', source);
                 formData.append('exam_type', examType);
                 formData.append('answer_markdown', answerMarkdown);
@@ -2080,13 +2083,28 @@
             editorClassificationAnnotation = annotation ? {...annotation, session: EditorState.snapshot()} : null;
             const tierSelect = document.getElementById('editDifficulty');
             const suggestedTier = temporaryClassifyData.complexity_tier;
-            const manualRoles = document.getElementById('editRoles').dataset.touched;
+            const goalHost = document.getElementById('editTrainingGoals');
+            const styleHost = document.getElementById('editSolutionStyle');
+            const manualGoals = goalHost?.dataset?.touched || '';
+            const manualStyle = styleHost?.dataset?.touched || '';
+            const nextGoals = manualGoals
+                ? (window.ClassificationReview?.editorTrainingGoals?.() || [])
+                : (Array.isArray(temporaryClassifyData.training_goals)
+                    ? temporaryClassifyData.training_goals
+                    : (window.ClassificationReview?.editorTrainingGoals?.() || []));
+            const nextStyle = manualStyle
+                ? (window.ClassificationReview?.editorSolutionStyle?.() || '')
+                : (temporaryClassifyData.solution_style !== undefined
+                    ? temporaryClassifyData.solution_style
+                    : (window.ClassificationReview?.editorSolutionStyle?.() || ''));
             ClassificationReview.setEditor({
                 complexity_tier: suggestedTier || tierSelect.value,
                 complexity_source: suggestedTier ? temporaryClassifyData.complexity_source : tierSelect.dataset.origin,
-                pedagogical_roles: temporaryClassifyData.pedagogical_roles || ClassificationReview.editorRoles()
+                training_goals: nextGoals,
+                solution_style: nextStyle
             });
-            document.getElementById('editRoles').dataset.touched = temporaryClassifyData.review_edits?.roles ? 'yes' : manualRoles;
+            if (goalHost) goalHost.dataset.touched = temporaryClassifyData.review_edits?.goals ? 'yes' : manualGoals;
+            if (styleHost) styleHost.dataset.touched = temporaryClassifyData.review_edits?.style ? 'yes' : manualStyle;
             if (temporaryClassifyData.tags !== undefined) document.getElementById('editTags').value = temporaryClassifyData.tags;
             renderEditorPaperMeta();
             
@@ -2431,7 +2449,7 @@
                 String(content ? content.value : (q?.content || '')),
                 String(answer ? answer.value : (q?.answer_markdown || '')),
                 window.activeCurriculumVersion || '', q.review_confirmed, q.review_edits,
-                q.complexity_tier, q.pedagogical_roles, q.facets, q.tags, q.knowledge_points, q.sub_knowledge,
+                q.complexity_tier, q.training_goals, q.solution_style, q.pedagogical_roles, q.facets, q.tags, q.knowledge_points, q.sub_knowledge,
                 parsedClassificationValues(card, q)
             ]);
         }
@@ -2604,7 +2622,7 @@
                 const card = document.getElementById(`parsed-card-${index}`);
                 const values = parsedClassificationValues(card?.__sourceQuestion === q ? card : null, q);
                 const needsPrimary = parsedClassificationProblem(values) || q.classification_review?.required === true;
-                return needsPrimary || !q.complexity_tier || !q.pedagogical_roles?.length || parsedQuestionSubKnowledgeCount(q) === 0 ? index : -1;
+                return needsPrimary || !q.complexity_tier || parsedQuestionSubKnowledgeCount(q) === 0 ? index : -1;
             }).filter(index => index >= 0);
             if (!indices.length) {
                 showToast('当前范围没有需要分类的未确认题目。', 'info');
@@ -3740,6 +3758,9 @@
                 : Number.isSafeInteger(unplacedFigures) && unplacedFigures > 0
                 ? `有 ${unplacedFigures} 张配图未自动归位 · 查看提取说明（不影响导入）`
                 : '提取说明与原文对照（可选查看，不影响导入）';
+            reportToggle.title = reportToggle.textContent;
+            panel.dataset.severity = ((Number.isSafeInteger(rejectedQuestions) && rejectedQuestions > 0)
+                || (Number.isSafeInteger(unplacedFigures) && unplacedFigures > 0)) ? 'warn' : 'info';
             panel.appendChild(reportToggle);
             if (splittingSummary) {
                 const summary = document.createElement('p');
@@ -3826,7 +3847,15 @@
                 });
                 panel.appendChild(details);
             }
-            wrapper.insertBefore(panel, wrapper.firstChild);
+            const actions = wrapper.querySelector('.cr-actions');
+            const more = actions ? actions.querySelector('.cr-more') : null;
+            if (actions && more) {
+                actions.insertBefore(panel, more);
+            } else if (actions) {
+                actions.appendChild(panel);
+            } else {
+                wrapper.insertBefore(panel, wrapper.firstChild);
+            }
         }
 
         function appendSourceIntegrityLog(report) {
@@ -4561,9 +4590,63 @@
         function parsedQuestionCropSourceSearchText(question, options = {}) {
             const mode = ['question', 'options', 'answer'].includes(options?.reocrMode)
                 ? options.reocrMode : '';
-            if (!mode) return '';
+            const splitAroundMiddle = value => {
+                const text = String(value || '').trim();
+                if (text.length < 8) return text;
+                // The backend treats the two parts as text immediately before and
+                // after a target line. Splitting a whole question keeps its middle
+                // in view instead of fitting the line after its final option.
+                const middle = Math.floor(text.length / 2);
+                let splitAt = middle;
+                let splitChosen = false;
+                for (let distance = 0; distance < Math.min(80, text.length); distance += 1) {
+                    for (const candidate of [middle - distance, middle + distance]) {
+                        if (candidate <= 0 || candidate >= text.length) continue;
+                        if (/[\s\\{}，。；：,.!?]/.test(text[candidate - 1])) {
+                            splitAt = candidate;
+                            splitChosen = true;
+                            break;
+                        }
+                    }
+                    if (splitChosen) break;
+                }
+                return text.slice(0, splitAt) + '\x00' + text.slice(splitAt);
+            };
             const review = question?.source_review && typeof question.source_review === 'object'
                 ? question.source_review : {};
+            if (!mode && options?.replacement) {
+                const stripImages = text => String(text || '')
+                    .replace(/!\[[^\]\n]*\]\([^)\n]*\)/g, ' ')
+                    .replace(/<img\b[^>]*>/gi, ' ')
+                    .replace(/\s+/g, ' ')
+                    .trim();
+                const field = options.replacement.field === 'answer_markdown' ? 'answer_markdown' : 'content';
+                const raw = String(options.snapshots?.[field] ?? question?.[field] ?? '');
+                if (!options.replacement.attachment
+                        && Number.isInteger(options.replacement.start)
+                        && Number.isInteger(options.replacement.end)) {
+                    const start = options.replacement.start;
+                    const end = options.replacement.end;
+                    const imgOpen = raw.lastIndexOf('![', start);
+                    const hasMarkdownPrefix = imgOpen >= 0 && !raw.slice(imgOpen, start).includes('\n')
+                        && !raw.slice(imgOpen, start).includes(')');
+                    const tokenStart = hasMarkdownPrefix ? imgOpen : start;
+                    const closeParen = hasMarkdownPrefix ? raw.indexOf(')', end) : -1;
+                    const tokenEnd = closeParen >= end ? closeParen + 1 : end;
+                    const before = stripImages(raw.slice(Math.max(0, tokenStart - 220), tokenStart)).slice(-120);
+                    const after = stripImages(raw.slice(tokenEnd, tokenEnd + 220)).slice(0, 120);
+                    if ((before + after).length >= 6) return `${before}\x00${after}`;
+                }
+                const excerpt = String(review.source_excerpt || '');
+                const answerExcerpt = String(review.source_answer_excerpt || '');
+                const fallback = field === 'answer_markdown'
+                    ? (answerExcerpt || String(question?.answer_markdown || ''))
+                    : ((answerExcerpt && excerpt.includes(answerExcerpt)
+                        ? excerpt.slice(0, excerpt.indexOf(answerExcerpt))
+                        : excerpt) || String(question?.content || ''));
+                return splitAroundMiddle(stripImages(fallback));
+            }
+            if (!mode) return '';
             const choicesBlock = value => {
                 const match = String(value || '').match(/\\begin\{choices\}[\s\S]*?\\end\{choices\}/);
                 return match ? match[0] : '';
@@ -4580,26 +4663,7 @@
                     ? excerpt.slice(0, excerpt.indexOf(answerExcerpt))
                     : excerpt) || String(question?.content || '');
             }
-            sourceText = sourceText.trim();
-            if (sourceText.length < 8) return sourceText;
-            // The backend treats the two parts as text immediately before and
-            // after a target line. Splitting a whole question keeps its middle
-            // in view instead of fitting the line after its final option.
-            const middle = Math.floor(sourceText.length / 2);
-            let splitAt = middle;
-            let splitChosen = false;
-            for (let distance = 0; distance < Math.min(80, sourceText.length); distance += 1) {
-                for (const candidate of [middle - distance, middle + distance]) {
-                    if (candidate <= 0 || candidate >= sourceText.length) continue;
-                    if (/[\s\\{}，。；：,.!?]/.test(sourceText[candidate - 1])) {
-                        splitAt = candidate;
-                        splitChosen = true;
-                        break;
-                    }
-                }
-                if (splitChosen) break;
-            }
-            return sourceText.slice(0, splitAt) + '\x00' + sourceText.slice(splitAt);
+            return splitAroundMiddle(sourceText);
         }
 
         async function ensureImportPageImages(searchText = '', pageNumberHint = null) {
@@ -4649,11 +4713,17 @@
                     return;
                 }
             }
-            const sourceSearchText = parsedQuestionCropSourceSearchText(question, {...options, reocrMode});
-            const locateSource = Boolean(sourceSearchText && window.currentPdfTaskId
+            const contentInput = card.querySelector('.card-content-textarea');
+            const answerInput = card.querySelector('.card-answer-textarea');
+            const snapshots = {content: String(contentInput?.value || ''), answer_markdown: String(answerInput?.value || '')};
+            const sourceSearchText = parsedQuestionCropSourceSearchText(question, {...options, reocrMode, snapshots});
+            const blockingLocateSource = Boolean(reocrMode && sourceSearchText && window.currentPdfTaskId
                 && options.sourceFocusResolved !== true && !validPdfCropFocusBox(options.focusBox));
-            if (!window.pdfPageImages?.length || locateSource) {
-                showToast(locateSource ? '正在定位原页并放大…' : '正在渲染原文档页面，请稍候…', 'info');
+            const needsPageImages = !window.pdfPageImages?.length;
+            if (needsPageImages || blockingLocateSource) {
+                const requestSearchText = (blockingLocateSource || (needsPageImages && Boolean(options.replacement)))
+                    ? sourceSearchText : '';
+                showToast(requestSearchText ? '正在定位原页并放大…' : '正在渲染原文档页面，请稍候…', 'info');
                 const pageNumberHint = parsedQuestionCropPageNumber(question, options, questionIndex);
                 const openWithoutFocus = () => {
                     if (!window.pdfPageImages?.length
@@ -4666,7 +4736,7 @@
                     });
                     return true;
                 };
-                ensureImportPageImages(locateSource ? sourceSearchText : '', pageNumberHint).then(ready => {
+                ensureImportPageImages(requestSearchText, pageNumberHint).then(ready => {
                     if (!ready) {
                         if (!openWithoutFocus()) showToast('当前导入没有可用于截图的原页。', 'info');
                         return;
@@ -4679,9 +4749,9 @@
                         && pdfFigureReviewPageIndex(locatedPage) >= 0 ? ready.focusBox : null;
                     openPdfCropModalForQuestion(questionIndex, {
                         ...options,
-                        ...(locateSource && locatedPage ? {pageNumber: locatedPage} : {}),
-                        ...(locateSource && focusBox ? {focusBox: [...focusBox]} : {}),
-                        ...(locateSource ? {sourceFocusResolved: true} : {})
+                        ...(requestSearchText && locatedPage ? {pageNumber: locatedPage} : {}),
+                        ...(requestSearchText && focusBox ? {focusBox: [...focusBox]} : {}),
+                        ...(requestSearchText ? {sourceFocusResolved: true} : {})
                     });
                 }).catch(error => {
                     if (openWithoutFocus()) {
@@ -4698,9 +4768,6 @@
                 : requestedPage;
             const lastPageIndex = Math.max(0, (window.pdfPageImages?.length || 1) - 1);
             const initialPageIndex = inferredPage >= 0 ? Math.min(inferredPage, lastPageIndex) : 0;
-            const contentInput = card.querySelector('.card-content-textarea');
-            const answerInput = card.querySelector('.card-answer-textarea');
-            const snapshots = {content: String(contentInput?.value || ''), answer_markdown: String(answerInput?.value || '')};
             const replacement = options.replacement || null;
             if (replacement && !pdfCropReplacementIsValid(question, snapshots, replacement)) {
                 showToast('插图位置已变化，请在最新预览中重新点击需要替换的图片。', 'info');
@@ -4735,6 +4802,7 @@
                 focusRegion: parsedQuestionCropFocusRegion(question, options, initialPageIndex),
                 autoFocus: validPdfCropFocusBox(options?.focusBox),
                 focusAppliedPageIndex: null,
+                userInteracted: false,
                 closed: false
             };
             if (replacement) {
@@ -4787,6 +4855,25 @@
                 modal.querySelector('div').classList.add('scale-100');
                 applyPdfCropFocusForSession();
             }, 50);
+            if (openingSession.replacement && !openingSession.focusRegion && sourceSearchText
+                    && window.currentPdfTaskId && options.sourceFocusResolved !== true
+                    && !validPdfCropFocusBox(options.focusBox)) {
+                const bgPageHint = parsedQuestionCropPageNumber(question, options, questionIndex);
+                ensureImportPageImages(sourceSearchText, bgPageHint).then(ready => {
+                    if (!ready || window.activePdfCropSession !== openingSession
+                            || openingSession.closed || openingSession.submitting
+                            || openingSession.userInteracted) return;
+                    const targetIdx = Number.isSafeInteger(ready.pageNumber) && ready.pageNumber > 0
+                        ? pdfFigureReviewPageIndex(ready.pageNumber) : -1;
+                    if (targetIdx < 0) return;
+                    const nextBox = validPdfCropFocusBox(ready.focusBox) ? [...ready.focusBox] : null;
+                    openingSession.focusRegion = nextBox ? {pageIndex: targetIdx, bbox: nextBox} : null;
+                    openingSession.autoFocus = Boolean(nextBox);
+                    openingSession.focusAppliedPageIndex = null;
+                    if (targetIdx !== activePageIndex) loadPdfCropPage(targetIdx);
+                    else applyPdfCropFocusForSession();
+                }).catch(() => {});
+            }
         }
 
         function closePdfCropModal() {
@@ -4821,6 +4908,7 @@
                     <div class="absolute bottom-1 right-1 bg-black/60 text-white text-xs px-1 rounded font-bold">P${originalPdfPageNumber(i)}</div>
                 `;
                 thumb.onclick = () => {
+                    if (window.activePdfCropSession) window.activePdfCropSession.userInteracted = true;
                     loadPdfCropPage(i);
                 };
                 container.appendChild(thumb);
@@ -4989,6 +5077,7 @@
             // Bind drawing select listeners
             activeContainer.addEventListener('mousedown', (e) => {
                 if (e.button === 1 || (e.button === 0 && spaceHeld)) {
+                    if (window.activePdfCropSession) window.activePdfCropSession.userInteracted = true;
                     isPanning = true;
                     panStartX = e.clientX;
                     panStartY = e.clientY;
@@ -5000,6 +5089,7 @@
                     return;
                 }
                 if (e.button !== 0) return; // Only left click
+                if (window.activePdfCropSession) window.activePdfCropSession.userInteracted = true;
                 isDrawing = true;
                 
                 const rect = activeContainer.getBoundingClientRect();
@@ -5697,8 +5787,10 @@
         }
 
         function configureParsedPdfImageReplacement(card, question, index, contentText, answerText) {
-            if (!question || card.__sourceQuestion !== question || !window.pdfPageImages?.length) return;
+            const canCropSource = Boolean(window.pdfPageImages?.length || window.currentPdfTaskId || window.currentDocumentType === 'docx');
+            if (!question || card.__sourceQuestion !== question || !canCropSource) return;
             const snapshots = {content: contentText, answer_markdown: answerText};
+            const pathHandlers = new Map();
             ['content', 'answer_markdown'].forEach(field => {
                 const preview = card.querySelector(field === 'content' ? '.card-content-preview' : '.card-answer-preview');
                 if (!preview) return;
@@ -5719,7 +5811,7 @@
                         image.setAttribute('role', 'button');
                         image.setAttribute('tabindex', '0');
                         image.setAttribute('aria-label', `重新截图替换${field === 'content' ? '题干' : '答案与解析'}中的此图`);
-                        image.title = '点击重新截图替换此图；Cmd/Ctrl 点击查看大图';
+                        image.title = '点击到原文档重新裁剪替换此图；Cmd/Ctrl 点击查看大图';
                         image.style.cursor = 'crosshair';
                         const replace = event => {
                             if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
@@ -5734,13 +5826,66 @@
                             openPdfCropModalForQuestion(index, {targetField: field, replacement,
                                 pageNumber: pdfCropReplacementPage(question, path)});
                         };
+                        if (!pathHandlers.has(path)) pathHandlers.set(path, replace);
                         image.addEventListener('click', replace);
                         image.addEventListener('keydown', event => {
                             if (event.key === 'Enter' || event.key === ' ') replace(event);
                         });
+                        let host = image.closest?.('.mb-image-resizer, .mb-image-crop-host') || null;
+                        if (!host && image.parentNode) {
+                            host = document.createElement('span');
+                            host.className = 'mb-image-crop-host';
+                            image.parentNode.insertBefore(host, image);
+                            host.appendChild(image);
+                        }
+                        if (host) {
+                            host.classList?.add('mb-image-has-recrop');
+                            if (!host.querySelector?.('.mb-image-recrop-handle')) {
+                                const recropBtn = document.createElement('button');
+                                recropBtn.type = 'button';
+                                recropBtn.className = 'mb-image-recrop-handle';
+                                recropBtn.setAttribute('aria-label', '到原文档重新裁剪替换此图');
+                                recropBtn.title = '到原文档重新裁剪替换此图';
+                                recropBtn.innerHTML = '<i class="fa-solid fa-crop-simple" aria-hidden="true"></i><span>重裁替换</span>';
+                                recropBtn.addEventListener('pointerdown', event => event.stopPropagation());
+                                recropBtn.addEventListener('click', replace);
+                                host.appendChild(recropBtn);
+                            }
+                            const syncImageState = forcedBroken => {
+                                const broken = typeof forcedBroken === 'boolean'
+                                    ? forcedBroken
+                                    : Boolean(image.complete && image.naturalWidth === 0);
+                                const rect = typeof image.getBoundingClientRect === 'function'
+                                    ? image.getBoundingClientRect() : null;
+                                const compact = broken || Boolean(rect
+                                    && ((rect.height > 0 && rect.height < 48)
+                                        || (rect.width > 0 && rect.width < 120)));
+                                host.classList?.toggle('is-image-broken', broken);
+                                host.classList?.toggle('is-image-compact', compact);
+                            };
+                            syncImageState();
+                            image.addEventListener('load', () => syncImageState(false));
+                            image.addEventListener('error', () => syncImageState(true));
+                        }
                     });
                 });
             });
+            const badges = card.querySelectorAll?.('.parsed-card-image-badge');
+            if (badges) {
+                Array.from(badges).forEach(badge => {
+                    const handler = pathHandlers.get(badge.dataset?.imagePath);
+                    if (!handler) return;
+                    badge.dataset.pdfCropReplace = 'true';
+                    badge.setAttribute('role', 'button');
+                    badge.setAttribute('tabindex', '0');
+                    const name = badge.querySelector?.('.parsed-card-image-name')?.textContent || '配图';
+                    badge.title = `${name} · 点击到原文档重新裁剪替换`;
+                    badge.onclick = event => handler(event);
+                    badge.onkeydown = event => {
+                        if (event.key === 'Enter' || event.key === ' ') handler(event);
+                    };
+                });
+            }
         }
 
         function performOrphanedTempCropsCleanup() {
@@ -7426,6 +7571,7 @@
 
             const badge = document.createElement('div');
             badge.className = 'parsed-card-image-badge flex items-center space-x-1 px-2 py-0.5 bg-slate-100 border rounded-full text-xs font-semibold text-slate-500 hover:bg-white transition-colors cursor-pointer select-none';
+            badge.dataset.imagePath = safePath;
             const icon = document.createElement('i');
             icon.className = 'fa-solid fa-image text-slate-400';
             const label = document.createElement('span');
@@ -8322,7 +8468,8 @@
             const warnings = (Array.isArray(question.knowledge_point_warnings) ? question.knowledge_point_warnings : [])
                 .filter(item => typeof item === 'string');
             host.hidden = false;
-            host.append(knowledgePointNode('strong', '知识点分类', 'text-xs text-slate-700'));
+            const head = knowledgePointNode('div', '', 'cr-kp-head');
+            head.append(knowledgePointNode('strong', '知识点', 'text-xs text-slate-700'));
             const change = callback => {
                 if (parsedQuestionsData[index] !== question || card.__sourceQuestion !== question) return;
                 question.knowledge_points = callback(KnowledgePointState.normalize(question.knowledge_points));
@@ -8331,7 +8478,8 @@
                 updateParsedSavedState(index);
                 window.QSmithDocumentImportSession?.saveSoon();
             };
-            ClassificationReview.addPointPicker(host, change);
+            ClassificationReview.addPointPicker(head, change);
+            host.append(head);
             labels.forEach(item => {
                 const row = knowledgePointNode('div', '', 'flex flex-wrap items-center gap-2 text-xs');
                 row.append(knowledgePointNode('span', item.name || item.code));
@@ -8777,6 +8925,7 @@
                 const selectCb = card.querySelector('.card-select-checkbox');
                 selectCb.addEventListener('change', () => {
                     if (typeof updateSelectedCount === 'function') updateSelectedCount();
+                    window.ClassificationReview?.syncActions?.();
                 });
 
                 // Set up preview
@@ -8836,6 +8985,11 @@
             const compSelect = card.querySelector('.card-compulsory');
             const chapSelect = card.querySelector('.card-chapter');
             const knowSelect = card.querySelector('.card-knowledge');
+            const syncSelectTitle = select => {
+                if (!select) return;
+                const optionText = select.selectedOptions?.[0]?.textContent;
+                select.title = optionText || select.value || '';
+            };
             const preserveOutsideOption = (select, value) => {
                 const opt = document.createElement('option');
                 opt.value = value;
@@ -8854,6 +9008,7 @@
                 const valid = Object.prototype.hasOwnProperty.call(tree, selected);
                 if (preserve && selected && !valid) preserveOutsideOption(compSelect, selected);
                 compSelect.value = valid || preserve ? selected : '';
+                syncSelectTitle(compSelect);
             };
 
             const updateChapters = (selected = '', preserve = false) => {
@@ -8861,6 +9016,7 @@
                 chapSelect.innerHTML = '<option value="">-- 选择章节 --</option>';
                 knowSelect.innerHTML = '<option value="">-- 先选择章节 --</option>';
                 knowSelect.disabled = true;
+                knowSelect.hidden = true;
                 const chapters = parsedClassificationCatalog()[comp];
                 chapSelect.disabled = !chapters;
                 if (chapters) {
@@ -8874,6 +9030,8 @@
                 const valid = chapters && Object.prototype.hasOwnProperty.call(chapters, selected);
                 if (preserve && selected && !valid) preserveOutsideOption(chapSelect, selected);
                 chapSelect.value = valid || preserve ? selected : '';
+                syncSelectTitle(chapSelect);
+                syncSelectTitle(knowSelect);
             };
 
             const updateKnowledge = (selected = '', preserve = false) => {
@@ -8893,9 +9051,14 @@
                 const valid = Array.isArray(knowledges) && knowledges.includes(selected);
                 if (preserve && selected && !valid) preserveOutsideOption(knowSelect, selected);
                 knowSelect.value = valid || preserve ? selected : '';
+                knowSelect.hidden = (!Array.isArray(knowledges) || knowledges.length === 0) && !knowSelect.value;
+                syncSelectTitle(knowSelect);
             };
 
             const selectionChanged = () => {
+                syncSelectTitle(compSelect);
+                syncSelectTitle(chapSelect);
+                syncSelectTitle(knowSelect);
                 Object.assign(q, parsedClassificationValues(card, q));
                 const index = parsedQuestionsData.indexOf(q);
                 if (q.classification_review && index >= 0) {
@@ -9192,7 +9355,6 @@
             mountParsedMissingFigureActions(contentPrev, q, index, 'content', contentText);
             mountParsedMissingFigureActions(answerPrev, q, index, 'answer_markdown', answerText);
             updateParsedFormulaNotice(card, q);
-            configureParsedPdfImageReplacement(card, q, index, contentText, answerText);
             window.QSmithImageResize?.mount(contentPrev, q.image_layouts || {}, (key, layout) => {
                 if (parsedQuestionsData[index] !== q || card.__sourceQuestion !== q) return;
                 q.image_layouts = window.ImageLayoutTools.normalize({...q.image_layouts, [key]: layout});
@@ -9202,8 +9364,9 @@
                     card.querySelector('.card-answer-textarea').value);
                 [...card.querySelectorAll('.mb-image-resizer')].find(wrapper =>
                     window.ImageLayoutTools.key(wrapper.querySelector('img').getAttribute('src')) === key
-                )?.querySelector('button')?.focus({preventScroll: true});
+                )?.querySelector('.mb-image-resize-handle, button')?.focus({preventScroll: true});
             }, {placement: true});
+            configureParsedPdfImageReplacement(card, q, index, contentText, answerText);
         }
 
         function validateParsedQuestionBeforeImport(index, options = {}) {
@@ -9847,6 +10010,7 @@
                 }
             });
             updateSelectedCount();
+            window.ClassificationReview?.syncActions?.();
         }
 
         function invertSelectParsed() {
@@ -9858,6 +10022,7 @@
                 }
             });
             updateSelectedCount();
+            window.ClassificationReview?.syncActions?.();
         }
 
         async function runParsedSavePool(indices, worker, concurrency = 3) {

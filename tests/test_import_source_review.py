@@ -84,7 +84,11 @@ class Element extends EventTarget {
   get firstChild() { return this.children[0] || null; }
   appendChild(child) { child.parentElement = this; this.children.push(child); return child; }
   prepend(...items) { items.reverse().forEach(item => this.insertBefore(item,this.children[0])); }
-  after(item) { this.parentElement.appendChild(item); }
+  after(item) {
+    const siblings = this.parentElement.children;
+    const pos = siblings.indexOf(this);
+    this.parentElement.insertBefore(item, pos < 0 ? null : siblings[pos + 1] || null);
+  }
   add(item) { this.appendChild(item); }
   closest(selector) { return this.matches(selector) ? this : this.parentElement?.closest(selector); }
   append(...children) { children.forEach(child => this.appendChild(child)); }

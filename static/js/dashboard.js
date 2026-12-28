@@ -245,7 +245,7 @@
             const papers = Array.isArray(paperPayload.data) ? paperPayload.data : [];
             const monthlyAdds = monthAdditionCount(stats.daily_adds);
             setText('dashboardQuestionTotal', formatCount(stats.total_count));
-            setText('dashboardQuestionTotalMeta', `当前本地题库 · ${formatCount(stats.role_counts?.routine)} 道常规题`);
+            setText('dashboardQuestionTotalMeta', `当前本地题库 · ${formatCount(stats.ready_for_paper_count)} 道可直接组卷`);
             setText('dashboardReviewCount', formatCount(stats.role_counts?.pitfall));
             setText('dashboardReviewMeta', '按题目属性统计');
             setText('dashboardPaperCount', formatCount(papers.length));

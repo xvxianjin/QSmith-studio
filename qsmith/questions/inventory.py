@@ -15,12 +15,16 @@ import sqlite3
 from qsmith.questions.complexity import (
     PEDAGOGICAL_ROLES,
     ROLE_BITS,
+    SOLUTION_STYLES,
+    TRAINING_GOALS,
     compute_synthesis_span,
     derive_effective_profile_signals,
     normalize_complexity_source,
     normalize_complexity_tier,
     normalize_pedagogical_roles,
     normalize_rubric,
+    normalize_solution_style,
+    normalize_training_goals,
 )
 from qsmith.questions.derived_profile import PROFILE_VERSION
 from qsmith.questions.question_topics import (
@@ -90,6 +94,9 @@ def _build_fresh_inventory(
     clauses = ["q.course_id = ?"]
     params: list = [course_id]
     version = version_code or active_version_code
+    q_columns = {row[1] for row in conn.execute("PRAGMA table_info(questions)").fetchall()}
+    has_goals_col = "training_goals_json" in q_columns
+    has_style_col = "solution_style" in q_columns
     compulsory = str(filters.get("compulsory") or "").strip()
     chapter = str(filters.get("chapter") or "").strip()
     knowledge = str(filters.get("knowledge") or "").strip()
@@ -145,6 +152,29 @@ def _build_fresh_inventory(
             else:
                 clauses.append("(p.effective_roles_mask & ?) != 0")
                 params.append(mask)
+    training_goals_mode = str(filters.get("training_goals_mode") or "any").lower()
+    if training_goals_mode not in ("any", "all"):
+        raise ValueError("训练目标匹配方式必须是 any 或 all")
+    training_goals = normalize_training_goals(_normalize_multi(filters.get("training_goals")))
+    if training_goals:
+        if has_goals_col:
+            goal_clauses = []
+            for goal in training_goals:
+                goal_clauses.append("EXISTS(SELECT 1 FROM json_each(q.training_goals_json) WHERE value = ?)")
+                params.append(goal)
+            if training_goals_mode == "all":
+                clauses.extend(goal_clauses)
+            else:
+                clauses.append("(" + " OR ".join(goal_clauses) + ")")
+        else:
+            clauses.append("0 = 1")
+    solution_style = normalize_solution_style(filters.get("solution_style"))
+    if solution_style is not None:
+        if has_style_col:
+            clauses.append("q.solution_style = ?")
+            params.append(solution_style)
+        else:
+            clauses.append("0 = 1")
     source_tiers = _normalize_multi(filters.get("source_tiers"))
     if source_tiers:
         clauses.append("p.source_tier IN (" + ",".join("?" for _ in source_tiers) + ")")
@@ -228,6 +258,26 @@ def _build_fresh_inventory(
     )
     role_row = conn.execute("SELECT " + role_select + " " + base_from, params).fetchone()
     by_role = {role: int(role_row[idx]) for idx, role in enumerate(PEDAGOGICAL_ROLES)}
+    by_training_goal = {goal: 0 for goal in TRAINING_GOALS}
+    if has_goals_col:
+        for goal, count in conn.execute(
+            "SELECT j.value, COUNT(DISTINCT q.id) " + base_from.replace(" WHERE ", ", json_each(q.training_goals_json) j WHERE ", 1)
+            + " AND j.value IN (" + ",".join("?" for _ in TRAINING_GOALS) + ") GROUP BY j.value",
+            [*params, *TRAINING_GOALS],
+        ).fetchall():
+            if goal in by_training_goal:
+                by_training_goal[goal] = int(count)
+    by_solution_style = {style: 0 for style in SOLUTION_STYLES}
+    by_solution_style["unknown"] = 0
+    if has_style_col:
+        for style, count in conn.execute(
+            "SELECT q.solution_style, COUNT(*) " + base_from + " GROUP BY q.solution_style",
+            params,
+        ).fetchall():
+            key = style if style in SOLUTION_STYLES else "unknown"
+            by_solution_style[key] += int(count)
+    else:
+        by_solution_style["unknown"] = total
 
     topic_names = {topic["id"]: topic["name"] for topic in course_topics(course_id)}
     if len(clauses) == 1 and not topic_ids:
@@ -269,6 +319,8 @@ def _build_fresh_inventory(
         "by_complexity_tier": by_tier,
         "by_complexity_source": by_tier_source,
         "by_role": by_role,
+        "by_training_goal": by_training_goal,
+        "by_solution_style": by_solution_style,
         "by_source_tier": by_source_tier,
         "by_source_exam_kind": by_source_exam_kind,
         "by_source_slot_band": by_slot_band,
@@ -293,7 +345,8 @@ def _build_fallback_inventory(
         "id", "content", "question_type", "category_compulsory", "category_chapter",
         "category_knowledge", "difficulty", "source", "answer_markdown", "tags",
     ]
-    for opt in ("exam_type", "complexity_tier", "complexity_source", "complexity_rubric_json", "pedagogical_roles_json"):
+    for opt in ("exam_type", "complexity_tier", "complexity_source", "complexity_rubric_json",
+                "pedagogical_roles_json", "training_goals_json", "solution_style"):
         if opt in columns:
             select_cols.append(opt)
     rows = conn.execute(
@@ -318,6 +371,8 @@ def _build_fallback_inventory(
 
     by_chapter, by_type, by_tier, by_tier_source = Counter(), Counter(), Counter({f"T{t}": 0 for t in (1, 2, 3, 4)} | {"unknown": 0}), Counter()
     by_role = Counter({role: 0 for role in PEDAGOGICAL_ROLES})
+    by_training_goal = Counter({goal: 0 for goal in TRAINING_GOALS})
+    by_solution_style = Counter({style: 0 for style in SOLUTION_STYLES} | {"unknown": 0})
     by_source_tier, by_source_exam_kind, by_slot_band, by_topic = Counter(), Counter(), Counter(), Counter()
     matrix: dict[str, dict[str, int]] = {}
     topic_names = {topic["id"]: topic["name"] for topic in course_topics(course_id)}
@@ -331,6 +386,11 @@ def _build_fallback_inventory(
     filter_tiers = set(_normalize_multi(filters.get("complexity_tiers")))
     filter_roles = set(_normalize_multi(filters.get("roles")))
     filter_roles_mode = str(filters.get("roles_mode") or "any").lower()
+    filter_goals_mode = str(filters.get("training_goals_mode") or "any").lower()
+    if filter_goals_mode not in ("any", "all"):
+        raise ValueError("训练目标匹配方式必须是 any 或 all")
+    filter_goals = set(normalize_training_goals(_normalize_multi(filters.get("training_goals"))))
+    filter_style = normalize_solution_style(filters.get("solution_style"))
     filter_source_tiers = set(_normalize_multi(filters.get("source_tiers")))
     filter_exam_kinds = set(_normalize_multi(filters.get("source_exam_kinds")))
     filter_slot = str(filters.get("source_slot_band") or "").strip()
@@ -409,6 +469,22 @@ def _build_fallback_inventory(
                 continue
             if filter_roles_mode != "all" and not (role_set & filter_roles):
                 continue
+        try:
+            goal_list = normalize_training_goals(data.get("training_goals_json"))
+        except ValueError:
+            goal_list = []
+        goal_set = set(goal_list)
+        if filter_goals:
+            if filter_goals_mode == "all" and not filter_goals.issubset(goal_set):
+                continue
+            if filter_goals_mode != "all" and not (goal_set & filter_goals):
+                continue
+        try:
+            style_val = normalize_solution_style(data.get("solution_style"))
+        except ValueError:
+            style_val = None
+        if filter_style is not None and style_val != filter_style:
+            continue
         total += 1
         ch = data.get("category_chapter") or "未分类"
         by_chapter[ch] += 1
@@ -417,6 +493,9 @@ def _build_fallback_inventory(
         by_tier_source[eff["effective_tier_source"]] += 1
         for role in role_set:
             by_role[role] += 1
+        for goal in goal_set:
+            by_training_goal[goal] += 1
+        by_solution_style[style_val if style_val in SOLUTION_STYLES else "unknown"] += 1
         by_source_tier[sp["source_tier"]] += 1
         by_source_exam_kind[sp["source_exam_kind"]] += 1
         by_slot_band[sp["source_slot_band"]] += 1
@@ -435,6 +514,8 @@ def _build_fallback_inventory(
         "by_complexity_tier": dict(by_tier),
         "by_complexity_source": dict(by_tier_source),
         "by_role": dict(by_role),
+        "by_training_goal": dict(by_training_goal),
+        "by_solution_style": dict(by_solution_style),
         "by_source_tier": dict(by_source_tier),
         "by_source_exam_kind": dict(by_source_exam_kind),
         "by_source_slot_band": dict(by_slot_band),

@@ -26,12 +26,12 @@
 
 ## 结构复杂度、派生索引与库存投影
 
-- `complexity` 维护偶数四档结构复杂度 `T1..T4`（由 `reasoning_depth`、`calc_load`、`synthesis_span`、`condition_opacity` 四项 `0/1/2` 特征经 `L∞+L1` 确定性合成）与五维正交教学角色位掩码（`routine`、`pitfall`、`synthesis`、`novel_extension`、`experiment`）。派生优先级固定为 `manual > rubric_ai > provenance_prior > legacy_mapped > unknown`；`easy_error` 不强制映射为低难度档。
+- `complexity` 维护偶数四档结构复杂度 `T1..T4`（由 `reasoning_depth`、`calc_load`、`synthesis_span`、`condition_opacity` 四项 `0/1/2` 特征经 `L∞+L1` 确定性合成）、兼容的五维旧教学角色位掩码（`routine`、`pitfall`、`synthesis`、`novel_extension`、`experiment`），以及独立可选的训练目标（`training_goals`：`concept`/`basic`/`combined` 多选）与解法常规性（`solution_style`：`standard`/`variation`/`unconventional` 单选）。派生优先级固定为 `manual > rubric_ai > provenance_prior > legacy_mapped > unknown`；`easy_error` 不强制映射为低难度档，且不再为缺少角色的 T1/T2/未知档题目自动补填 `routine`。
 - `source_profile` 在不改写原始 `Question.source` 的前提下提取年份、考试类型、层级、题位与改编标记；AP Physics C FRQ 保留 `source_slot_band='unknown'`。
 - `derived_profile` 与 `fts_search` 维护可随时丢弃重建的 `question_derived_profile`、`question_derived_topics` 和普通 CJK-Bigram FTS5 虚表 `question_fts`（≥3 字中文编译为有序短语，1 字中文回退 `LIKE`）。写入与删除入口在旧库缺少派生表或 FTS 表时安全跳过。
 - `inventory` 接收原始 SQLite 连接，供 `GET /api/questions/inventory` 与 `GET /api/agent/inventory` 共用同一套统计口径；当 `topic_catalog_digest` 不一致或索引缺失时，只读会话透明回退实时 SQL 计算并标记 `derived_index_stale: true`。
-- 库存响应的 `by_complexity_tier` 与 `by_role` 为课程、教材和主分类筛选下的计数投影，前端用作多选筛选项计数；它们不写回题目，也不把未知档位或推断来源伪装成人工确认。
-- `question_cards.project_compact_card` 是纯函数读时投影，生成 `profile="card"` 紧凑题卡，不向数据库持久化冗余题卡摘要列。
+- 库存响应的 `by_complexity_tier`、`by_role`、`by_training_goal` 与 `by_solution_style` 为课程、教材和主分类筛选下的计数投影，前端用作多选筛选项计数；它们不写回题目，也不把未知档位或推断来源伪装成人工确认。
+- `question_cards.project_compact_card` 是纯函数读时投影，生成 `profile="card"` 紧凑题卡（含 `roles`、`training_goals`、`solution_style`），不向数据库持久化冗余题卡摘要列。
 
 ## 导入与兼容
 

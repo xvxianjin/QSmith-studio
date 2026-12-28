@@ -219,7 +219,12 @@ class AgentReader:
 
     def capabilities(self):
         scope, params = self._scope()
-        from qsmith.questions.complexity import COMPLEXITY_TIER_LABELS, PEDAGOGICAL_ROLES
+        from qsmith.questions.complexity import (
+            COMPLEXITY_TIER_LABELS,
+            PEDAGOGICAL_ROLES,
+            SOLUTION_STYLE_LABELS,
+            TRAINING_GOAL_LABELS,
+        )
         from qsmith.questions.inventory import is_derived_index_fresh
         from qsmith.questions.question_topics import course_topics
         from qsmith.questions.source_profile import SOURCE_TIERS
@@ -234,6 +239,8 @@ class AgentReader:
             "difficulties": self._enum("difficulty", "difficulties", DEFAULT_DIFFICULTIES),
             "complexity_tiers": [{"value": k, "label": v} for k, v in COMPLEXITY_TIER_LABELS.items()],
             "pedagogical_roles": list(PEDAGOGICAL_ROLES),
+            "training_goals": [{"value": k, "label": v} for k, v in TRAINING_GOAL_LABELS.items()],
+            "solution_styles": [{"value": k, "label": v} for k, v in SOLUTION_STYLE_LABELS.items()],
             "source_tiers": list(SOURCE_TIERS),
             "topic_catalog_available": bool(course_topics(self.course_id)),
             "derived_index_stale": not is_derived_index_fresh(self.connection, self.course_id),
@@ -249,7 +256,8 @@ class AgentReader:
 
     def inventory(self, *, compulsory="", chapter="", knowledge="", qtype="",
                   difficulty="", exam_type="", complexity_tiers=None, roles=None,
-                  roles_mode="any", source_tiers=None, source_exam_kinds=None,
+                  roles_mode="any", training_goals=None, training_goals_mode="any",
+                  solution_style="", source_tiers=None, source_exam_kinds=None,
                   source_slot_band="", exclude_adapted=False, topic_ids=None,
                   version_code=None):
         """Aggregate facet counts across chapters, topics, tiers, roles, and provenance."""
@@ -257,6 +265,8 @@ class AgentReader:
         version = self._version(version_code)
         if roles_mode not in {"any", "all"}:
             raise ValueError("教学角色匹配方式必须是 any 或 all")
+        if training_goals_mode not in {"any", "all"}:
+            raise ValueError("训练目标匹配方式必须是 any 或 all")
         return build_inventory(
             self.connection,
             course_id=self.course_id,
@@ -270,6 +280,9 @@ class AgentReader:
                 "complexity_tiers": complexity_tiers,
                 "roles": roles,
                 "roles_mode": roles_mode,
+                "training_goals": training_goals,
+                "training_goals_mode": training_goals_mode,
+                "solution_style": _text(solution_style, "solution_style", 24),
                 "source_tiers": source_tiers,
                 "source_exam_kinds": source_exam_kinds,
                 "source_slot_band": _text(source_slot_band, "source_slot_band", 20),
@@ -488,8 +501,9 @@ class AgentReader:
     def search(self, query="", source="", compulsory="", chapter="", knowledge="",
                knowledge_point_codes=None, knowledge_query="", knowledge_point_mode="any",
                knowledge_point_role="main", knowledge_point_status="all", qtype="", difficulty="",
-               complexity_tiers=None, roles=None, roles_mode="any", source_tiers=None,
-               source_exam_kinds=None, source_slot_band="", topic_ids=None,
+               complexity_tiers=None, roles=None, roles_mode="any",
+               training_goals=None, training_goals_mode="any", solution_style="",
+               source_tiers=None, source_exam_kinds=None, source_slot_band="", topic_ids=None,
                exclude_adapted=False, max_usage_count=None, exam_type="",
                page=1, page_size=20, related_to=None, profile="candidate", include_answers=False,
                sort="desc", version_code=None, include_seq_num=True, teaching_query=""):
@@ -508,6 +522,8 @@ class AgentReader:
             raise ValueError("知识点状态必须是 all、confirmed 或 suggested")
         if roles_mode not in {"any", "all"}:
             raise ValueError("教学角色匹配方式必须是 any 或 all")
+        if training_goals_mode not in {"any", "all"}:
+            raise ValueError("训练目标匹配方式必须是 any 或 all")
         from qsmith.questions.inventory import is_derived_index_fresh
         derived_fresh = is_derived_index_fresh(self.connection, self.course_id)
         scope, params = self._scope(alias="q")
@@ -572,6 +588,31 @@ class AgentReader:
         )
         clauses.extend(derived_clauses)
         params.extend(derived_params)
+        goal_tokens = self._multi_tokens(training_goals)
+        style_text = _text(solution_style, "solution_style", 24)
+        if goal_tokens or style_text:
+            from qsmith.questions.complexity import normalize_solution_style, normalize_training_goals
+            norm_goals = normalize_training_goals(goal_tokens)
+            norm_style = normalize_solution_style(style_text)
+            if norm_goals:
+                if "training_goals_json" in self.columns:
+                    goal_clauses = [
+                        "EXISTS(SELECT 1 FROM json_each(q.training_goals_json) WHERE value=?)"
+                        for _ in norm_goals
+                    ]
+                    if training_goals_mode == "all":
+                        clauses.extend(goal_clauses)
+                    else:
+                        clauses.append("(" + " OR ".join(goal_clauses) + ")")
+                    params.extend(norm_goals)
+                else:
+                    clauses.append("0=1")
+            if norm_style is not None:
+                if "solution_style" in self.columns:
+                    clauses.append("q.solution_style=?")
+                    params.append(norm_style)
+                else:
+                    clauses.append("0=1")
         path = {key: _text(value, key, 100) for key, value in
                 (("compulsory", compulsory), ("chapter", chapter), ("knowledge", knowledge)) if value}
         if path:
@@ -1573,8 +1614,19 @@ class AgentReader:
         )}
         if seq_num is not None:
             item["seq_num"] = seq_num
+        from qsmith.questions.complexity import normalize_solution_style, normalize_training_goals
+        try:
+            proj_goals = normalize_training_goals(row.get("training_goals_json")) if "training_goals_json" in self.columns else []
+        except ValueError:
+            proj_goals = []
+        try:
+            proj_style = normalize_solution_style(row.get("solution_style")) if "solution_style" in self.columns else None
+        except ValueError:
+            proj_style = None
         item.update(
             course_id=self.course_id,
+            training_goals=proj_goals,
+            solution_style=proj_style,
             content_sha256=_hash(content),
             revision_sha256=_hash(json.dumps(row, ensure_ascii=False, sort_keys=True, separators=(",", ":"))),
             has_answer=bool(str(row.get("answer_markdown") or "").strip()),

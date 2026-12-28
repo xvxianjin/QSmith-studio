@@ -61,6 +61,9 @@
             complexity_tiers: [],
             roles: [],
             roles_mode: 'any',
+            training_goals: [],
+            training_goals_mode: 'any',
+            solution_style: '',
             tab: 'all' // 'all' or 'selected'
         },
         isFilterCollapsed: true,
@@ -1249,14 +1252,24 @@
                 if (select) Array.from(select.options).forEach(option => { if (option.value === value) option.selected = false; });
                 reloadPaperFilterResults(true); }
         )));
-        const roleLabels = {routine:'常规通法', pitfall:'易错辨析', synthesis:'综合融合', novel_extension:'新情境拓展', experiment:'实验探究'};
-        (f.roles || []).forEach(value => summary.append(createQuestionFilterChip(
-            roleLabels[value] || `角色 ${value}`,
-            () => { f.roles = f.roles.filter(item => item !== value);
-                const select = document.getElementById('paperFilterRoles');
+        const goalLabels = {concept:'概念认知', basic:'基本功应用', combined:'综合强化'};
+        (f.training_goals || []).forEach(value => summary.append(createQuestionFilterChip(
+            goalLabels[value] || `训练目标 ${value}`,
+            () => { f.training_goals = f.training_goals.filter(item => item !== value);
+                const select = document.getElementById('paperFilterTrainingGoals');
                 if (select) Array.from(select.options).forEach(option => { if (option.value === value) option.selected = false; });
                 reloadPaperFilterResults(true); }
         )));
+        const styleLabels = {standard:'常规', variation:'变式', unconventional:'非常规'};
+        if (f.solution_style) {
+            summary.append(createQuestionFilterChip(
+                `解法：${styleLabels[f.solution_style] || f.solution_style}`,
+                () => { f.solution_style = '';
+                    const select = document.getElementById('paperFilterSolutionStyle');
+                    if (select) select.value = '';
+                    reloadPaperFilterResults(true); }
+            ));
+        }
         fitPaperFilterPopover();
     }
 
@@ -1314,7 +1327,7 @@
         }
     };
     window.clearPaperFilters = function () {
-        Object.assign(window.PaperStore.filters, {compulsory:'', chapter:'', knowledge:'', sub_knowledge:[], sub_knowledge_mode:'any', question_type:'', difficulty:'', exam_type:'', topic:'', complexity_tiers:[], roles:[], roles_mode:'any'});
+        Object.assign(window.PaperStore.filters, {compulsory:'', chapter:'', knowledge:'', sub_knowledge:[], sub_knowledge_mode:'any', question_type:'', difficulty:'', exam_type:'', topic:'', complexity_tiers:[], roles:[], roles_mode:'any', training_goals:[], training_goals_mode:'any', solution_style:''});
         window.PaperStore.keywordRules = [];
         KnowledgePointState.setFilter('paper', {knowledge_point_codes:[], knowledge_point_mode:'any', knowledge_point_role:'main',
             knowledge_point_status:'all', knowledge_point_unlabeled:false});
@@ -1322,7 +1335,7 @@
         reloadPaperFilterResults(true);
     };
     window.onPaperMultiFilterChange = function (key, select) {
-        if (!['complexity_tiers', 'roles'].includes(key) || !select) return;
+        if (!['complexity_tiers', 'roles', 'training_goals'].includes(key) || !select) return;
         window.PaperStore.filters[key] = Array.from(select.selectedOptions || [])
             .map(option => option.value).filter(Boolean);
         reloadPaperFilterResults(true);
@@ -1351,7 +1364,8 @@
             if (sequence !== paperInventorySequence || key !== paperInventoryKey) return;
             if (!response.ok) { paperInventoryKey = ''; return; }
             const counts = data.by_complexity_tier || {};
-            const roles = data.by_role || {};
+            const goalCounts = data.by_training_goal || {};
+            const styleCounts = data.by_solution_style || {};
             const tierLabels = {1:'T1 保底基础', 2:'T2 常规通法', 3:'T3 综合变式',
                 4:'T4 压轴拔高', unknown:'未判定'};
             const tierSelect = document.getElementById('paperFilterComplexity');
@@ -1360,9 +1374,16 @@
                 const key = option.value === 'unknown' ? 'unknown' : `T${option.value}`;
                 option.textContent = `${label}（${Number(counts[key] || 0)}）`;
             });
-            const roleSelect = document.getElementById('paperFilterRoles');
-            if (roleSelect) Array.from(roleSelect.options).forEach(option => {
-                const count = Number(roles[option.value] || 0);
+            const goalSelect = document.getElementById('paperFilterTrainingGoals');
+            if (goalSelect) Array.from(goalSelect.options).forEach(option => {
+                const count = Number(goalCounts[option.value] || 0);
+                const label = option.textContent.replace(/（\d+）$/, '');
+                option.textContent = `${label}（${count}）`;
+            });
+            const styleSelect = document.getElementById('paperFilterSolutionStyle');
+            if (styleSelect) Array.from(styleSelect.options).forEach(option => {
+                if (!option.value) return;
+                const count = Number(styleCounts[option.value] || 0);
                 const label = option.textContent.replace(/（\d+）$/, '');
                 option.textContent = `${label}（${count}）`;
             });
@@ -1375,7 +1396,7 @@
         clearTimeout(filterDebounceTimer);
         cancelBankQuestionsFetch();
         const f = window.PaperStore.filters;
-        Object.assign(f, {compulsory:'', chapter:'', knowledge:'', sub_knowledge:[], sub_knowledge_mode:'any', exam_type:'', topic:'', complexity_tiers:[], roles:[], roles_mode:'any'});
+        Object.assign(f, {compulsory:'', chapter:'', knowledge:'', sub_knowledge:[], sub_knowledge_mode:'any', exam_type:'', topic:'', complexity_tiers:[], roles:[], roles_mode:'any', training_goals:[], training_goals_mode:'any', solution_style:''});
         const pagination = window.PaperStore.streamPagination.all;
         Object.assign(pagination, {page:1, total:null, totalPages:1, loading:false, error:'', retryPage:1});
         window.PaperStore.bankQuestions = [];
@@ -1725,6 +1746,9 @@
         (f.complexity_tiers || []).forEach(value => params.append('complexity_tiers', value));
         (f.roles || []).forEach(value => params.append('roles', value));
         if ((f.roles || []).length) params.set('roles_mode', f.roles_mode || 'any');
+        (f.training_goals || []).forEach(value => params.append('training_goals', value));
+        if ((f.training_goals || []).length) params.set('training_goals_mode', f.training_goals_mode || 'any');
+        if (f.solution_style) params.set('solution_style', f.solution_style);
         if (window.QSmithCourse) window.QSmithCourse.appendTo(params);
 
         const requestSeq = ++bankQuestionsRequestSeq;
@@ -1905,8 +1929,9 @@
                             <label>真题类型<select id="paperFilterExamType" class="glass-select" onchange="onPaperFilterChange('exam_type', this.value)"><option value="">全部来源</option><option value="real_exam" ${f.exam_type === 'real_exam' ? 'selected' : ''}>真题</option><option value="practice" ${f.exam_type === 'practice' ? 'selected' : ''}>非真题</option><option value="unknown" ${f.exam_type === 'unknown' ? 'selected' : ''}>未判定</option></select></label>
                             <label>专题<input id="paperFilterTopic" list="questionTopicSuggestions" value="${escapeHtml(f.topic || '')}" class="glass-input" autocomplete="off" placeholder="专题、别名或近义说法" onchange="onPaperFilterChange('topic', this.value.trim())" onkeydown="if(event.key==='Enter'&&!event.isComposing){this.blur();}"></label>
                             <label>复杂度（多选）<select id="paperFilterComplexity" class="glass-select" multiple size="4" aria-label="复杂度多选，未选择表示全部" onchange="onPaperMultiFilterChange('complexity_tiers', this)"><option value="1" ${(f.complexity_tiers || []).includes('1') ? 'selected' : ''}>T1 保底基础</option><option value="2" ${(f.complexity_tiers || []).includes('2') ? 'selected' : ''}>T2 常规通法</option><option value="3" ${(f.complexity_tiers || []).includes('3') ? 'selected' : ''}>T3 综合变式</option><option value="4" ${(f.complexity_tiers || []).includes('4') ? 'selected' : ''}>T4 压轴拔高</option><option value="unknown" ${(f.complexity_tiers || []).includes('unknown') ? 'selected' : ''}>未判定</option></select></label>
-                            <label>教学角色（多选）<select id="paperFilterRoles" class="glass-select" multiple size="5" aria-label="教学角色多选，未选择表示全部" onchange="onPaperMultiFilterChange('roles', this)"><option value="routine" ${(f.roles || []).includes('routine') ? 'selected' : ''}>常规通法</option><option value="pitfall" ${(f.roles || []).includes('pitfall') ? 'selected' : ''}>易错辨析</option><option value="synthesis" ${(f.roles || []).includes('synthesis') ? 'selected' : ''}>综合融合</option><option value="novel_extension" ${(f.roles || []).includes('novel_extension') ? 'selected' : ''}>新情境拓展</option><option value="experiment" ${(f.roles || []).includes('experiment') ? 'selected' : ''}>实验探究</option></select></label>
-                            <label>角色组合<select class="glass-select" onchange="onPaperFilterChange('roles_mode', this.value)"><option value="any" ${f.roles_mode !== 'all' ? 'selected' : ''}>命中任一</option><option value="all" ${f.roles_mode === 'all' ? 'selected' : ''}>同时包含</option></select></label>
+                            <label>训练目标（多选）<select id="paperFilterTrainingGoals" class="glass-select" multiple size="3" aria-label="训练目标多选，未选择表示全部" onchange="onPaperMultiFilterChange('training_goals', this)"><option value="concept" ${(f.training_goals || []).includes('concept') ? 'selected' : ''}>概念认知</option><option value="basic" ${(f.training_goals || []).includes('basic') ? 'selected' : ''}>基本功应用</option><option value="combined" ${(f.training_goals || []).includes('combined') ? 'selected' : ''}>综合强化</option></select></label>
+                            <label>目标组合<select class="glass-select" onchange="onPaperFilterChange('training_goals_mode', this.value)"><option value="any" ${f.training_goals_mode !== 'all' ? 'selected' : ''}>命中任一</option><option value="all" ${f.training_goals_mode === 'all' ? 'selected' : ''}>同时包含</option></select></label>
+                            <label>解法常规性<select id="paperFilterSolutionStyle" class="glass-select" onchange="onPaperFilterChange('solution_style', this.value)"><option value="">全部</option><option value="standard" ${f.solution_style === 'standard' ? 'selected' : ''}>常规</option><option value="variation" ${f.solution_style === 'variation' ? 'selected' : ''}>变式</option><option value="unconventional" ${f.solution_style === 'unconventional' ? 'selected' : ''}>非常规</option></select></label>
                             <label>附加章节匹配<select id="paperSubKnowledgeMode" class="glass-select" onchange="onPaperFilterChange('sub_knowledge_mode', this.value)"><option value="any" ${f.sub_knowledge_mode !== 'all' ? 'selected' : ''}>命中任一</option><option value="all" ${f.sub_knowledge_mode === 'all' ? 'selected' : ''}>同时包含</option></select></label>
                             <details id="paperSubKnowledgePicker" class="sub-knowledge-picker">
                                 <summary id="paperSubKnowledgeSummary" class="sub-knowledge-trigger">
@@ -2444,6 +2469,8 @@
             knowledge: f.knowledge,
             question_type: f.question_type,
             complexity_tiers: f.complexity_tiers || [], roles: f.roles || [], roles_mode: f.roles_mode || 'any',
+            training_goals: f.training_goals || [], training_goals_mode: f.training_goals_mode || 'any',
+            solution_style: f.solution_style || '',
             exam_type: f.exam_type,
             topic: f.topic,
             sub_knowledge: f.sub_knowledge || [],
@@ -2506,6 +2533,11 @@
             filters.roles = f.roles.slice();
             filters.roles_mode = f.roles_mode || 'any';
         }
+        if ((f.training_goals || []).length) {
+            filters.training_goals = f.training_goals.slice();
+            filters.training_goals_mode = f.training_goals_mode || 'any';
+        }
+        if (f.solution_style) filters.solution_style = f.solution_style;
         if ((f.sub_knowledge || []).length) {
             throw new Error('蓝图组卷暂不支持附加小节筛选。请清除附加小节条件后重试，题型、主小节和知识点条件仍会保留。');
         }

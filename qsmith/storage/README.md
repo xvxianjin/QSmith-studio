@@ -4,8 +4,8 @@
 
 ## 职责
 
-- `database.py`：SQLAlchemy 模型、会话工厂、SQLite 连接配置和显式 `init_db`（schema v20 新增 `questions` 4 个复杂度/角色权威列以及可重建派生表 `question_derived_profile`、`question_derived_topics` 和 `question_fts`）。
-- `db_migrations.py`：按版本顺序迁移 schema，先备份再改表；版本以 `LATEST_SCHEMA_VERSION` 为准（现为 20）。
+- `database.py`：SQLAlchemy 模型、会话工厂、SQLite 连接配置和显式 `init_db`（schema v20 新增 `questions` 4 个复杂度/角色权威列以及可重建派生表 `question_derived_profile`、`question_derived_topics` 和 `question_fts`；v21 新增可选训练目标 `training_goals_json` 与解法常规性 `solution_style`）。
+- `db_migrations.py`：按版本顺序迁移 schema，先备份再改表；版本以 `LATEST_SCHEMA_VERSION` 为准（现为 21）。
 - `backup.py`：带清单、SHA-256、成员边界和恢复校验的完整备份；同时提供运行时锁和保留策略。
 - `asset_security.py`：上传资产的内容校验、路径包含检查、符号链接拒绝、原子写入与图像规范化。
 - `asset_lifecycle.py`：上传资产的注册、隔离、恢复和生命周期元数据；不替业务判断图片是否仍被引用。

@@ -81,28 +81,36 @@ def arbitrate_blueprint_cards(payload: dict):
     return {'status': 'success', 'items': items, 'model': f'{provider.provider_label} ({provider.model_name})'}
 
 def _filter_teaching(query, payload, *, requested=""):
-    from qsmith.questions.question_queries import teaching_conditions
+    from qsmith.questions.question_queries import teaching_conditions, training_conditions
     from qsmith.storage.database import QuestionDerivedProfile as Profile
 
     tiers = payload.get("complexity_tiers", [])
     roles = payload.get("roles", [])
-    if not isinstance(tiers, list) or not isinstance(roles, list):
-        raise ValueError("复杂度和教学角色须为数组")
+    training_goals = payload.get("training_goals", [])
+    if not isinstance(tiers, list) or not isinstance(roles, list) or not isinstance(training_goals, list):
+        raise ValueError("复杂度、旧教学角色和训练目标须为数组")
     if requested == "easy_error":
         roles = ["pitfall"]
     elif requested and requested != "qiangji":
         tiers = {"normal": [1, 2], "easy": [1], "medium": [2], "challenge": [3, 4], "hard": [4]}.get(requested, tiers)
-    conditions = teaching_conditions(tiers, roles, payload.get("roles_mode", "any"))
+    profile_conditions = teaching_conditions(tiers, roles, payload.get("roles_mode", "any"))
     if requested == "qiangji":
-        conditions.append(Profile.source_exam_kind == "contest_qiangji")
-    if conditions:
+        profile_conditions.append(Profile.source_exam_kind == "contest_qiangji")
+    if profile_conditions:
         from sqlalchemy import select
-        match = _core.Question.id.in_(select(Profile.question_id).where(*conditions))
+        match = _core.Question.id.in_(select(Profile.question_id).where(*profile_conditions))
         if requested and not payload.get("complexity_tiers") and not payload.get("roles"):
             # Legacy rows may be queried before their derived profile is rebuilt.
             missing = ~_core.Question.id.in_(select(Profile.question_id))
             match = match | (missing & (_core.Question.difficulty == requested))
         query = query.filter(match)
+    training_conds = training_conditions(
+        training_goals,
+        payload.get("training_goals_mode", "any"),
+        payload.get("solution_style"),
+    )
+    if training_conds:
+        query = query.filter(*training_conds)
     return query
 
 
@@ -445,6 +453,9 @@ def paper_agent_chat(payload: dict, db: _core.Session=_core.Depends(_core.get_db
             'complexity_tiers': payload.get('complexity_tiers', []),
             'roles': payload.get('roles', []),
             'roles_mode': payload.get('roles_mode', 'any'),
+            'training_goals': payload.get('training_goals', []),
+            'training_goals_mode': payload.get('training_goals_mode', 'any'),
+            'solution_style': payload.get('solution_style') or '',
             'sub_knowledge': sub_knowledge,
             'sub_knowledge_mode': payload.get('sub_knowledge_mode', 'any'),
             'search_rules': search_rules,

@@ -262,6 +262,51 @@ const classificationScenarios={
   assert.equal(document.getElementById('classifyAllParsedBtnText').textContent,'补全分类');
   assert.ok(toasts.at(-1).includes('补全分类完成：成功 3，未完成 0'));
   assert.ok(toasts.at(-1).includes('本次共补充 3 个附加章节'));
+ },
+ async optional_training_axes_batch_confirm_and_splitter() {
+  const ready=classified({
+    complexity_tier:1,
+    knowledge_points:[{code:'1136',name:'单调性',role:'main',status:'suggested'}],
+    training_goals:[],
+    solution_style:''
+  });
+  const missing=classified({
+    complexity_tier:null,
+    knowledge_points:[],
+    training_goals:[],
+    solution_style:''
+  });
+  const [readyCard,missingCard]=cards([ready,missing]);
+  missing.complexity_tier=null;
+  ClassificationReview.refresh();
+  assert.equal(ClassificationReview.status(readyCard),'ready','blank training_goals and solution_style must stay ready');
+  assert.equal(ClassificationReview.status(missingCard),'missing');
+  const container=document.getElementById('parsedCardsContainer');
+  const batchBtn=container.querySelector('.cr-batch-confirm');
+  assert.equal(batchBtn.textContent,'批量确认已分类');
+  readyCard.querySelector('.card-select-checkbox').checked=false;
+  missingCard.querySelector('.card-select-checkbox').checked=false;
+  ClassificationReview.syncActions();
+  assert.equal(batchBtn.disabled,true,'batch confirm disabled when no ready card selected');
+  readyCard.querySelector('.card-select-checkbox').checked=true;
+  ClassificationReview.syncActions();
+  assert.equal(batchBtn.disabled,false,'batch confirm enabled when a ready card is selected');
+  batchBtn.onclick();
+  assert.equal(ready.review_confirmed,true);
+  assert.equal(ClassificationReview.status(readyCard),'confirmed');
+  assert.equal(batchBtn.disabled,true,'batch confirm disables again after confirming');
+  const body=readyCard.querySelector('.parsed-card-body');
+  const splitter=readyCard.querySelector('.cr-splitter');
+  const panel=readyCard.querySelector('.cr-panel');
+  const bodyPos=readyCard.children.indexOf(body);
+  const splitPos=readyCard.children.indexOf(splitter);
+  const panelPos=readyCard.children.indexOf(panel);
+  assert.ok(splitter && bodyPos>=0 && splitPos===bodyPos+1 && panelPos===splitPos+1,'splitter must sit between preview body and panel');
+  const leftEvent=new Event('keydown');leftEvent.key='ArrowLeft';
+  splitter.dispatchEvent(leftEvent);
+  assert.equal(container.style.getPropertyValue('--cr-panel-width'),'364px');
+  splitter.dispatchEvent(new Event('dblclick'));
+  assert.equal(container.style.getPropertyValue('--cr-panel-width'),'');
  }
 };
 """
@@ -277,6 +322,7 @@ const classificationScenarios={
     'per_card_ai_classification_updates_only_the_current_card',
     'per_card_ai_classification_does_not_overwrite_stale_edits_or_unmatched_paths',
     'batch_ai_classification_fills_missing_primary_and_additional_paths',
+    'optional_training_axes_batch_confirm_and_splitter',
 ])
 def test_document_classification_controls(classification_script, scenario):
     output = run_node(classification_script + '\nclassificationScenarios[' + json.dumps(scenario) + r""" ]()

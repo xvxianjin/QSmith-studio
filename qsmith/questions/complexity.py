@@ -1,8 +1,8 @@
 """Pure complexity rubric, L∞+L1 tier mapping, and pedagogical-role helpers.
 
 No database, filesystem, network, or model dependencies. These rules separate
-school-independent structural complexity (T1-T4) from pedagogical roles
-(routine, pitfall, synthesis, novel_extension, experiment) while keeping
+school-independent structural complexity (T1-T4) from legacy pedagogical
+roles while keeping
 legacy ``Question.difficulty`` strings untouched and compatible.
 """
 
@@ -303,9 +303,6 @@ def derive_effective_profile_signals(
             roles.add("novel_extension")
         if is_experiment_question and course_id != "cn_hs_math":
             roles.add("experiment")
-        if not roles and effective_tier in (1, 2, None):
-            roles.add("routine")
-
     ordered_roles = [role for role in PEDAGOGICAL_ROLES if role in roles]
     calc_load = rubric_dict.get("calc_load")
     if not isinstance(calc_load, int) or isinstance(calc_load, bool) or calc_load not in (0, 1, 2):
@@ -318,3 +315,61 @@ def derive_effective_profile_signals(
         "effective_roles": ordered_roles,
         "effective_roles_mask": roles_to_mask(ordered_roles),
     }
+
+
+TRAINING_GOALS = ("concept", "basic", "combined")
+TRAINING_GOAL_LABELS = {
+    "concept": "概念认知",
+    "basic": "基本功应用",
+    "combined": "综合强化",
+}
+SOLUTION_STYLES = ("standard", "variation", "unconventional")
+SOLUTION_STYLE_LABELS = {
+    "standard": "常规",
+    "variation": "变式",
+    "unconventional": "非常规",
+}
+
+
+def normalize_training_goals(value) -> list[str]:
+    """Validate and canonicalize multi-select training goals."""
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return []
+    if isinstance(value, str):
+        stripped = value.strip()
+        if stripped.startswith("["):
+            try:
+                raw_items = json.loads(stripped)
+            except ValueError as exc:
+                raise ValueError("训练目标不是有效 JSON 数组") from exc
+        else:
+            raw_items = [item.strip() for item in stripped.replace("，", ",").split(",") if item.strip()]
+    elif isinstance(value, Sequence) and not isinstance(value, (bytes, bytearray)):
+        raw_items = list(value)
+    else:
+        raise ValueError("训练目标必须是数组")
+    if not isinstance(raw_items, list):
+        raise ValueError("训练目标必须是数组")
+    selected = set()
+    for item in raw_items:
+        if not isinstance(item, str):
+            raise ValueError("训练目标项必须是文本")
+        goal = item.strip().lower()
+        if not goal:
+            continue
+        if goal not in TRAINING_GOALS:
+            raise ValueError(f"不支持的训练目标: {goal}")
+        selected.add(goal)
+    return [goal for goal in TRAINING_GOALS if goal in selected]
+
+
+def normalize_solution_style(value) -> str | None:
+    """Validate one optional solution-path conventionality value."""
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return None
+    if not isinstance(value, str):
+        raise ValueError("解法常规性必须是文本或空值")
+    style = value.strip().lower()
+    if style not in SOLUTION_STYLES:
+        raise ValueError("解法常规性仅支持 standard、variation、unconventional 或空值")
+    return style

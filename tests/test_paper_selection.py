@@ -274,6 +274,9 @@ def test_local_selection_prioritizes_physics_experiment_fill_questions():
     ("2026新高考一卷", "2026:national_1", None),
     ("2023·全国甲卷·第1题", None, None),
     ("2025·浙江卷·第22题", "2025:浙江", 22),
+    ("重庆市 2025 年普通高等学校统一招生考试 物理试卷", "2025:重庆物理", None),
+    ("重庆市 2025 年普通高等学校招生全国统一考试 物理试卷（第12题）", "2025:重庆物理", 12),
+    ("2025·重庆物理卷·第3题", "2025:重庆物理", 3),
 ])
 def test_source_recognition_is_compact_and_groups_numbered_variants(source, key, number):
     result = parse_gaokao_source(source)
@@ -284,7 +287,10 @@ def test_source_recognition_is_compact_and_groups_numbered_variants(source, key,
 
 @pytest.mark.parametrize("source", ["2026年全国一卷模拟 第1题", "2025新高考一卷改编第2题",
     "2026讲义专题 高考链接 2025年全国一卷第1题", "2026年全国一卷预测第1题",
-    "2026年全国一卷 第1题 (改编)", "2026年第1题", "2025北京期末卷第1题"])
+    "2026年全国一卷 第1题 (改编)", "2026年第1题", "2025北京期末卷第1题",
+    "重庆市 2025 年普通高等学校统一招生考试 物理模拟试卷",
+    "重庆市 2025 年普通高等学校统一招生考试 物理试卷 改编",
+    "重庆市 2025 年物理试卷"])
 def test_simulated_or_embedded_sources_are_never_reference_papers(source):
     assert parse_gaokao_source(source) is None
 
@@ -322,6 +328,22 @@ def test_references_use_latest_collected_years_and_keep_series_separate(paper_db
     with pytest.raises(ValueError):
         build_reference_context(paper_db, "missing")
     assert build_reference_context(paper_db, "none")["enabled"] is False
+
+
+def test_province_first_official_physics_sources_become_reference_profiles(paper_db):
+    for number in range(1, 4):
+        paper_db.add(Question(
+            content=f"物理题 {number}",
+            source=f"重庆市 2025 年普通高等学校统一招生考试 物理试卷 第{number}题",
+            question_type="single_choice",
+        ))
+    paper_db.commit()
+
+    profiles = list_reference_exams(paper_db)
+    assert len(profiles) == 1
+    assert profiles[0]["key"] == "2025:重庆物理"
+    assert profiles[0]["title"] == "2025年重庆物理卷"
+    assert [slot["number"] for slot in profiles[0]["slots"]] == [1, 2, 3]
 
 
 def test_partial_papers_are_labeled_and_only_main_points_are_counted(paper_db):

@@ -14,6 +14,26 @@ PRACTICE = "practice"
 UNKNOWN = "unknown"
 EXAM_TYPES = (REAL_EXAM, PRACTICE, UNKNOWN)
 
+_CN_PROVINCES = (
+    "北京", "天津", "上海", "重庆", "河北", "山西", "辽宁", "吉林", "黑龙江",
+    "江苏", "浙江", "安徽", "福建", "江西", "山东", "河南", "湖北", "湖南",
+    "广东", "海南", "四川", "贵州", "云南", "陕西", "甘肃", "青海",
+    "内蒙古", "广西", "西藏", "宁夏", "新疆",
+)
+_PROVINCE_PATTERN = "|".join(_CN_PROVINCES)
+_EXAM_SUBJECT_PATTERN = (
+    r"思想政治|理科综合|文科综合|生物学|语文|数学|英语|外语|物理|化学|生物|政治|历史|地理"
+)
+_OFFICIAL_GAOKAO_TITLE = re.compile(
+    rf"^[（(【\[]*(?P<region>{_PROVINCE_PATTERN})(?:省|市|(?:壮族|回族|维吾尔)?自治区)?"
+    r"(?P<year>(?:19|20)\d{2})(?:年)?"
+    r"普通高等学校(?:招生全国统一考试|招生统一考试|统一招生考试)"
+    rf"(?P<subject>{_EXAM_SUBJECT_PATTERN})"
+    r"(?:试卷|试题)"
+    r"(?:[·•,，、:：\-]*[（(【\[]?(?:第)?(?P<number>[1-9]\d?)(?:题|[.．])?"
+    r"[）)】\]]?)?"
+    r"[）)】\]]*$"
+)
 _REAL_EXAM = re.compile(
     r"(?:高考|中考|学考|学业水平|普通高等学校招生全国统一考试).{0,12}(?:真题|原卷|试题)"
     r"|(?:历年|全国|各省).{0,6}真题"
@@ -22,9 +42,7 @@ _REAL_EXAM = re.compile(
     r"Computer Science|Statistics|Microeconomics|Macroeconomics|Psychology)"
     r".{0,40}\b(?:19|20)\d{2}\b"
     r"|\b(?:IB|A[- ]?Level|SAT|ACT)\b.{0,40}\b(?:19|20)\d{2}\b"
-    r"|(?:19|20)\d{2}\s*年?\s*(?:全国|新课标|新高考|北京|上海|天津|重庆|江苏|浙江|"
-    r"山东|广东|河北|河南|湖北|湖南|安徽|福建|江西|四川|陕西|山西|辽宁|吉林|"
-    r"黑龙江|内蒙古|广西|贵州|云南|甘肃|青海|宁夏|新疆|海南|西藏)\s*"
+    rf"|(?:19|20)\d{{2}}\s*年?\s*(?:全国|新课标|新高考|{_PROVINCE_PATTERN})\s*"
     r"(?:甲卷|乙卷|丙卷|卷|高考|统考|真题)",
     re.IGNORECASE,
 )
@@ -46,13 +64,31 @@ def _plain(value: str, limit: int | None = None) -> str:
     return text[:limit] if limit else text
 
 
+def parse_official_gaokao_title(value: str) -> dict | None:
+    """Parse a province-first full official high-school entrance exam title."""
+
+    text = re.sub(r"\s+", "", _plain(value))
+    if not text:
+        return None
+    match = _OFFICIAL_GAOKAO_TITLE.fullmatch(text)
+    if not match:
+        return None
+    number = match.group("number")
+    return {
+        "region": match.group("region"),
+        "year": int(match.group("year")),
+        "subject": match.group("subject"),
+        "number": int(number) if number else None,
+    }
+
+
 def classify_text(value: str) -> str:
     text = _plain(value)
     if not text:
         return UNKNOWN
     if _PRACTICE.search(text) and not _EXPLICIT_REAL.search(text):
         return PRACTICE
-    if _REAL_EXAM.search(text):
+    if _REAL_EXAM.search(text) or parse_official_gaokao_title(text) is not None:
         return REAL_EXAM
     if _PRACTICE.search(text):
         return PRACTICE

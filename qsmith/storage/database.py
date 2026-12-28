@@ -152,6 +152,8 @@ class Question(Base):
                         name="ck_questions_display_order_positive"),
         CheckConstraint("complexity_tier IS NULL OR (complexity_tier >= 1 AND complexity_tier <= 4)",
                         name="ck_questions_complexity_tier_range"),
+        CheckConstraint("solution_style IS NULL OR solution_style IN ('standard', 'variation', 'unconventional')",
+                        name="ck_questions_solution_style_values"),
     )
 
     id = Column(Integer, primary_key=True, index=True)
@@ -173,6 +175,8 @@ class Question(Base):
     complexity_source = Column(String(20), nullable=False, default="unknown", server_default="unknown")
     _complexity_rubric_json = Column(Text, nullable=False, default="{}", server_default="{}", name="complexity_rubric_json")
     _pedagogical_roles_json = Column(Text, nullable=False, default="[]", server_default="[]", name="pedagogical_roles_json")
+    _training_goals_json = Column(Text, nullable=False, default="[]", server_default="[]", name="training_goals_json")
+    solution_style = Column(String(24), nullable=True, index=True)
     source = Column(String(200), default="")  # 来源
     exam_type = Column(
         String(20), nullable=False, default="unknown", server_default="unknown"
@@ -304,6 +308,20 @@ class Question(Base):
         )
 
     @property
+    def training_goals(self):
+        from qsmith.questions.complexity import normalize_training_goals
+        try:
+            return normalize_training_goals(self._training_goals_json or "[]")
+        except ValueError:
+            return []
+
+    @training_goals.setter
+    def training_goals(self, value):
+        from qsmith.questions.complexity import normalize_training_goals
+        self._training_goals_json = json.dumps(normalize_training_goals(value), ensure_ascii=False)
+
+
+    @property
     def display_image_paths(self):
         """Return ordinary figures, hiding AI references and review-only images."""
 
@@ -339,6 +357,8 @@ class Question(Base):
             "complexity_source": self.complexity_source or "unknown",
             "complexity_rubric": self.complexity_rubric,
             "pedagogical_roles": self.pedagogical_roles,
+            "training_goals": self.training_goals,
+            "solution_style": self.solution_style,
             "source": self.source,
             "exam_type": self.exam_type or "unknown",
             "answer_markdown": self.answer_markdown,
@@ -381,6 +401,8 @@ class Question(Base):
             "complexity_source": self.complexity_source or "unknown",
             "complexity_rubric": self.complexity_rubric,
             "pedagogical_roles": self.pedagogical_roles,
+            "training_goals": self.training_goals,
+            "solution_style": self.solution_style,
             "source": self.source,
             "exam_type": self.exam_type or "unknown",
             "has_answer": bool((self.answer_markdown or "").strip()),

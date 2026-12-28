@@ -13,6 +13,7 @@ import re
 from sqlalchemy import and_, func, or_
 
 from qsmith.storage.database import KnowledgePoint, Question, QuestionKnowledgePoint
+from qsmith.questions.exam_type import parse_official_gaokao_title
 from qsmith.questions.source_comments import strip_source_attribution_comment
 
 
@@ -54,11 +55,11 @@ _TYPE_WORDS = {
     "fill_in_blank": ("填空",), "detailed_answer": ("解答",),
 }
 _EXAM_NOISE = re.compile(r"模拟|一模|二模|三模|联考|适应|预测|改编|原创|讲义|专题|复习|选编|汇编|精选|链接|练习|月考|期中|期末|押题|备考|练考|训练")
-_PROVINCES = "北京|天津|上海|浙江|江苏|山东|海南"
+_PROVINCES = "北京|天津|上海|重庆|浙江|江苏|山东|海南"
 _EXAM_NAME = re.compile(
-    rf"^(?:(?:高考真题|高考|数学)[:：·•,，、-]*)?"
-    rf"(?P<name>(?:(?:全国|新课标|新高考)(?P<volume>[一二三123ⅠⅡⅢIVI]+)卷|(?:{_PROVINCES})(?:高考)?(?:数学)?卷?))"
-    r"(?P<track>[（(]?[文理](?:科)?[）)]?)?(?:数学)?(?:高考真题|高考|真题)?$"
+    rf"^(?:(?:高考真题|高考|数学|物理)[:：·•,，、-]*)?"
+    rf"(?P<name>(?:(?:全国|新课标|新高考)(?P<volume>[一二三123ⅠⅡⅢIVI]+)卷|(?:{_PROVINCES})(?:高考)?(?:数学|物理)?卷?))"
+    r"(?P<track>[（(]?[文理](?:科)?[）)]?)?(?:数学|物理)?(?:高考真题|高考|真题)?$"
 )
 
 
@@ -266,9 +267,22 @@ def parse_selection_request(payload, *, max_count=30):
 
 
 def parse_gaokao_source(source, current_year=None):
-    """Recognize compact whole-paper labels; never mine a lecture's citations."""
+    """Recognize compact or formal whole-paper labels; never mine citations."""
     if not isinstance(source, str) or not source.strip() or len(source) > 100 or _EXAM_NOISE.search(source):
         return None
+    official = parse_official_gaokao_title(source)
+    if official is not None:
+        year = official["year"]
+        if current_year is not None and year > current_year:
+            return None
+        region = official["region"]
+        subject = official["subject"]
+        series = region if subject == "数学" else f"{region}{subject}"
+        return {
+            "key": f"{year}:{series}", "series": series,
+            "title": f"{year}年{region}{subject}卷", "year": year,
+            "number": official["number"],
+        }
     text = re.sub(r"\s+", "", source).strip("（()）[]【】")
     year_match = re.match(r"^(20\d{2})(?:年)?[·•,，、:：-]*", text)
     if not year_match:
@@ -308,7 +322,8 @@ def _reference_profiles(db, course_id=None):
     if course_id is not None:
         query = query.filter(Question.course_id == course_id)
     rows = (query
-            .filter(Question.source.like("20%"), Question.source.contains("卷"), func.length(Question.source) <= 100)
+            .filter(or_(Question.source.like("20%"), Question.source.contains("普通高等学校")),
+                    Question.source.contains("卷"), func.length(Question.source) <= 100)
             .order_by(Question.source.desc(), Question.id.desc()).limit(MAX_REFERENCE_ROWS).all())
     groups = {}
     for row in rows:

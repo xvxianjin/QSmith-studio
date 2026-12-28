@@ -30,7 +30,7 @@ function getEditorSubKnowledge() { return currentSubKnowledge; }
 function editorSubKnowledgeVersionSnapshot() { return currentSubKnowledge.length ? {v1: currentSubKnowledge} : {}; }
 const values = {
   editContent: '题干', editAnswerMarkdown: '', editReview: '',
-  editQType: 'single_choice', editDifficulty: 'medium', editSource: '',
+  editQType: 'single_choice', editDifficulty: '2', editSource: '',
   editCompulsory: '必修第一册', editChapter: '磁场', editKnowledge: '',
   editRelatedQuestion: '', editTags: ''
 };

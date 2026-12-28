@@ -125,6 +125,8 @@ def test_compact_teaching_suggestions_use_catalog_and_evidence_without_legacy_di
                                    "synthesis_span": 0, "condition_opacity": 0, "basis": "stem_only"},
         "additional_paths": [{"compulsory": "册", "chapter": "集合", "knowledge": ""}],
         "pedagogical_roles": ["synthesis", "synthesis", "other"],
+        "training_goals": ["combined", "concept", "invalid"],
+        "solution_style": "standard",
         "tags": ["定义域"],
         "facets": [{"facet_type": "core", "content": "定义域", "evidence_source": "content",
                     "evidence_quote": "函数的定义域"}],
@@ -137,6 +139,8 @@ def test_compact_teaching_suggestions_use_catalog_and_evidence_without_legacy_di
     assert metadata["complexity_tier"] == 3 and metadata["complexity_source"] == "rubric_ai"
     assert metadata["sub_knowledge"] == teaching["additional_paths"]
     assert metadata["pedagogical_roles"] == ["synthesis"]
+    assert metadata["training_goals"] == ["concept", "combined"]
+    assert metadata["solution_style"] == "standard"
     assert metadata["facets"][0]["content"] == "定义域" and metadata["tags"] == "定义域"
     records[0]["question"]["content"] = "如图，判断函数的定义域。"
     accepted, _ = _parse_rows(rows, records, curriculum, [])

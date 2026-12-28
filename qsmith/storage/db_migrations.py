@@ -20,7 +20,7 @@ from qsmith.paths import SCHEMA_SNAPSHOT_DIR
 from qsmith.curriculum.sub_knowledge import normalize_sub_knowledge
 
 
-LATEST_SCHEMA_VERSION = 20
+LATEST_SCHEMA_VERSION = 21
 LEGACY_REQUIRED_TABLES = {
     "questions",
     "question_curriculums",
@@ -925,6 +925,48 @@ def _validate_profile_schema_v20(connection) -> None:
         raise RuntimeError("全文索引表 question_fts 缺失")
 
 
+def _ensure_training_classification_schema_v21(connection) -> dict[str, int]:
+    """Add independent training-goal and solution-style fields to questions."""
+    columns = {
+        row[1] for row in connection.exec_driver_sql('PRAGMA table_info("questions")').fetchall()
+    }
+    additions = {
+        "training_goals_json": "TEXT NOT NULL DEFAULT '[]'",
+        "solution_style": "VARCHAR(24) CHECK(solution_style IS NULL OR "
+                          "solution_style IN ('standard', 'variation', 'unconventional'))",
+    }
+    stats = {}
+    for column, definition in additions.items():
+        added = column not in columns
+        if added:
+            connection.exec_driver_sql(f"ALTER TABLE questions ADD COLUMN {column} {definition}")
+        stats[f"added_questions_{column}"] = int(added)
+    connection.exec_driver_sql(
+        "CREATE INDEX IF NOT EXISTS ix_questions_solution_style ON questions (solution_style)"
+    )
+    _validate_training_classification_schema_v21(connection)
+    return stats
+
+
+def _validate_training_classification_schema_v21(connection) -> None:
+    columns = {
+        row[1]: row for row in connection.exec_driver_sql('PRAGMA table_info("questions")').fetchall()
+    }
+    if "training_goals_json" not in columns or "solution_style" not in columns:
+        raise RuntimeError("题目表缺少 v21 训练分类字段")
+    invalid = connection.exec_driver_sql(
+        "SELECT id FROM questions WHERE solution_style IS NOT NULL AND "
+        "solution_style NOT IN ('standard', 'variation', 'unconventional') LIMIT 1"
+    ).first()
+    if invalid:
+        raise RuntimeError("questions.solution_style 包含无效值")
+    index_names = {
+        row[1] for row in connection.exec_driver_sql('PRAGMA index_list("questions")').fetchall()
+    }
+    if "ix_questions_solution_style" not in index_names:
+        raise RuntimeError("questions.solution_style 索引缺失")
+
+
 def _ensure_document_import_receipts(connection) -> dict[str, int]:
     from qsmith.storage.database import DocumentImportReceipt
     missing = DocumentImportReceipt.__tablename__ not in set(inspect(connection).get_table_names())
@@ -1347,6 +1389,7 @@ def _rebuild_relationship_tables(engine: Engine) -> dict[str, int]:
 
             annotation_stats = _ensure_annotation_schema(connection)
             profile_stats = _ensure_profile_schema_v20(connection)
+            training_stats = _ensure_training_classification_schema_v21(connection)
             connection.exec_driver_sql(f"PRAGMA user_version={LATEST_SCHEMA_VERSION}")
             connection.exec_driver_sql("COMMIT")
             transaction_started = False
@@ -1363,6 +1406,7 @@ def _rebuild_relationship_tables(engine: Engine) -> dict[str, int]:
                 **question_reference_stats,
                 **annotation_stats,
                 **profile_stats,
+                **training_stats,
                 **question_order_stats,
             }
         except Exception:
@@ -1402,6 +1446,7 @@ def _upgrade_derived_schema(engine: Engine) -> dict[str, int]:
             _validate_course_schema(connection)
             stats.update(_ensure_annotation_schema(connection))
             stats.update(_ensure_profile_schema_v20(connection))
+            stats.update(_ensure_training_classification_schema_v21(connection))
             connection.exec_driver_sql(f"PRAGMA user_version={LATEST_SCHEMA_VERSION}")
             connection.exec_driver_sql("COMMIT")
             transaction_started = False
@@ -1481,6 +1526,7 @@ def _upgrade_v6_or_v7_fingerprint_schema(
             _validate_course_schema(connection)
             annotation_stats = _ensure_annotation_schema(connection)
             profile_stats = _ensure_profile_schema_v20(connection)
+            training_stats = _ensure_training_classification_schema_v21(connection)
             connection.exec_driver_sql(f"PRAGMA user_version={LATEST_SCHEMA_VERSION}")
             connection.exec_driver_sql("COMMIT")
             transaction_started = False
@@ -1496,6 +1542,7 @@ def _upgrade_v6_or_v7_fingerprint_schema(
                 **question_reference_stats,
                 **annotation_stats,
                 **profile_stats,
+                **training_stats,
                 **question_order_stats,
             }
         except Exception:
@@ -1534,6 +1581,7 @@ def migrate_database(
             _validate_question_order_schema(connection)
             _validate_annotation_schema(connection)
             _validate_profile_schema_v20(connection)
+            _validate_training_classification_schema_v21(connection)
         return {"from_version": current, "to_version": current, "backup": None}
 
     if not table_names:

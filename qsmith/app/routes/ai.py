@@ -239,7 +239,7 @@ def ai_classify(content: str=_core.Form(...), answer_markdown: str=_core.Form(''
                 system_instructions += build_classification_image_evidence_rule()
         from qsmith.ai.teaching_metadata import TEACHING_RULE, teaching_suggestions
         system_instructions += TEACHING_RULE + (
-            "在原 JSON 顶层追加 teaching 对象，内部只输出 pedagogical_roles、tags、complexity_rubric_json。"
+            "在原 JSON 顶层追加 teaching 对象，内部只输出 training_goals、solution_style、tags、complexity_rubric_json。"
             "其余字段遵循原顶层协议。"
         )
         started = _core.time.monotonic()
@@ -317,7 +317,7 @@ def ai_classify(content: str=_core.Form(...), answer_markdown: str=_core.Form(''
                 item['message'] for item in annotation['annotation_diagnostics']
             ]
         extra = teaching_suggestions(result.get('teaching'), question_input, image_status=image_evidence_status)
-        for field in ('pedagogical_roles', 'tags'):
+        for field in ('training_goals', 'solution_style', 'pedagogical_roles', 'tags'):
             if field in extra:
                 response_payload[field] = extra[field]
         if physics_annotation and extra.get('complexity_tier'):

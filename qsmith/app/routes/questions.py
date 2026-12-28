@@ -14,7 +14,7 @@ router = APIRouter()
 __all__ = ['list_questions', 'questions_inventory', 'check_question_duplicates', 'batch_delete_questions', 'list_association_candidates', 'get_question', 'create_question', 'update_question', 'update_question_figure_align', 'update_question_figure_layout', 'update_question_image_layouts', 'get_associated_questions', 'associate_questions_endpoint', 'remove_association', 'delete_question', 'get_db_stats', 'list_categories', 'list_question_topics']
 
 @router.get('/api/questions')
-def list_questions(course_id: str='cn_hs_math', curriculum_id: _core.Optional[str]=None, q: str=None, search: str=None, search_rule: _core.Optional[_core.List[str]]=_core.Query(None), compulsory: str=None, category_compulsory: str=None, chapter: str=None, category_chapter: str=None, knowledge: str=None, category_knowledge: str=None, include_sub_knowledge: bool=False, sub_knowledge: _core.Optional[_core.List[str]]=_core.Query(None), sub_knowledge_mode: str='any', knowledge_point_codes: _core.Optional[_core.List[str]]=_core.Query(None), knowledge_point_mode: str='any', knowledge_point_role: str='main', knowledge_point_status: str='all', knowledge_point_unlabeled: bool=False, qtype: str=None, question_type: str=None, difficulty: str=None, complexity_tiers: _core.Optional[_core.List[str]]=_core.Query(None), roles: _core.Optional[_core.List[str]]=_core.Query(None), roles_mode: str='any', source_tiers: _core.Optional[_core.List[str]]=_core.Query(None), source_exam_kinds: _core.Optional[_core.List[str]]=_core.Query(None), source_slot_band: str=None, exclude_adapted: bool=False, topic_ids: _core.Optional[_core.List[str]]=_core.Query(None), exam_type: str=None, source: str=None, topic: str=None, workflow: str=None, page: _core.Optional[int]=None, page_size: int=20, sort: str='desc', db: _core.Session=_core.Depends(_core.get_db)):
+def list_questions(course_id: str='cn_hs_math', curriculum_id: _core.Optional[str]=None, q: str=None, search: str=None, search_rule: _core.Optional[_core.List[str]]=_core.Query(None), compulsory: str=None, category_compulsory: str=None, chapter: str=None, category_chapter: str=None, knowledge: str=None, category_knowledge: str=None, include_sub_knowledge: bool=False, sub_knowledge: _core.Optional[_core.List[str]]=_core.Query(None), sub_knowledge_mode: str='any', knowledge_point_codes: _core.Optional[_core.List[str]]=_core.Query(None), knowledge_point_mode: str='any', knowledge_point_role: str='main', knowledge_point_status: str='all', knowledge_point_unlabeled: bool=False, qtype: str=None, question_type: str=None, difficulty: str=None, complexity_tiers: _core.Optional[_core.List[str]]=_core.Query(None), roles: _core.Optional[_core.List[str]]=_core.Query(None), roles_mode: str='any', training_goals: _core.Optional[_core.List[str]]=_core.Query(None), training_goals_mode: str='any', solution_style: str=None, source_tiers: _core.Optional[_core.List[str]]=_core.Query(None), source_exam_kinds: _core.Optional[_core.List[str]]=_core.Query(None), source_slot_band: str=None, exclude_adapted: bool=False, topic_ids: _core.Optional[_core.List[str]]=_core.Query(None), exam_type: str=None, source: str=None, topic: str=None, workflow: str=None, page: _core.Optional[int]=None, page_size: int=20, sort: str='desc', db: _core.Session=_core.Depends(_core.get_db)):
     search_q = q or search
     comp_val = compulsory or category_compulsory
     chap_val = chapter or category_chapter
@@ -65,20 +65,28 @@ def list_questions(course_id: str='cn_hs_math', curriculum_id: _core.Optional[st
             query = query.filter(_core.Question.exam_type == raw_exam_type)
         if source:
             query = query.filter(_core.Question.source.like(f'%{source}%'))
+        def _split_multi(vals):
+            out = []
+            for raw in vals or []:
+                for token in str(raw).split(','):
+                    token = token.strip()
+                    if token and token not in out:
+                        out.append(token)
+            return out
+        if training_goals or solution_style:
+            from qsmith.questions.question_queries import training_conditions
+            try:
+                query = query.filter(*training_conditions(
+                    _split_multi(training_goals), training_goals_mode, solution_style,
+                ))
+            except ValueError as exc:
+                raise _core.HTTPException(status_code=400, detail=str(exc)) from exc
         has_derived_filters = any((complexity_tiers, roles, source_tiers, source_exam_kinds, source_slot_band, exclude_adapted, topic_ids))
         if has_derived_filters:
             from sqlalchemy import exists, or_, and_
             from qsmith.storage.database import QuestionDerivedProfile, QuestionDerivedTopic
             from qsmith.questions.question_queries import teaching_conditions
             from qsmith.questions.source_profile import SOURCE_EXAM_KINDS, SOURCE_SLOT_BANDS, SOURCE_TIERS
-            def _split_multi(vals):
-                out = []
-                for raw in vals or []:
-                    for token in str(raw).split(','):
-                        token = token.strip()
-                        if token and token not in out:
-                            out.append(token)
-                return out
             prof_conds = [QuestionDerivedProfile.question_id == _core.Question.id]
             try:
                 prof_conds.extend(teaching_conditions(_split_multi(complexity_tiers), _split_multi(roles), roles_mode))
@@ -409,6 +417,9 @@ def questions_inventory(
     complexity_tiers: _core.Optional[_core.List[str]]=_core.Query(None),
     roles: _core.Optional[_core.List[str]]=_core.Query(None),
     roles_mode: str='any',
+    training_goals: _core.Optional[_core.List[str]]=_core.Query(None),
+    training_goals_mode: str='any',
+    solution_style: str='',
     source_tiers: _core.Optional[_core.List[str]]=_core.Query(None),
     source_exam_kinds: _core.Optional[_core.List[str]]=_core.Query(None),
     source_slot_band: str='',
@@ -435,6 +446,9 @@ def questions_inventory(
                 'complexity_tiers': complexity_tiers,
                 'roles': roles,
                 'roles_mode': roles_mode,
+                'training_goals': training_goals,
+                'training_goals_mode': training_goals_mode,
+                'solution_style': solution_style,
                 'source_tiers': source_tiers,
                 'source_exam_kinds': source_exam_kinds,
                 'source_slot_band': source_slot_band,
@@ -472,7 +486,7 @@ def get_question(question_id: int, course_id: str='cn_hs_math', curriculum_id: _
 @_core.serialize_asset_lifecycle
 @_core.serialize_curriculum_write
 @_core.project_import_guard(lambda: _core.DOCUMENT_PROJECTS)
-def create_question(background_tasks: _core.BackgroundTasks, course_id: str=_core.Form('cn_hs_math'), curriculum_id: _core.Optional[str]=_core.Form(None), content: str=_core.Form(...), question_type: str=_core.Form(...), category_compulsory: str=_core.Form(''), category_chapter: str=_core.Form(''), category_knowledge: str=_core.Form(''), sub_knowledge: str=_core.Form('[]'), knowledge_points: _core.Optional[str]=_core.Form(None), facets: _core.Optional[str]=_core.Form(None), expected_version_code: _core.Optional[str]=_core.Form(None), difficulty: str=_core.Form(''), complexity_tier: _core.Optional[str]=_core.Form(None), complexity_source: _core.Optional[str]=_core.Form(None), complexity_rubric_json: _core.Optional[str]=_core.Form(None), pedagogical_roles: _core.Optional[str]=_core.Form(None), exam_type: str=_core.Form('unknown'), source: str=_core.Form(''), answer_markdown: str=_core.Form(''), review: str=_core.Form(''), tikz_code: str=_core.Form(''), content_tikz_assets: _core.Optional[str]=_core.Form(None), tikz_reference_image_path: str=_core.Form(''), answer_tikz_assets: str=_core.Form('[]'), figure_align: str=_core.Form('right'), figure_align_custom: bool=_core.Form(False), figure_size: str=_core.Form('auto'), image_layouts: str=_core.Form('{}'), tags: str=_core.Form(''), related_question_id: str=_core.Form(''), image_paths: str=_core.Form('[]'), duplicate_snapshot_hash: str=_core.Form(''), duplicate_override: str=_core.Form(''), import_project_id: str=_core.Form(''), import_card_id: str=_core.Form(''), import_draft_revision: _core.Optional[int]=_core.Form(None), db: _core.Session=_core.Depends(_core.get_db)):
+def create_question(background_tasks: _core.BackgroundTasks, course_id: str=_core.Form('cn_hs_math'), curriculum_id: _core.Optional[str]=_core.Form(None), content: str=_core.Form(...), question_type: str=_core.Form(...), category_compulsory: str=_core.Form(''), category_chapter: str=_core.Form(''), category_knowledge: str=_core.Form(''), sub_knowledge: str=_core.Form('[]'), knowledge_points: _core.Optional[str]=_core.Form(None), facets: _core.Optional[str]=_core.Form(None), expected_version_code: _core.Optional[str]=_core.Form(None), difficulty: str=_core.Form(''), complexity_tier: _core.Optional[str]=_core.Form(None), complexity_source: _core.Optional[str]=_core.Form(None), complexity_rubric_json: _core.Optional[str]=_core.Form(None), pedagogical_roles: _core.Optional[str]=_core.Form(None), training_goals: _core.Optional[str]=_core.Form(None), solution_style: _core.Optional[str]=_core.Form(None), exam_type: str=_core.Form('unknown'), source: str=_core.Form(''), answer_markdown: str=_core.Form(''), review: str=_core.Form(''), tikz_code: str=_core.Form(''), content_tikz_assets: _core.Optional[str]=_core.Form(None), tikz_reference_image_path: str=_core.Form(''), answer_tikz_assets: str=_core.Form('[]'), figure_align: str=_core.Form('right'), figure_align_custom: bool=_core.Form(False), figure_size: str=_core.Form('auto'), image_layouts: str=_core.Form('{}'), tags: str=_core.Form(''), related_question_id: str=_core.Form(''), image_paths: str=_core.Form('[]'), duplicate_snapshot_hash: str=_core.Form(''), duplicate_override: str=_core.Form(''), import_project_id: str=_core.Form(''), import_card_id: str=_core.Form(''), import_draft_revision: _core.Optional[int]=_core.Form(None), db: _core.Session=_core.Depends(_core.get_db)):
     course = _core.require_question_course(course_id)
     curriculum_id = _core.require_course_curriculum_version(expected_version_code, course, curriculum_id)
     _, course_tree = _core.course_curriculum_tree(course, curriculum_id)
@@ -487,7 +501,7 @@ def create_question(background_tasks: _core.BackgroundTasks, course_id: str=_cor
     try:
         from qsmith.questions.question_search import normalize_question_topics
         tags = normalize_question_topics(tags)
-        project_digest, existing_question_id = _core.prepare_project_import(db, _core.DOCUMENT_PROJECTS, import_project_id, import_card_id, import_draft_revision, {'content': content, 'answer_markdown': answer_markdown, 'question_type': question_type, 'difficulty': difficulty, 'complexity_tier': complexity_tier, 'complexity_source': complexity_source, 'complexity_rubric_json': complexity_rubric_json, 'pedagogical_roles': pedagogical_roles, 'facets': facets, 'source': source, 'review': review, 'image_paths': image_paths, 'category_compulsory': category_compulsory, 'category_chapter': category_chapter, 'category_knowledge': category_knowledge, 'tikz_code': tikz_code, 'tikz_reference_image_path': tikz_reference_image_path, 'content_tikz_assets': content_tikz_assets, 'answer_tikz_assets': answer_tikz_assets, 'figure_align': figure_align, 'figure_size': figure_size, 'figure_align_custom': figure_align_custom, 'image_layouts': image_layouts, 'tags': tags, 'related_question_id': related_question_id, 'sub_knowledge': sub_knowledge, 'knowledge_points': knowledge_points, 'course_id': course['id'], 'curriculum_id': curriculum_id})
+        project_digest, existing_question_id = _core.prepare_project_import(db, _core.DOCUMENT_PROJECTS, import_project_id, import_card_id, import_draft_revision, {'content': content, 'answer_markdown': answer_markdown, 'question_type': question_type, 'difficulty': difficulty, 'complexity_tier': complexity_tier, 'complexity_source': complexity_source, 'complexity_rubric_json': complexity_rubric_json, 'pedagogical_roles': pedagogical_roles, 'training_goals': training_goals, 'solution_style': solution_style, 'facets': facets, 'source': source, 'review': review, 'image_paths': image_paths, 'category_compulsory': category_compulsory, 'category_chapter': category_chapter, 'category_knowledge': category_knowledge, 'tikz_code': tikz_code, 'tikz_reference_image_path': tikz_reference_image_path, 'content_tikz_assets': content_tikz_assets, 'answer_tikz_assets': answer_tikz_assets, 'figure_align': figure_align, 'figure_size': figure_size, 'figure_align_custom': figure_align_custom, 'image_layouts': image_layouts, 'tags': tags, 'related_question_id': related_question_id, 'sub_knowledge': sub_knowledge, 'knowledge_points': knowledge_points, 'course_id': course['id'], 'curriculum_id': curriculum_id})
         if existing_question_id is not None:
             return _core.committed_question_response(db, db.get(_core.Question, existing_question_id), existing_question_id, operation='project_import_replay')
         parsed_sub_knowledge = _core.normalize_course_sub_knowledge(
@@ -524,7 +538,7 @@ def create_question(background_tasks: _core.BackgroundTasks, course_id: str=_cor
         content, answer_markdown, parsed_img_paths, parsed_tikz_code, parsed_tikz_reference_image_path, parsed_content_tikz_assets, parsed_answer_tikz_assets = _core.prepare_question_assets(content, answer_markdown, image_paths, content_tikz_assets, tikz_reference_image_path, answer_tikz_assets, tikz_code, review=review, promotion_log=asset_promotions, path_map=asset_path_map)
         review = _core.rewrite_question_asset_paths(review, asset_path_map)
         db_question = _core.Question(subject=course['subject'], course_id=course['id'], content=content, question_type=question_type, category_compulsory=category_compulsory, category_chapter=category_chapter, category_knowledge=category_knowledge, difficulty=difficulty, source=source, exam_type=exam_type, answer_markdown=answer_markdown, review=review, tikz_code=parsed_tikz_code, tikz_reference_image_path=parsed_tikz_reference_image_path, figure_align=figure_align if figure_align in _core.FIGURE_ALIGN_VALUES else 'right', figure_align_custom=bool(figure_align_custom), figure_size=figure_size, tags=tags)
-        from qsmith.questions.complexity import compute_complexity_tier, normalize_complexity_source, normalize_complexity_tier, normalize_pedagogical_roles, normalize_rubric
+        from qsmith.questions.complexity import compute_complexity_tier, normalize_complexity_source, normalize_complexity_tier, normalize_pedagogical_roles, normalize_rubric, normalize_solution_style, normalize_training_goals
         parsed_facets = _core.json.loads(facets) if facets else []
         if not isinstance(parsed_facets, list):
             raise ValueError('教学标注必须是数组')
@@ -550,6 +564,10 @@ def create_question(background_tasks: _core.BackgroundTasks, course_id: str=_cor
                 db_question.complexity_rubric = normalize_rubric(complexity_rubric_json)
         if pedagogical_roles is not None:
             db_question.pedagogical_roles = normalize_pedagogical_roles(pedagogical_roles, course_id=course['id'])
+        if training_goals is not None:
+            db_question.training_goals = normalize_training_goals(training_goals)
+        if solution_style is not None:
+            db_question.solution_style = normalize_solution_style(solution_style)
         db_question.image_layouts = _core.rewrite_image_layout_paths(image_layouts, asset_path_map)
         db_question.image_paths = parsed_img_paths
         db_question.content_tikz_assets = parsed_content_tikz_assets
@@ -622,7 +640,7 @@ def create_question(background_tasks: _core.BackgroundTasks, course_id: str=_cor
 @router.put('/api/questions/{question_id}')
 @_core.serialize_asset_lifecycle
 @_core.serialize_curriculum_write
-def update_question(question_id: int, background_tasks: _core.BackgroundTasks, course_id: _core.Optional[str]=_core.Form(None), curriculum_id: _core.Optional[str]=_core.Form(None), content: str=_core.Form(...), question_type: str=_core.Form(...), category_compulsory: str=_core.Form(''), category_chapter: str=_core.Form(''), category_knowledge: str=_core.Form(''), sub_knowledge: _core.Optional[str]=_core.Form(None), knowledge_points: _core.Optional[str]=_core.Form(None), facets: _core.Optional[str]=_core.Form(None), expected_version_code: _core.Optional[str]=_core.Form(None), difficulty: _core.Optional[str]=_core.Form(None), complexity_tier: _core.Optional[str]=_core.Form(None), complexity_source: _core.Optional[str]=_core.Form(None), complexity_rubric_json: _core.Optional[str]=_core.Form(None), pedagogical_roles: _core.Optional[str]=_core.Form(None), exam_type: _core.Optional[str]=_core.Form(None), source: str=_core.Form(''), answer_markdown: str=_core.Form(''), review: str=_core.Form(''), tikz_code: str=_core.Form(''), content_tikz_assets: _core.Optional[str]=_core.Form(None), tikz_reference_image_path: str=_core.Form(''), answer_tikz_assets: str=_core.Form('[]'), figure_align: str=_core.Form('right'), figure_align_custom: _core.Optional[bool]=_core.Form(None), figure_size: _core.Optional[str]=_core.Form(None), image_layouts: _core.Optional[str]=_core.Form(None), tags: str=_core.Form(''), related_question_id: str=_core.Form(''), image_paths: str=_core.Form('[]'), duplicate_snapshot_hash: str=_core.Form(''), duplicate_override: str=_core.Form(''), db: _core.Session=_core.Depends(_core.get_db)):
+def update_question(question_id: int, background_tasks: _core.BackgroundTasks, course_id: _core.Optional[str]=_core.Form(None), curriculum_id: _core.Optional[str]=_core.Form(None), content: str=_core.Form(...), question_type: str=_core.Form(...), category_compulsory: str=_core.Form(''), category_chapter: str=_core.Form(''), category_knowledge: str=_core.Form(''), sub_knowledge: _core.Optional[str]=_core.Form(None), knowledge_points: _core.Optional[str]=_core.Form(None), facets: _core.Optional[str]=_core.Form(None), expected_version_code: _core.Optional[str]=_core.Form(None), difficulty: _core.Optional[str]=_core.Form(None), complexity_tier: _core.Optional[str]=_core.Form(None), complexity_source: _core.Optional[str]=_core.Form(None), complexity_rubric_json: _core.Optional[str]=_core.Form(None), pedagogical_roles: _core.Optional[str]=_core.Form(None), training_goals: _core.Optional[str]=_core.Form(None), solution_style: _core.Optional[str]=_core.Form(None), exam_type: _core.Optional[str]=_core.Form(None), source: str=_core.Form(''), answer_markdown: str=_core.Form(''), review: str=_core.Form(''), tikz_code: str=_core.Form(''), content_tikz_assets: _core.Optional[str]=_core.Form(None), tikz_reference_image_path: str=_core.Form(''), answer_tikz_assets: str=_core.Form('[]'), figure_align: str=_core.Form('right'), figure_align_custom: _core.Optional[bool]=_core.Form(None), figure_size: _core.Optional[str]=_core.Form(None), image_layouts: _core.Optional[str]=_core.Form(None), tags: str=_core.Form(''), related_question_id: str=_core.Form(''), image_paths: str=_core.Form('[]'), duplicate_snapshot_hash: str=_core.Form(''), duplicate_override: str=_core.Form(''), db: _core.Session=_core.Depends(_core.get_db)):
     db_question = db.query(_core.Question).filter(_core.Question.id == question_id).first()
     if not db_question:
         raise _core.HTTPException(status_code=404, detail='未找到对应的题目')
@@ -689,7 +707,7 @@ def update_question(question_id: int, background_tasks: _core.BackgroundTasks, c
         db_question.category_knowledge = category_knowledge
         if difficulty is not None:
             db_question.difficulty = difficulty
-        from qsmith.questions.complexity import compute_complexity_tier, normalize_complexity_source, normalize_complexity_tier, normalize_pedagogical_roles, normalize_rubric
+        from qsmith.questions.complexity import compute_complexity_tier, normalize_complexity_source, normalize_complexity_tier, normalize_pedagogical_roles, normalize_rubric, normalize_solution_style, normalize_training_goals
         incoming_source = normalize_complexity_source(complexity_source) if complexity_source is not None else None
         preserve_manual = db_question.complexity_source == 'manual' and incoming_source == 'rubric_ai'
         if not preserve_manual:
@@ -711,6 +729,10 @@ def update_question(question_id: int, background_tasks: _core.BackgroundTasks, c
                 db_question.complexity_rubric = rubric
         if pedagogical_roles is not None:
             db_question.pedagogical_roles = normalize_pedagogical_roles(pedagogical_roles, course_id=requested_course['id'])
+        if training_goals is not None:
+            db_question.training_goals = normalize_training_goals(training_goals)
+        if solution_style is not None:
+            db_question.solution_style = normalize_solution_style(solution_style)
         db_question.source = source
         if exam_type is not None:
             normalized_exam_type = _core.normalize_exam_type(exam_type)
@@ -984,7 +1006,7 @@ def get_db_stats(course_id: str='cn_hs_math', curriculum_id: _core.Optional[str]
         easy_error = scoped.filter(_core.Question.difficulty == 'easy_error').count()
         challenge = scoped.filter(_core.Question.difficulty == 'challenge').count()
         qiangji = scoped.filter(_core.Question.difficulty == 'qiangji').count()
-        from qsmith.questions.complexity import ROLE_BITS
+        from qsmith.questions.complexity import ROLE_BITS, SOLUTION_STYLES, TRAINING_GOALS, normalize_training_goals
         from qsmith.storage.database import QuestionDerivedProfile
         profiles = db.query(QuestionDerivedProfile).join(
             _core.Question, QuestionDerivedProfile.question_id == _core.Question.id
@@ -999,6 +1021,19 @@ def get_db_stats(course_id: str='cn_hs_math', curriculum_id: _core.Optional[str]
             for role, bit in ROLE_BITS.items():
                 if mask & bit:
                     role_counts[role] += 1
+        training_goal_counts = {goal: 0 for goal in TRAINING_GOALS}
+        solution_style_counts = {style: 0 for style in SOLUTION_STYLES}
+        for goals_raw, style in scoped.with_entities(
+            _core.Question._training_goals_json, _core.Question.solution_style
+        ):
+            try:
+                goals = normalize_training_goals(goals_raw or '[]')
+            except ValueError:
+                goals = []
+            for goal in goals:
+                training_goal_counts[goal] += 1
+            if style in solution_style_counts:
+                solution_style_counts[style] += 1
         workflow_rows = scoped.with_entities(
             _core.Question.category_compulsory,
             _core.Question.category_chapter,
@@ -1052,6 +1087,8 @@ def get_db_stats(course_id: str='cn_hs_math', curriculum_id: _core.Optional[str]
             'total_count': total,
             'tier_counts': tier_counts,
             'role_counts': role_counts,
+            'training_goal_counts': training_goal_counts,
+            'solution_style_counts': solution_style_counts,
             'normal_count': normal,
             'easy_error_count': easy_error,
             'challenge_count': challenge,

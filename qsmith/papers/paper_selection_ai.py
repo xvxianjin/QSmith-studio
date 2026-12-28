@@ -158,6 +158,8 @@ def candidate_prompt_items(questions, *, status_scope="all", version_code=None):
             "id": question.id, "question_type": question.question_type,
             "complexity_tier": getattr(question, "complexity_tier", None),
             "pedagogical_roles": getattr(question, "pedagogical_roles", []),
+            "training_goals": getattr(question, "training_goals", []),
+            "solution_style": getattr(question, "solution_style", None),
             "difficulty_label": question.difficulty, "usage_count": question.usage_count or 0,
             "source": (question.source or "")[:240],
             "exam_type": getattr(question, "exam_type", "") or "unknown",

@@ -11,7 +11,12 @@ from collections.abc import Mapping, Sequence
 import hashlib
 import re
 
-from qsmith.questions.complexity import COMPLEXITY_TIER_LABELS, mask_to_roles
+from qsmith.questions.complexity import (
+    COMPLEXITY_TIER_LABELS,
+    mask_to_roles,
+    normalize_solution_style,
+    normalize_training_goals,
+)
 from qsmith.questions.source_comments import strip_source_attribution_comment
 
 
@@ -81,6 +86,17 @@ def project_compact_card(
         if isinstance(derived_map.get("effective_roles"), list)
         else mask_to_roles(int(roles_mask or 0))
     )
+    try:
+        raw_goals = question_data.get("training_goals")
+        if raw_goals is None:
+            raw_goals = question_data.get("training_goals_json")
+        training_goals = normalize_training_goals(raw_goals)
+    except ValueError:
+        training_goals = []
+    try:
+        solution_style = normalize_solution_style(question_data.get("solution_style"))
+    except ValueError:
+        solution_style = None
     card = {
         "id": question_data.get("id"),
         "course_id": question_data.get("course_id") or "cn_hs_math",
@@ -109,6 +125,8 @@ def project_compact_card(
             "synthesis_span": derived_map.get("synthesis_span", 0),
         },
         "roles": roles,
+        "training_goals": training_goals,
+        "solution_style": solution_style,
         "provenance": {
             "source": _compact_text(question_data.get("source"), 120),
             "exam_type": question_data.get("exam_type") or "unknown",

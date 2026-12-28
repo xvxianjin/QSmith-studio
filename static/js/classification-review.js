@@ -1,11 +1,26 @@
 // Shared vocabulary and per-card controls for import, editing and retrieval.
 window.ClassificationReview = (() => {
     const tiers = ['保底基础', '常规通法', '综合变式', '压轴拔高'];
-    const roles = {routine: '常规通法', pitfall: '易错辨析', synthesis: '综合融合',
-        novel_extension: '新情境 / 拓展', experiment: '实验探究'};
+    const goals = {concept: '概念认知', basic: '基本功应用', combined: '综合强化'};
+    const goalHints = {
+        concept: '理解概念、规律与适用条件',
+        basic: '公式、常见方法与基本技能的典型应用',
+        combined: '组合多项基本功的中上难度常规强化'
+    };
+    const styles = {standard: '常规', variation: '变式', unconventional: '非常规'};
+    const styleHints = {
+        standard: '标准常规解法',
+        variation: '常规方法上的结构变式或情境迁移',
+        unconventional: '偏难怪或依赖特殊巧招的非常规路径'
+    };
     const axes = {reasoning_depth: '推理深度', calc_load: '运算负荷', synthesis_span: '综合跨度', condition_opacity: '条件隐蔽度'};
     const facets = {core: '核心考点', condition: '关键条件', method: '解题方法', pitfall: '易错点'};
     const states = {failed: '分类失败', pending: '待复核', missing: '分类不全', ready: '已分类', confirmed: '已确认'};
+    const PANEL_WIDTH_KEY = 'qsmith_cr_panel_width';
+    const FOCUS_MODE_KEY = 'qsmith_cr_focus_mode';
+    const MIN_PANEL_WIDTH = 260;
+    const MAX_PANEL_WIDTH = 620;
+    const MIN_PREVIEW_WIDTH = 320;
 
     function node(tag, text, className) {
         const el = document.createElement(tag);
@@ -21,9 +36,76 @@ window.ClassificationReview = (() => {
         return el;
     }
 
-    function availableRoles() {
-        const course = window.QSmithCourse?.params?.().course_id || 'cn_hs_math';
-        return Object.keys(roles).filter(key => key !== 'experiment' || course !== 'cn_hs_math');
+    function readStoredWidth() {
+        try {
+            if (typeof localStorage === 'undefined' || typeof localStorage.getItem !== 'function') return null;
+            const parsed = Number(localStorage.getItem(PANEL_WIDTH_KEY));
+            return Number.isFinite(parsed) && parsed >= MIN_PANEL_WIDTH && parsed <= MAX_PANEL_WIDTH ? parsed : null;
+        } catch {
+            return null;
+        }
+    }
+
+    function writeStoredWidth(width) {
+        try {
+            if (typeof localStorage === 'undefined') return;
+            if (width == null) {
+                if (typeof localStorage.removeItem === 'function') localStorage.removeItem(PANEL_WIDTH_KEY);
+            } else if (typeof localStorage.setItem === 'function') {
+                localStorage.setItem(PANEL_WIDTH_KEY, String(Math.round(width)));
+            }
+        } catch {
+            // Storage may be unavailable in restricted contexts or unit tests.
+        }
+    }
+
+    function readStoredFocusMode() {
+        try {
+            if (typeof localStorage === 'undefined' || typeof localStorage.getItem !== 'function') return false;
+            return localStorage.getItem(FOCUS_MODE_KEY) === '1';
+        } catch {
+            return false;
+        }
+    }
+
+    function writeStoredFocusMode(enabled) {
+        try {
+            if (typeof localStorage === 'undefined' || typeof localStorage.setItem !== 'function') return;
+            localStorage.setItem(FOCUS_MODE_KEY, enabled ? '1' : '0');
+        } catch {
+            // Storage may be unavailable in restricted contexts or unit tests.
+        }
+    }
+
+    function applyFocusMode(enabled, persist = false) {
+        const activeFocus = Boolean(enabled);
+        document.body?.classList?.toggle('is-review-focus', activeFocus);
+        if (focusBtn) {
+            focusBtn.textContent = activeFocus ? '退出专注' : '专注';
+            focusBtn.setAttribute('aria-pressed', String(activeFocus));
+        }
+        if (persist) writeStoredFocusMode(activeFocus);
+    }
+
+    function applyPanelWidth(width) {
+        if (!container?.style?.setProperty) return null;
+        if (width == null) {
+            container.style.removeProperty?.('--cr-panel-width');
+            return null;
+        }
+        const clamped = Math.round(Math.min(MAX_PANEL_WIDTH, Math.max(MIN_PANEL_WIDTH, width)));
+        container.style.setProperty('--cr-panel-width', clamped + 'px');
+        container.querySelectorAll('.cr-splitter').forEach(el => el.setAttribute('aria-valuenow', String(clamped)));
+        return clamped;
+    }
+
+    function normalizeGoals(value) {
+        const items = Array.isArray(value) ? value : [];
+        return Object.keys(goals).filter(key => items.includes(key));
+    }
+
+    function normalizeStyle(value) {
+        return typeof value === 'string' && Object.prototype.hasOwnProperty.call(styles, value) ? value : '';
     }
 
     function tierOf(item) {
@@ -45,52 +127,110 @@ window.ClassificationReview = (() => {
             tiers.forEach((label, i) => select.add(new Option(`T${i + 1} · ${label}`, i + 1)));
             select.value = tiers[Number(value) - 1] ? value : '';
         }
-        const filter = document.getElementById('filterRole');
-        if (filter) {
-            const previous = filter.value;
-            filter.replaceChildren(new Option('全部角色', ''));
-            availableRoles().forEach(key => filter.add(new Option(roles[key], key)));
-            filter.value = availableRoles().includes(previous) ? previous : '';
+        const goalFilter = document.getElementById('filterTrainingGoal');
+        if (goalFilter) {
+            const previous = goalFilter.value;
+            goalFilter.replaceChildren(new Option('全部训练目标', ''));
+            Object.entries(goals).forEach(([key, label]) => goalFilter.add(new Option(label, key)));
+            goalFilter.value = Object.prototype.hasOwnProperty.call(goals, previous) ? previous : '';
+        }
+        const styleFilter = document.getElementById('filterSolutionStyle');
+        if (styleFilter) {
+            const previous = styleFilter.value;
+            styleFilter.replaceChildren(new Option('全部解法常规性', ''));
+            Object.entries(styles).forEach(([key, label]) => styleFilter.add(new Option(label, key)));
+            styleFilter.value = normalizeStyle(previous);
         }
     }
 
-    function roleButtons(host, selected, change) {
+    function goalButtons(host, selected, change) {
         host.replaceChildren();
-        for (const key of availableRoles()) {
-            const toggle = button(roles[key], () => {
+        for (const [key, label] of Object.entries(goals)) {
+            const toggle = button(label, () => {
                 if (selected.has(key)) selected.delete(key);
                 else selected.add(key);
                 toggle.setAttribute('aria-pressed', String(selected.has(key)));
-                change([...selected]);
+                change(normalizeGoals([...selected]));
             });
+            toggle.dataset.goal = key;
+            toggle.title = goalHints[key] || '';
             toggle.setAttribute('aria-pressed', String(selected.has(key)));
+            host.append(toggle);
+        }
+    }
+
+    function styleButtons(host, current, change) {
+        host.replaceChildren();
+        let activeStyle = normalizeStyle(current);
+        for (const [key, label] of Object.entries(styles)) {
+            const toggle = button(label, () => {
+                activeStyle = activeStyle === key ? '' : key;
+                Array.from(host.children).forEach(child => {
+                    child.setAttribute('aria-pressed', String(child.dataset.style === activeStyle));
+                });
+                change(activeStyle);
+            });
+            toggle.dataset.style = key;
+            toggle.title = styleHints[key] || '';
+            toggle.setAttribute('aria-pressed', String(activeStyle === key));
             host.append(toggle);
         }
     }
 
     function setEditor(item = {}) {
         const select = document.getElementById('editDifficulty');
-        const host = document.getElementById('editRoles');
-        if (!host || !select) return;
-        select.value = item.complexity_tier || '';
-        select.dataset.origin = item.complexity_source || 'unknown';
-        host.dataset.touched = '';
-        roleButtons(host, new Set(item.pedagogical_roles || []), () => {
-            host.dataset.touched = 'yes';
-            host.dispatchEvent(new Event('change', {bubbles: true}));
-        });
+        if (select) {
+            select.value = item.complexity_tier || '';
+            select.dataset.origin = item.complexity_source || 'unknown';
+        }
+        const goalHost = document.getElementById('editTrainingGoals');
+        if (goalHost) {
+            goalHost.dataset.touched = '';
+            goalButtons(goalHost, new Set(normalizeGoals(item.training_goals)), () => {
+                goalHost.dataset.touched = 'yes';
+                goalHost.dispatchEvent(new Event('change', {bubbles: true}));
+            });
+        }
+        const styleHost = document.getElementById('editSolutionStyle');
+        if (styleHost) {
+            styleHost.dataset.touched = '';
+            styleButtons(styleHost, normalizeStyle(item.solution_style), () => {
+                styleHost.dataset.touched = 'yes';
+                styleHost.dispatchEvent(new Event('change', {bubbles: true}));
+            });
+        }
     }
 
     function editorRoles() {
-        return availableRoles().filter((key, i) =>
-            document.getElementById('editRoles')?.children[i]?.getAttribute('aria-pressed') === 'true');
+        return [];
+    }
+
+    function editorTrainingGoals() {
+        const host = document.getElementById('editTrainingGoals');
+        if (!host) return [];
+        return normalizeGoals(Array.from(host.children)
+            .filter(child => child.getAttribute?.('aria-pressed') === 'true')
+            .map(child => child.dataset?.goal));
+    }
+
+    function editorSolutionStyle() {
+        const host = document.getElementById('editSolutionStyle');
+        if (!host) return '';
+        const selected = Array.from(host.children)
+            .find(child => child.getAttribute?.('aria-pressed') === 'true');
+        return normalizeStyle(selected?.dataset?.style || '');
     }
 
     function snapshot(q) {
         return {
-            complexity_tier: q.complexity_tier || null, complexity_source: q.complexity_source || 'unknown',
-            complexity_rubric_json: q.complexity_rubric_json || {}, pedagogical_roles: q.pedagogical_roles || [],
-            tags: q.tags || '', facets: q.facets || []
+            complexity_tier: q.complexity_tier || null,
+            complexity_source: q.complexity_source || 'unknown',
+            complexity_rubric_json: q.complexity_rubric_json || {},
+            pedagogical_roles: q.pedagogical_roles || [],
+            training_goals: normalizeGoals(q.training_goals),
+            solution_style: normalizeStyle(q.solution_style),
+            tags: q.tags || '',
+            facets: q.facets || []
         };
     }
 
@@ -128,7 +268,7 @@ window.ClassificationReview = (() => {
                 delete q.complexity_rubric_json;
                 renderPanel(card);
                 mark(card, 'tier');
-                card.querySelector('.cr-tiers [aria-pressed=true]').focus();
+                card.querySelector('.cr-tiers [aria-pressed=true]')?.focus?.();
             }, 'cr-t' + (i + 1));
             choice.append(node('small', title));
             choice.setAttribute('aria-pressed', String(q.complexity_tier === i + 1));
@@ -148,12 +288,20 @@ window.ClassificationReview = (() => {
             }
             host.append(details);
         }
-        const buttons = node('div', '', 'cr-roles');
-        roleButtons(buttons, new Set(Array.isArray(q.pedagogical_roles) ? q.pedagogical_roles : []), values => {
-            q.pedagogical_roles = values;
-            mark(card, 'roles');
+        const goalHost = node('div', '', 'cr-roles cr-goals');
+        goalButtons(goalHost, new Set(normalizeGoals(q.training_goals)), values => {
+            q.training_goals = values;
+            mark(card, 'goals');
         });
-        host.append(node('div', '教学角色', 'cr-heading'), buttons);
+        host.append(node('div', '训练目标', 'cr-heading'), goalHost);
+
+        const styleHost = node('div', '', 'cr-roles cr-styles');
+        styleButtons(styleHost, normalizeStyle(q.solution_style), value => {
+            q.solution_style = value;
+            mark(card, 'style');
+        });
+        host.append(node('div', '解法常规性', 'cr-heading'), styleHost);
+
         const tags = node('input', '', 'glass-input');
         tags.value = q.tags || '';
         tags.placeholder = '添加专题，用逗号分隔';
@@ -192,14 +340,24 @@ window.ClassificationReview = (() => {
         const card = document.getElementById('classifyTeaching');
         if (!card) return;
         const tier = document.getElementById('editDifficulty');
-        const selected = document.getElementById('editRoles');
-        if (tier.dataset.origin === 'manual' && tier.value) {
+        const goalHost = document.getElementById('editTrainingGoals');
+        const styleHost = document.getElementById('editSolutionStyle');
+        if (tier?.dataset?.origin === 'manual' && tier.value) {
             data.complexity_tier = Number(tier.value);
             data.complexity_source = 'manual';
             delete data.complexity_rubric_json;
         }
-        if (selected.dataset.touched || !data.pedagogical_roles?.length) data.pedagogical_roles = editorRoles();
-        data.tags = document.getElementById('editTags').value || data.tags || '';
+        if (goalHost?.dataset?.touched || !Array.isArray(data.training_goals)) {
+            data.training_goals = editorTrainingGoals();
+        } else {
+            data.training_goals = normalizeGoals(data.training_goals);
+        }
+        if (styleHost?.dataset?.touched || !normalizeStyle(data.solution_style)) {
+            data.solution_style = editorSolutionStyle();
+        } else {
+            data.solution_style = normalizeStyle(data.solution_style);
+        }
+        data.tags = document.getElementById('editTags')?.value || data.tags || '';
         card.__sourceQuestion = data;
         renderPanel(card);
     }
@@ -214,12 +372,76 @@ window.ClassificationReview = (() => {
             q.complexity_rubric_json = data.complexity_rubric_json;
         }
         if (!edits.roles && Array.isArray(data.pedagogical_roles)) q.pedagogical_roles = data.pedagogical_roles;
+        if (!edits.goals && Array.isArray(data.training_goals)) q.training_goals = normalizeGoals(data.training_goals);
+        if (!edits.style && typeof data.solution_style === 'string') q.solution_style = normalizeStyle(data.solution_style);
         if (!edits.facets && Array.isArray(data.facets)) q.facets = data.facets;
         if (!edits.tags && typeof data.tags === 'string') q.tags = data.tags;
         q.review_failed = false;
         if (q.review_edits) delete q.review_edits.body;
         renderPanel(card);
         refresh();
+    }
+
+    function setupPanelSplitter(card, splitter, panel) {
+        const saved = readStoredWidth();
+        if (saved !== null) splitter.setAttribute('aria-valuenow', String(saved));
+        let dragging = false;
+        let startX = 0;
+        let startWidth = saved || 340;
+        let maxWidth = MAX_PANEL_WIDTH;
+        const currentWidth = () => {
+            const stored = container?.style?.getPropertyValue?.('--cr-panel-width');
+            const parsed = stored ? parseFloat(stored) : NaN;
+            if (Number.isFinite(parsed)) return parsed;
+            const rect = panel.getBoundingClientRect?.();
+            return rect?.width || readStoredWidth() || 340;
+        };
+        const reset = () => {
+            applyPanelWidth(null);
+            splitter.setAttribute('aria-valuenow', '340');
+            writeStoredWidth(null);
+        };
+        const finishDrag = () => {
+            if (!dragging) return;
+            dragging = false;
+            splitter.classList?.remove('is-dragging');
+            document.body?.classList?.remove('is-resizing-parsed-card');
+            writeStoredWidth(currentWidth());
+        };
+        splitter.addEventListener('pointerdown', event => {
+            if (event.button !== undefined && event.button !== 0) return;
+            dragging = true;
+            startX = event.clientX || 0;
+            startWidth = currentWidth();
+            const cardWidth = card.getBoundingClientRect?.()?.width || 0;
+            maxWidth = cardWidth > 0
+                ? Math.max(MIN_PANEL_WIDTH, Math.min(MAX_PANEL_WIDTH, Math.round(cardWidth - MIN_PREVIEW_WIDTH)))
+                : MAX_PANEL_WIDTH;
+            splitter.classList?.add('is-dragging');
+            document.body?.classList?.add('is-resizing-parsed-card');
+            splitter.setPointerCapture?.(event.pointerId);
+            event.preventDefault?.();
+        });
+        splitter.addEventListener('pointermove', event => {
+            if (!dragging) return;
+            const next = Math.min(maxWidth, Math.max(MIN_PANEL_WIDTH, startWidth + (startX - (event.clientX || 0))));
+            applyPanelWidth(next);
+        });
+        splitter.addEventListener('pointerup', finishDrag);
+        splitter.addEventListener('pointercancel', finishDrag);
+        splitter.addEventListener('lostpointercapture', finishDrag);
+        splitter.addEventListener('dblclick', reset);
+        splitter.addEventListener('keydown', event => {
+            if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+                event.preventDefault?.();
+                const delta = event.key === 'ArrowLeft' ? 24 : -24;
+                const applied = applyPanelWidth(currentWidth() + delta);
+                if (applied !== null) writeStoredWidth(applied);
+            } else if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault?.();
+                reset();
+            }
+        });
     }
 
     function mount(card, index) {
@@ -234,20 +456,33 @@ window.ClassificationReview = (() => {
             q.complexity_rubric_json = old.complexity_rubric_json;
             delete q.classification_annotation;
         }
-        if (Array.isArray(q.pedagogical_roles)) {
-            q.pedagogical_roles = availableRoles().filter(key => q.pedagogical_roles.includes(key));
-        }
+        q.training_goals = normalizeGoals(q.training_goals);
+        q.solution_style = normalizeStyle(q.solution_style);
         const panel = node('aside', '', 'cr-panel');
         card.classList.add('parsed-card-reading');
         const toggle = card.querySelector('.parsed-card-expand');
         toggle.setAttribute('aria-expanded', 'true');
         toggle.textContent = '编辑题文';
-        panel.append(node('div', '分类与标注', 'cr-title'));
         for (const selector of ['.cr-location', '.card-sub-knowledge-picker', '.card-knowledge-points']) {
             panel.append(card.querySelector(selector));
         }
         panel.append(node('div', '', 'cr-fields'));
-        card.querySelector('.parsed-card-body').after(panel);
+        const splitter = node('div', '', 'cr-splitter');
+        splitter.setAttribute('role', 'separator');
+        splitter.setAttribute('aria-label', '调整题目预览与分类面板宽度');
+        splitter.setAttribute('aria-orientation', 'vertical');
+        splitter.setAttribute('aria-valuemin', String(MIN_PANEL_WIDTH));
+        splitter.setAttribute('aria-valuemax', String(MAX_PANEL_WIDTH));
+        splitter.setAttribute('aria-valuenow', String(readStoredWidth() || 340));
+        splitter.setAttribute('tabindex', '0');
+        splitter.setAttribute('title', '拖动调整宽度，双击恢复默认');
+        const grip = node('span', '', 'cr-splitter-grip');
+        grip.setAttribute('aria-hidden', 'true');
+        splitter.append(grip);
+        const body = card.querySelector('.parsed-card-body');
+        body.after(splitter);
+        splitter.after(panel);
+        setupPanelSplitter(card, splitter, panel);
         renderPanel(card);
         card.addEventListener('change', event => {
             const target = event.target;
@@ -270,7 +505,7 @@ window.ClassificationReview = (() => {
 
     function addPointPicker(host, change) {
         const picker = node('details', '', 'cr-point-picker');
-        picker.append(node('summary', '＋ 添加知识点'));
+        picker.append(node('summary', '＋ 添加'));
         const input = node('input', '', 'glass-input');
         input.placeholder = '搜索名称或编码';
         input.setAttribute('aria-label', '查找知识点');
@@ -300,9 +535,9 @@ window.ClassificationReview = (() => {
         };
     }
 
-    let container, rail, filter, progress, active;
+    let container, rail, filter, progress, active, focusBtn;
     function cards() {
-        return Array.from(container.querySelectorAll('.glass-card[data-index]')).filter(card => !card.__sourceQuestion.saved);
+        return container ? Array.from(container.querySelectorAll('.glass-card')).filter(card => card.dataset?.index !== undefined && card.dataset.index !== '' && !card.__sourceQuestion?.saved) : [];
     }
 
     function status(card) {
@@ -311,8 +546,16 @@ window.ClassificationReview = (() => {
         if (!tierOf(q) || !card.querySelector('.card-qtype').value || !card.querySelector('.card-content-textarea').value.trim()) return 'missing';
         if (parsedClassificationProblem(parsedClassificationValues(card, q)) || q.classification_review?.required) return 'pending';
         if (q.review_confirmed) return 'confirmed';
-        if (!q.knowledge_points?.length || !q.pedagogical_roles?.length || q.review_edits?.body || q.knowledge_point_warnings?.length) return 'pending';
+        if (!q.knowledge_points?.length || q.review_edits?.body || q.knowledge_point_warnings?.length) return 'pending';
         return 'ready';
+    }
+
+    function syncActions() {
+        if (!container) return;
+        const batchBtn = container.querySelector('.cr-batch-confirm');
+        if (!batchBtn) return;
+        const hasReady = selected().some(card => status(card) === 'ready');
+        batchBtn.disabled = !hasReady;
     }
 
     function show(card) {
@@ -326,7 +569,7 @@ window.ClassificationReview = (() => {
     }
 
     function refresh() {
-        if (!rail?.isConnected) return;
+        if (!rail?.isConnected) { syncActions(); return; }
         const all = cards();
         const visible = new Set(all.filter(card => !filter.value || status(card) === filter.value));
         const scrollTop = rail.scrollTop;
@@ -352,6 +595,7 @@ window.ClassificationReview = (() => {
         rail.scrollLeft = scrollLeft;
         container.querySelector('.cr-tools').hidden = !all.length;
         rail.hidden = !all.length;
+        syncActions();
     }
 
     function confirmCard(card) {
@@ -363,7 +607,7 @@ window.ClassificationReview = (() => {
     }
 
     function selected() {
-        return cards().filter(card => card.querySelector('.card-select-checkbox').checked);
+        return cards().filter(card => card.querySelector('.card-select-checkbox')?.checked);
     }
 
     function applyBatch() {
@@ -429,6 +673,8 @@ window.ClassificationReview = (() => {
     function start(root) {
         container = root;
         active = null;
+        const savedWidth = readStoredWidth();
+        if (savedWidth !== null) applyPanelWidth(savedWidth);
         const tools = node('div', '', 'cr-tools');
         rail = node('nav', '', 'cr-rail');
         rail.setAttribute('aria-label', '题目导航');
@@ -442,15 +688,24 @@ window.ClassificationReview = (() => {
             const list = cards().filter(card => !filter.value || status(card) === filter.value);
             show(list[list.indexOf(active) + offset]);
         };
+        const batchConfirmBtn = button('批量确认已分类', () => {
+            const ready = selected().filter(card => status(card) === 'ready');
+            if (!ready.length) return showToast('选中题目中没有可批量确认的已分类题目', 'info');
+            ready.forEach(confirmCard);
+            window.QSmithDocumentImportSession?.saveSoon();
+            refresh();
+        }, 'cr-batch-confirm');
+        batchConfirmBtn.dataset.reviewAction = 'batch-confirm';
+        focusBtn = button('专注', () => {
+            const next = focusBtn.getAttribute('aria-pressed') !== 'true';
+            applyFocusMode(next, true);
+        }, 'cr-focus-toggle');
+        focusBtn.title = '隐藏侧栏与顶栏，扩大复核区';
+        focusBtn.setAttribute('aria-pressed', 'false');
         tools.append(progress, filter, button('批量修改', applyBatch),
             button('重分选中题', () => classifyAllParsedQuestions(selected().map(card => Number(card.dataset.index)))),
-            button('接受有效建议', () => {
-                const ready = selected().filter(card => status(card) === 'ready');
-                if (!ready.length) return showToast('选中题目中没有可直接接受的建议', 'info');
-                ready.forEach(confirmCard);
-                window.QSmithDocumentImportSession?.saveSoon();
-                refresh();
-            }),
+            batchConfirmBtn,
+            focusBtn,
             button('上一题', () => step(-1)), button('下一题', () => step(1)),
             button('确认并下一题', () => {
                 if (!active) return;
@@ -465,6 +720,7 @@ window.ClassificationReview = (() => {
                 else refresh();
             }, 'cr-primary'));
         container.prepend(tools, rail);
+        applyFocusMode(readStoredFocusMode(), false);
         const shortcuts = [['previous', '↑'], ['next', '↓'], ['confirm', 'Enter']];
         shortcuts.forEach(([action, key], index) => {
             const control = tools.children[tools.children.length - 3 + index];
@@ -476,6 +732,11 @@ window.ClassificationReview = (() => {
         setImportTopCollapsed(true);
         refresh();
     }
-    return {preview, initFilters, tierOf, badge, editorRoles, setEditor, snapshot, append, mark, adopt, mount,
-        addPointPicker, start, show, refresh};
+    return {
+        preview, initFilters, tierOf, badge, editorRoles,
+        editorTrainingGoals, editorSolutionStyle,
+        goalLabels: goals, styleLabels: styles,
+        setEditor, snapshot, append, mark, adopt, mount,
+        addPointPicker, start, show, refresh, syncActions, status
+    };
 })();

@@ -999,6 +999,9 @@ def verify_full_backup(archive_path: Path) -> dict[str, Any]:
                             if schema_version >= 19:
                                 from qsmith.storage.db_migrations import _validate_annotation_schema
                                 _validate_annotation_schema(validation_connection)
+                            if schema_version >= 21:
+                                from qsmith.storage.db_migrations import _validate_training_classification_schema_v21
+                                _validate_training_classification_schema_v21(validation_connection)
                             if schema_version >= 13:
                                 from qsmith.storage.db_migrations import _validate_question_reference_schema
                                 _validate_question_reference_schema(validation_connection)

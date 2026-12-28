@@ -435,8 +435,11 @@
                                 <label>结构复杂度
                                     <select id="filterDifficulty" aria-label="结构复杂度" class="glass-select"></select>
                                 </label>
-                                <label>教学角色
-                                    <select id="filterRole" aria-label="教学角色" class="glass-select"></select>
+                                <label>训练目标
+                                    <select id="filterTrainingGoal" aria-label="训练目标" class="glass-select"></select>
+                                </label>
+                                <label>解法常规性
+                                    <select id="filterSolutionStyle" aria-label="解法常规性" class="glass-select"></select>
                                 </label>
                             <label>真题类型
                                 <select id="filterExamType" aria-label="真题类型" class="glass-select text-xs px-2.5 py-2.5 rounded-xl">
@@ -798,7 +801,16 @@
 
                     <!-- Row 3: Topics -->
                     <div class="mt-3">
-                                <div id="editRoles" class="cr-roles" aria-label="教学角色"></div>
+                        <div class="cr-editor-axes">
+                            <div>
+                                <span class="cr-editor-axis-label">训练目标</span>
+                                <div id="editTrainingGoals" class="cr-roles cr-goals" aria-label="训练目标"></div>
+                            </div>
+                            <div>
+                                <span class="cr-editor-axis-label">解法常规性</span>
+                                <div id="editSolutionStyle" class="cr-roles cr-styles" aria-label="解法常规性"></div>
+                            </div>
+                        </div>
                         <label for="editTags" class="block text-xs font-medium text-slate-500 mb-1 flex items-center">
                             <i class="fa-solid fa-tags text-slate-400 mr-1"></i>
                             <span>专题（可多个，逗号分隔）</span>

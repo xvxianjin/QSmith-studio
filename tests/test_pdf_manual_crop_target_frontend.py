@@ -103,6 +103,8 @@ async function resolveSourceFocus(pageNumber=7, focusBox=[100,220,900,280]){
     "source_focus_failure_still_opens_the_known_page",
     "options_reocr_is_rejected_for_non_choice_question",
     "reocr_response_cannot_cross_project_or_edited_card",
+    "word_image_replacement_lazy_loads_and_locates_source_page",
+    "loaded_pages_replacement_opens_synchronously_and_locates_in_background",
 ])
 def test_pdf_manual_crop_target_frontend(crop_script, scenario):
     checks = r"""
@@ -395,6 +397,50 @@ const cropScenarios={
   document.getElementById('pdfFigureReviewPanel').querySelector('button').dispatchEvent(new Event('click'));
   assert.equal(window.activePdfCropSession.targetField,'answer_markdown');assert.equal(window.activePdfCropSession.slotLabel,'[插图待补：答案几何图]');
   assert.equal(window.activePdfCropSession.question,q);
+ },
+ async word_image_replacement_lazy_loads_and_locates_source_page(){
+  const old='/static/uploads/tmp/word-narrow.png';
+  const body='如图所示，关于自由落体运动和运动与力的关系：\n\n![题图]('+old+')\n\n下列说法正确的是（ ）。';
+  const {q}=ready(body,'原答案');
+  q.image_paths=[old];
+  window.currentDocumentType='docx';
+  window.currentPdfTaskId='task-word';
+  window.pdfPageImages=[];
+  const span=window.QSmithImageAssets.spans(body)[0];
+  openPdfCropModalForQuestion(0,{targetField:'content',replacement:{field:'content',...span}});
+  assert.equal(window.activePdfCropSession,null,'waits for lazy Word pages before opening');
+  const req=requests.at(-1);
+  assert.ok(req&&req.url==='/api/document/source-pages');
+  const payload=JSON.parse(req.options.body);
+  assert.ok(payload.search_text.includes('\x00'));
+  const [before,after]=payload.search_text.split('\x00');
+  assert.ok(before.includes('自由落体运动'));
+  assert.ok(after.includes('下列说法正确'));
+  await resolveSourceFocus(7,[100,220,900,340]);
+  assert.equal(activePageIndex,1);
+  assert.equal(window.activePdfCropSession.replacement.path,old);
+  assert.equal(window.activePdfCropSession.autoFocus,true);
+  assert.deepEqual(window.activePdfCropSession.focusRegion,{pageIndex:1,bbox:[100,220,900,340]});
+  closePdfCropModal();
+  window.currentDocumentType=null;
+ },
+ async loaded_pages_replacement_opens_synchronously_and_locates_in_background(){
+  const old='/static/uploads/tmp/loaded-narrow.png';
+  const body='光滑水平面上一质量为m的滑块受水平力作用：\n\n![滑块示意图]('+old+')\n\n求滑块的加速度大小。';
+  const {q}=ready(body,'原答案');
+  q.image_paths=[old];
+  window.currentPdfTaskId='task-one';
+  const span=window.QSmithImageAssets.spans(body)[0];
+  openPdfCropModalForQuestion(0,{targetField:'content',replacement:{field:'content',...span}});
+  assert.ok(window.activePdfCropSession,'opens synchronously when pages are already loaded');
+  assert.equal(activePageIndex,0);
+  const req=requests.at(-1);
+  assert.ok(req&&req.url==='/api/document/source-pages');
+  await resolveSourceFocus(7,[120,240,860,380]);
+  assert.equal(activePageIndex,1);
+  assert.equal(window.activePdfCropSession.autoFocus,true);
+  assert.deepEqual(window.activePdfCropSession.focusRegion,{pageIndex:1,bbox:[120,240,860,380]});
+  closePdfCropModal();
  }
 };
 """

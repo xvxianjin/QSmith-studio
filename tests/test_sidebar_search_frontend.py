@@ -124,7 +124,7 @@ assert.equal(requests.length,2);tick();assert.equal(requests.length,2);
 respond(requests.at(-1));await flush();
 // All existing explicit filter/sort paths call the same shipped list loader.
 for(const [id,value,param] of [['filterType','single_choice','qtype'],
-  ['filterDifficulty','medium','difficulty'],['filterSort','asc','sort'],
+  ['filterDifficulty','2','complexity_tiers'],['filterSort','asc','sort'],
   ['filterCompulsory','必修一','compulsory'],['filterChapter','函数','chapter'],
   ['filterKnowledge','单调性','knowledge'],['filterSource','合成来源','source']]) {
   const count=requests.length;input('pending-'+id);nodes[id].value=value;

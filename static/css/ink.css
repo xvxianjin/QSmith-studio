@@ -246,6 +246,23 @@ html #appNavigation .app-nav-utilities {
         background: var(--ui-bg);
         border: 0;
     }
+    html body:has(#importWorkspaceSection:not(.hidden) #parsedCardsContainer .cr-tools:not([hidden])) #appContentShell > header {
+        min-height: 46px;
+        padding-block: 4px;
+    }
+    html body:has(#importWorkspaceSection:not(.hidden) #parsedCardsContainer .cr-tools:not([hidden])) #shellWorkspaceTitle {
+        font-size: 17px;
+    }
+    html body:has(#importWorkspaceSection:not(.hidden) #parsedCardsContainer .cr-tools:not([hidden])) #appContentShell #importWorkspaceSection {
+        padding: 0 12px 8px;
+    }
+    html body.is-review-focus:has(#importWorkspaceSection:not(.hidden) #parsedCardsContainer .cr-tools:not([hidden])) #appNavigation.app-navigation,
+    html body.is-review-focus:has(#importWorkspaceSection:not(.hidden) #parsedCardsContainer .cr-tools:not([hidden])) #appContentShell > header {
+        display: none;
+    }
+    html body.is-review-focus:has(#importWorkspaceSection:not(.hidden) #parsedCardsContainer .cr-tools:not([hidden])) #appContentShell #importWorkspaceSection {
+        padding: 6px 8px 8px;
+    }
 
     html #bankWorkspaceSection.bank-browser {
         padding: 6px var(--studio-gutter) 18px;

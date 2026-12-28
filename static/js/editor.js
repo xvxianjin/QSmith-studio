@@ -101,7 +101,7 @@ function questionHasTopic(tags, topic) {
 function setupBankSearchControls() {
     const input = document.getElementById('searchInput');
     if (input) bindSidebarSearchInput(input);
-    for (const id of ['filterType', 'filterDifficulty', 'filterRole', 'filterExamType', 'filterTopic', 'filterSort']) {
+    for (const id of ['filterType', 'filterDifficulty', 'filterTrainingGoal', 'filterSolutionStyle', 'filterExamType', 'filterTopic', 'filterSort']) {
         document.getElementById(id)?.addEventListener('change', runSidebarSearchImmediately);
     }
     document.getElementById('filterTopic')?.addEventListener('keydown', event => {
@@ -1495,7 +1495,8 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                 review: document.getElementById('editReview').value,
                 question_type: document.getElementById('editQType').value,
                 complexity_tier: Number(document.getElementById('editDifficulty').value) || null,
-                pedagogical_roles: ClassificationReview.editorRoles(),
+                training_goals: window.ClassificationReview?.editorTrainingGoals?.() || [],
+                solution_style: window.ClassificationReview?.editorSolutionStyle?.() || '',
                 source: document.getElementById('editSource').value,
                 exam_type: document.getElementById('editExamType')?.value || 'unknown',
                 category_compulsory: document.getElementById('editCompulsory').value,
@@ -1528,7 +1529,9 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                 answer_markdown: snapshot.answer_markdown,
                 review: snapshot.review,
                 question_type: snapshot.question_type,
-                complexity_tier: snapshot.complexity_tier, pedagogical_roles: snapshot.pedagogical_roles,
+                complexity_tier: snapshot.complexity_tier,
+                training_goals: snapshot.training_goals || [],
+                solution_style: snapshot.solution_style || '',
                 source: snapshot.source,
                 exam_type: snapshot.exam_type || 'unknown',
                 category_compulsory: snapshot.category_compulsory,
@@ -1670,7 +1673,8 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                    currentReview === snapshot.review &&
                    currentType === snapshot.question_type &&
                    currentDifficulty === String(snapshot.complexity_tier || '') &&
-                   JSON.stringify(ClassificationReview.editorRoles()) === JSON.stringify(snapshot.pedagogical_roles || []) &&
+                   JSON.stringify(window.ClassificationReview?.editorTrainingGoals?.() || []) === JSON.stringify(snapshot.training_goals || []) &&
+                   (window.ClassificationReview?.editorSolutionStyle?.() || '') === (snapshot.solution_style || '') &&
                    currentSource === snapshot.source &&
                    currentExamType === (snapshot.exam_type || 'unknown') &&
                    currentComp === snapshot.category_compulsory &&
@@ -2033,7 +2037,9 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             });
             host.hidden = !host.childNodes.length;
         }
-        const bankQuickFilters = document.querySelectorAll('.bank-quick-filters select[data-filter]');
+        const bankQuickFilters = document.querySelectorAll
+            ? document.querySelectorAll('.bank-quick-filters select[data-filter]')
+            : [];
         bankQuickFilters.forEach(shortcut => {
             const source = document.getElementById(shortcut.dataset.filter);
             const syncOptions = () => {
@@ -2054,7 +2060,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             const label = document.getElementById('bankFilterToggleText');
             const clear = document.getElementById('clearBankFiltersBtn');
             if (!label || !clear) return;
-            const selected = ['filterCompulsory', 'filterChapter', 'filterKnowledge', 'filterType', 'filterDifficulty', 'filterRole', 'filterExamType', 'filterSource', 'filterTopic']
+            const selected = ['filterCompulsory', 'filterChapter', 'filterKnowledge', 'filterType', 'filterDifficulty', 'filterTrainingGoal', 'filterSolutionStyle', 'filterExamType', 'filterSource', 'filterTopic']
                 .map(id => document.getElementById(id)).filter(element => element && element.value);
             const subdivisions = getFilterSubKnowledge();
             const searchRules = getBankSearchRules();
@@ -2075,7 +2081,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             KnowledgePointState.setFilter('bank', {knowledge_point_codes: [], knowledge_point_mode:'any',
                 knowledge_point_role:'main', knowledge_point_status:'all', knowledge_point_unlabeled:false});
             renderKnowledgePointPicker('bank');
-            ['filterCompulsory', 'filterChapter', 'filterKnowledge', 'filterType', 'filterDifficulty', 'filterRole', 'filterExamType', 'filterSource', 'filterTopic'].forEach(id => {
+            ['filterCompulsory', 'filterChapter', 'filterKnowledge', 'filterType', 'filterDifficulty', 'filterTrainingGoal', 'filterSolutionStyle', 'filterExamType', 'filterSource', 'filterTopic'].forEach(id => {
                 const element = document.getElementById(id);
                 if (element) element.value = '';
             });
@@ -2431,7 +2437,9 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                 classification_by_version: {...(previousDraft.classification_by_version || {}), ...editorClassificationVersionSnapshot()},
                 saved_question_id: EditorState.questionId || previousDraft.saved_question_id || null,
                 saved_sub_knowledge_by_version: previousDraft.saved_sub_knowledge_by_version || originalQuestionState?.sub_knowledge_by_version || {},
-                complexity_tier: Number(tier) || null, pedagogical_roles: ClassificationReview.editorRoles(),
+                complexity_tier: Number(tier) || null,
+                training_goals: window.ClassificationReview?.editorTrainingGoals?.() || [],
+                solution_style: window.ClassificationReview?.editorSolutionStyle?.() || '',
                 source: source,
                 exam_type: examType,
                 answer_markdown: answerMarkdown,
@@ -2625,8 +2633,10 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             }
             
             if (tier) drafts = drafts.filter(item => ClassificationReview.tierOf(item) === Number(tier));
-            const role = document.getElementById('filterRole').value;
-            if (role) drafts = drafts.filter(item => item.pedagogical_roles?.includes(role));
+            const goal = document.getElementById('filterTrainingGoal')?.value || '';
+            if (goal) drafts = drafts.filter(item => Array.isArray(item.training_goals) && item.training_goals.includes(goal));
+            const style = document.getElementById('filterSolutionStyle')?.value || '';
+            if (style) drafts = drafts.filter(item => (item.solution_style || '') === style);
             if (examType) {
                 drafts = drafts.filter(item => (item.exam_type || 'unknown') === examType);
             }
@@ -3257,8 +3267,10 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                 params.append('search_rule', JSON.stringify({field, operator, keyword})));
             if (qtype) params.append('qtype', qtype);
             if (tier) params.append('complexity_tiers', tier);
-            const role = document.getElementById('filterRole').value;
-            if (role) params.append('roles', role);
+            const goal = document.getElementById('filterTrainingGoal')?.value || '';
+            if (goal) params.append('training_goals', goal);
+            const style = document.getElementById('filterSolutionStyle')?.value || '';
+            if (style) params.append('solution_style', style);
             if (examType) params.append('exam_type', examType);
             if (topic) params.append('topic', topic);
             if (compulsory) params.append('compulsory', compulsory);
@@ -3617,10 +3629,21 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             const examVal = editExamType?.value || 'unknown';
             const examTagClass = examVal === 'real_exam' ? 'ui-tag-ok' : examVal === 'unknown' ? 'ui-tag-warn' : 'ui-tag-muted';
 
+            const goalLabels = window.ClassificationReview?.goalLabels || {};
+            const styleLabels = window.ClassificationReview?.styleLabels || {};
+            const goalBadges = (window.ClassificationReview?.editorTrainingGoals?.() || [])
+                .map(key => `<span class="ui-tag ui-tag-muted">${escapeEditorMetaText(goalLabels[key] || key)}</span>`).join('');
+            const styleVal = window.ClassificationReview?.editorSolutionStyle?.() || '';
+            const styleBadge = styleVal
+                ? `<span class="ui-tag ${styleVal === 'unconventional' ? 'ui-tag-warn' : 'ui-tag-muted'}">${escapeEditorMetaText(styleLabels[styleVal] || styleVal)}</span>`
+                : '';
+
             badges.innerHTML = `
                 ${seqBadge}
                 <span class="ui-tag ui-tag-ac">题型：${escapeEditorMetaText(getTypeText(editQType.value))}</span>
                 ${ClassificationReview.badge({complexity_tier: editDifficulty.value})}
+                ${goalBadges}
+                ${styleBadge}
                 <span class="ui-tag ${examTagClass}">${escapeEditorMetaText(examTypeLabel(examVal))}</span>
                 ${createdAtBadge}
                 ${paperTagsHtml}
@@ -3926,6 +3949,8 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                 editDifficulty.dataset.origin = 'manual';
                 renderEditorPaperMeta();
             });
+            document.getElementById('editTrainingGoals')?.addEventListener('change', renderEditorPaperMeta);
+            document.getElementById('editSolutionStyle')?.addEventListener('change', renderEditorPaperMeta);
             document.getElementById('editExamType')?.addEventListener('change', renderEditorPaperMeta);
             editSource.addEventListener('input', renderEditorPaperMeta);
             if (editTags) editTags.addEventListener('input', renderEditorPaperMeta);

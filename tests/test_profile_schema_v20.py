@@ -53,7 +53,7 @@ def legacy_v19(tmp_path, monkeypatch):
             row[0] for row in conn.exec_driver_sql(
                 "SELECT sql FROM sqlite_master WHERE type='index' AND tbl_name='questions' AND sql IS NOT NULL"
             ).fetchall()
-            if "complexity_tier" not in row[0]
+            if "complexity_tier" not in row[0] and "solution_style" not in row[0]
         ]
         conn.exec_driver_sql("PRAGMA foreign_keys=OFF")
         conn.exec_driver_sql(f"CREATE TABLE questions_v19 AS SELECT {cols_csv} FROM questions")
@@ -104,7 +104,7 @@ def legacy_v19(tmp_path, monkeypatch):
 def test_v19_to_v20_upgrade_preserves_data_and_validates(legacy_v19):
     engine, _ = legacy_v19
     result = db_migrations.migrate_database(engine)
-    assert result["from_version"] == 19 and result["to_version"] == 20
+    assert result["from_version"] == 19 and result["to_version"] == db_migrations.LATEST_SCHEMA_VERSION
     assert Path(result["backup"]).is_file()
     assert result["added_question_derived_profile"] == 1
     assert result["added_question_derived_topics"] == 1
@@ -137,6 +137,8 @@ def test_v20_full_backup_and_restore_include_derived_tables(legacy_v19, tmp_path
         q.complexity_tier = 3
         q.complexity_source = "manual"
         q.pedagogical_roles = ["pitfall", "synthesis"]
+        q.training_goals = ["concept", "combined"]
+        q.solution_style = "variation"
         sync_question_derived_profile(db, q)
         db.commit()
     engine.dispose()
@@ -156,8 +158,10 @@ def test_v20_full_backup_and_restore_include_derived_tables(legacy_v19, tmp_path
         safety_backup_dir=tmp_path / "safety", runtime_lock_path=tmp_path / "runtime.lock",
     )
     with sqlite3.connect(target) as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 20
-        assert conn.execute("SELECT complexity_tier, complexity_source FROM questions").fetchone() == (3, "manual")
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == db_migrations.LATEST_SCHEMA_VERSION
+        assert conn.execute("SELECT complexity_tier, complexity_source, training_goals_json, solution_style FROM questions").fetchone() == (
+            3, "manual", '["concept", "combined"]', "variation"
+        )
 
 
 def test_share_zip_excludes_derived_tables_and_rebuilds_on_import(tmp_path):
@@ -172,10 +176,10 @@ def test_share_zip_excludes_derived_tables_and_rebuilds_on_import(tmp_path):
     from qsmith.questions.fts_search import ensure_fts_table
     with src_engine.begin() as conn:
         ensure_fts_table(conn)
-        conn.exec_driver_sql("PRAGMA user_version=20")
+        conn.exec_driver_sql(f"PRAGMA user_version={db_migrations.LATEST_SCHEMA_VERSION}")
     with dst_engine.begin() as conn:
         ensure_fts_table(conn)
-        conn.exec_driver_sql("PRAGMA user_version=20")
+        conn.exec_driver_sql(f"PRAGMA user_version={db_migrations.LATEST_SCHEMA_VERSION}")
     with Session(src_engine) as db:
         q = Question(
             content="已知导数恒成立问题，求实数a的取值范围。",
@@ -187,6 +191,8 @@ def test_share_zip_excludes_derived_tables_and_rebuilds_on_import(tmp_path):
             source="2024年新高考Ⅰ卷·第19题",
         )
         q.pedagogical_roles = ["synthesis"]
+        q.training_goals = ["basic", "combined"]
+        q.solution_style = "unconventional"
         q.complexity_rubric = {"reasoning_depth": 2, "calc_load": 2, "synthesis_span": 1, "condition_opacity": 2, "basis": "stem_only"}
         db.add(q)
         db.flush()
@@ -202,6 +208,8 @@ def test_share_zip_excludes_derived_tables_and_rebuilds_on_import(tmp_path):
         assert imported.complexity_tier == 4
         assert imported.complexity_source == "manual"
         assert imported.pedagogical_roles == ["synthesis"]
+        assert imported.training_goals == ["basic", "combined"]
+        assert imported.solution_style == "unconventional"
         # Derived tables were excluded from JSON and rebuilt during import.
         assert dst.connection().exec_driver_sql("SELECT COUNT(*) FROM question_derived_profile").scalar_one() == 1
         assert dst.connection().exec_driver_sql("SELECT COUNT(*) FROM question_fts").scalar_one() == 1

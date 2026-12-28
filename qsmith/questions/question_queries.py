@@ -112,6 +112,28 @@ def teaching_conditions(tiers, roles, mode="any"):
     return conditions
 
 
+def training_conditions(training_goals=(), goals_mode="any", solution_style=None):
+    """Build direct question-column filters for the independent training axes."""
+    from sqlalchemy import exists, func, or_, select
+    from qsmith.questions.complexity import normalize_solution_style, normalize_training_goals
+    from qsmith.storage.database import Question
+
+    goals = normalize_training_goals(training_goals)
+    if goals_mode not in ("any", "all"):
+        raise ValueError("训练目标匹配方式必须是 any 或 all")
+    style = normalize_solution_style(solution_style)
+    conditions = []
+    matches = []
+    for goal in goals:
+        items = func.json_each(Question._training_goals_json).table_valued("value").alias()
+        matches.append(exists(select(1).select_from(items).where(items.c.value == goal)))
+    if matches:
+        conditions.extend(matches if goals_mode == "all" else [or_(*matches)])
+    if style is not None:
+        conditions.append(Question.solution_style == style)
+    return conditions
+
+
 def supports_materialized_cte(db):
     """Use the connected driver capability, without changing old installations."""
     dialect = db.connection().dialect

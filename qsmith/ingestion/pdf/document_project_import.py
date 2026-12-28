@@ -25,12 +25,15 @@ def import_payload_hash(values):
         normalized["difficulty"] = ""
         from qsmith.questions.question_search import normalize_question_topics
         normalized["tags"] = normalize_question_topics(normalized["tags"])
-        for field in ("complexity_rubric_json", "pedagogical_roles", "facets"):
+        for field in ("complexity_rubric_json", "pedagogical_roles", "training_goals", "facets"):
             value = values.get(field)
             if isinstance(value, str) and value:
                 value = json.loads(value)
             if value:
                 normalized[field] = value
+        style = str(values.get("solution_style") or "").strip()
+        if style:
+            normalized["solution_style"] = style
     for key, default in _JSON.items():
         value = values.get(key)
         if value is None or value == "":

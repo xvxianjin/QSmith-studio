@@ -81,7 +81,7 @@ _RECORD_FIELDS = set(_TEXT_FIELDS) | {"id", "sub_knowledge", "knowledge_points",
     "figure_align_custom", "figure_size", "image_layouts", "usage_count", "created_at",
     "active_version_code", "curriculum_mappings", "source_labels", "question_references",
     "subject", "course_id", "complexity_tier", "complexity_source", "complexity_rubric",
-    "pedagogical_roles"}
+    "pedagogical_roles", "training_goals", "solution_style"}
 _POINT_FIELDS = {"code", "name", "course_id", "original_name", "source", "aliases", "curriculum_paths",
                  "role", "status", "position", *METADATA_FIELDS}
 _REFERENCE_FIELDS = ("field", "start", "end", "text", "label_key", "book_key",
@@ -393,6 +393,7 @@ class _RecordValidator:
         from qsmith.questions.complexity import (
             normalize_complexity_source, normalize_complexity_tier,
             normalize_pedagogical_roles, normalize_rubric,
+            normalize_solution_style, normalize_training_goals,
         )
         if "complexity_tier" in record:
             normalize_complexity_tier(record["complexity_tier"])
@@ -402,6 +403,10 @@ class _RecordValidator:
             normalize_rubric(record["complexity_rubric"])
         if "pedagogical_roles" in record:
             normalize_pedagogical_roles(record["pedagogical_roles"], course_id=record.get("course_id", "cn_hs_math"))
+        if "training_goals" in record:
+            normalize_training_goals(record["training_goals"])
+        if "solution_style" in record:
+            normalize_solution_style(record["solution_style"])
         for field, maximum in _TEXT_FIELDS.items():
             _text(record.get(field, ""), field, maximum, empty=field != "content",
                   nullable=field in _NULLABLE_LOCATION_FIELDS)
@@ -1124,6 +1129,7 @@ def _prepare_import_rows(package, staged_uploads, rows, progress):
         from qsmith.questions.complexity import (
             normalize_complexity_source, normalize_complexity_tier,
             normalize_pedagogical_roles, normalize_rubric,
+            normalize_solution_style, normalize_training_goals,
         )
         values["complexity_tier"] = normalize_complexity_tier(record.get("complexity_tier"))
         values["complexity_source"] = normalize_complexity_source(record.get("complexity_source"))
@@ -1132,6 +1138,11 @@ def _prepare_import_rows(package, staged_uploads, rows, progress):
             normalize_pedagogical_roles(record.get("pedagogical_roles"), course_id=values["course_id"]),
             ensure_ascii=False,
         )
+        values["_training_goals_json"] = json.dumps(
+            normalize_training_goals(record.get("training_goals")),
+            ensure_ascii=False,
+        )
+        values["solution_style"] = normalize_solution_style(record.get("solution_style"))
         for field in ("content", "answer_markdown", "review"):
             values[field] = rewrite_question_asset_paths(values[field], replacements)
         values.update(

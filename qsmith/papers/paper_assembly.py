@@ -18,7 +18,8 @@ _FILTER_FIELDS = frozenset({
     "query", "q", "source", "compulsory", "chapter", "knowledge",
     "knowledge_point_codes", "knowledge_query", "knowledge_point_mode",
     "knowledge_point_role", "knowledge_point_status", "qtype", "difficulty",
-    "complexity_tiers", "roles", "roles_mode", "source_tiers",
+    "complexity_tiers", "roles", "roles_mode", "training_goals",
+    "training_goals_mode", "solution_style", "source_tiers",
     "source_exam_kinds", "source_slot_band", "topic_ids", "exclude_adapted",
     "max_usage_count", "exam_type", "teaching_query", "sort",
 })
