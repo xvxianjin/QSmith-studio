@@ -130,6 +130,16 @@ def test_manifest_and_archive_record_windows_desktop_host(tmp_path, monkeypatch)
         archived_manifest = json.loads(archive.read("RELEASE-MANIFEST.json"))
     assert expected_host_paths.issubset(names)
     assert archived_manifest["desktop"]["host_files"] == desktop["host_files"]
+    assert "static/uploads/" not in names
+    assert "static/uploads/.gitkeep" in names
+    extracted = tmp_path / "update-extracted"
+    release_policy.extract_zip_file(
+        archive_path,
+        extracted,
+        label="update archive",
+        reject_sensitive=True,
+    )
+    assert (extracted / "static" / "uploads" / ".gitkeep").is_file()
     assert config.exists()
 
 

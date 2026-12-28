@@ -4,9 +4,11 @@
 
 ## 版本与更新检查
 
-应用当前版本是 **3.2.0**；Windows 正式包中的桌面宿主版本是 **1.0.0**，两者独立演进，宿主与 IPC 协议版本记录在 `desktop/build-config.json` 和包内 `RELEASE-MANIFEST.json`。正式便携包与校验文件发布在 [GitHub Releases](https://github.com/xvxianjin/QSmith-studio/releases/latest)。
+应用当前版本是 **3.2.1**；Windows 正式包中的桌面宿主版本是 **1.0.0**，两者独立演进，宿主与 IPC 协议版本记录在 `desktop/build-config.json` 和包内 `RELEASE-MANIFEST.json`。正式便携包与校验文件发布在 [GitHub Releases](https://github.com/xvxianjin/QSmith-studio/releases/latest)。
 
-3.2.0 新增 Windows 原生桌面宿主 `QSmith Studio.exe`（WebView2）：支持单实例、桌面服务生命周期、关闭前保存确认、`启动题库系统.bat` 回退入口，以及带校验、事务备份、失败回滚、中断恢复和自动重启的应用内一键更新；数据库结构与既有题库数据不变。
+3.2.1 修复 3.1.0 在线更新到 3.2.x 时发布包内 `static/uploads/` 目录项被更新校验拒绝的问题；发布包不再包含该目录项，更新策略也兼容仅含占位目录的目录项。数据库结构与既有题库数据不变。
+
+3.2.0 新增 Windows 原生桌面宿主 `QSmith Studio.exe`（WebView2）：支持单实例、桌面服务生命周期、关闭前保存确认、`启动题库系统.bat` 回退入口，以及带校验、事务备份、失败回滚、中断恢复和自动重启的应用内一键更新。
 
 3.1.0 增加了 PDF 拆题恢复、可选 MinerU 配图定位、TikZ 几何验算、包含/排除关键词筛选和 ZIP 重复导入确认，并改进了 Word 公式与列表导出。
 

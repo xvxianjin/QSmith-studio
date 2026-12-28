@@ -104,7 +104,7 @@ python -m uvicorn main:app --reload
 
 浏览器打开 [http://127.0.0.1:8000](http://127.0.0.1:8000)，选择课程，即可开始整理题目。
 
-**Windows 桌面窗口与开发。** 桌面窗口使用 `.system_generated/webview2/` 独立配置，不自动继承旧系统浏览器的 localStorage 草稿、选题篮和导入会话；切换前请先保存需要保留的工作。应用版本 **3.2.0** 与桌面宿主版本 **1.0.0** 独立，宿主/IPC 版本见 `desktop/build-config.json` 与发布清单。桌面开发在 Windows 上执行一次 `python scripts/build_desktop_host.py --dev` 构建开发版宿主，再运行 `QSmith Studio.exe --dev-url http://127.0.0.1:8000 --devtools` 连接已启动的后端；普通 Python/JS/模板改动无需重建宿主，只有修改 C#/宿主资源/`build-config.json`/WebView2/IPC 时才需要重建。详见[快速开始](docs/user/quickstart.md)与[升级、备份与回退](docs/user/upgrade.md)。
+**Windows 桌面窗口与开发。** 桌面窗口使用 `.system_generated/webview2/` 独立配置，不自动继承旧系统浏览器的 localStorage 草稿、选题篮和导入会话；切换前请先保存需要保留的工作。应用版本 **3.2.1** 与桌面宿主版本 **1.0.0** 独立，宿主/IPC 版本见 `desktop/build-config.json` 与发布清单。桌面开发在 Windows 上执行一次 `python scripts/build_desktop_host.py --dev` 构建开发版宿主，再运行 `QSmith Studio.exe --dev-url http://127.0.0.1:8000 --devtools` 连接已启动的后端；普通 Python/JS/模板改动无需重建宿主，只有修改 C#/宿主资源/`build-config.json`/WebView2/IPC 时才需要重建。详见[快速开始](docs/user/quickstart.md)与[升级、备份与回退](docs/user/upgrade.md)。
 
 1. 点击「手动录入题目」体验编辑与公式预览，或配置模型后从「导入中心」试导入几页试卷。
 2. 在「题库管理」检索题目并加入选题篮。

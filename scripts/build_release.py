@@ -2087,6 +2087,43 @@ def _write_archive_checksum(zip_path):
     return checksum_path
 
 
+def _omit_uploads_directory_entry(archive_path):
+    """Drop the empty ``static/uploads/`` directory record from a release ZIP.
+
+    ``shutil.make_archive`` records every directory entry, including the
+    protected uploads directory. The updater's strict extraction policy only
+    accepts the reviewed ``static/uploads/.gitkeep`` placeholder, so older
+    installed updaters would reject a release ZIP containing that directory
+    entry. The placeholder file recreates its parent directory on extraction.
+    """
+    archive_path = Path(archive_path)
+    temporary_path = archive_path.with_name(archive_path.name + ".rewrite")
+    try:
+        with zipfile.ZipFile(archive_path, "r") as source, zipfile.ZipFile(
+            temporary_path, "w"
+        ) as destination:
+            for info in source.infolist():
+                name, is_directory = release_policy.validate_zip_member_name(
+                    info.filename, label="release archive member"
+                )
+                if is_directory and name.casefold() == "static/uploads":
+                    continue
+                cloned = zipfile.ZipInfo(
+                    info.filename, date_time=info.date_time
+                )
+                cloned.compress_type = info.compress_type
+                cloned.external_attr = info.external_attr
+                cloned.internal_attr = info.internal_attr
+                cloned.create_system = info.create_system
+                cloned.comment = info.comment
+                destination.writestr(cloned, source.read(info.filename))
+        os.replace(temporary_path, archive_path)
+    except Exception:
+        temporary_path.unlink(missing_ok=True)
+        raise
+    return archive_path
+
+
 def _build_archive(staging_root, archive_stem, platform_name, launcher_name):
     archive_path = Path(f"{archive_stem}.zip")
     checksum_path = archive_path.with_name(archive_path.name + ".sha256")
@@ -2099,6 +2136,7 @@ def _build_archive(staging_root, archive_stem, platform_name, launcher_name):
         validate_staged_python_sources(staging_root)
         write_release_manifest(staging_root, platform_name)
         archive_path = Path(shutil.make_archive(archive_stem, "zip", staging_root))
+        archive_path = _omit_uploads_directory_entry(archive_path)
         required_members = {
             "RELEASE-MANIFEST.json",
             "main.py",

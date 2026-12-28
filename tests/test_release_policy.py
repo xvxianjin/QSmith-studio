@@ -498,3 +498,49 @@ def test_validate_zip_archive_alias_and_extract(tmp_path):
     with pytest.raises(policy.ReleasePolicyError):
         policy.extract_zip_file(bad, tmp_path / "bad-out")
     assert not (tmp_path / "escape.txt").exists()
+
+
+def test_zip_uploads_directory_entry_is_allowed_but_files_are_not(tmp_path):
+    directory_entry = _write_zip(
+        tmp_path / "uploads-dir.zip",
+        [
+            ("static/uploads/", b""),
+            ("static/uploads/.gitkeep", b""),
+        ],
+    )
+    assert policy.validate_zip_file(
+        directory_entry,
+        label="uploads directory archive",
+        reject_sensitive=True,
+    )
+    destination = tmp_path / "uploads-out"
+    extracted = policy.extract_zip_file(
+        directory_entry,
+        destination,
+        label="uploads directory archive",
+        reject_sensitive=True,
+    )
+    assert extracted == ["static/uploads/.gitkeep"]
+    assert (destination / "static" / "uploads" / ".gitkeep").is_file()
+
+    upload_file = _write_zip(
+        tmp_path / "uploads-file.zip",
+        [("static/uploads/", b""), ("static/uploads/user.png", b"secret")],
+    )
+    with pytest.raises(policy.ReleasePolicyError, match="user uploads"):
+        policy.validate_zip_file(
+            upload_file,
+            label="uploads file archive",
+            reject_sensitive=True,
+        )
+
+    non_directory = _write_zip(
+        tmp_path / "uploads-nondir.zip",
+        [("static/uploads", b"not a directory")],
+    )
+    with pytest.raises(policy.ReleasePolicyError, match="user uploads"):
+        policy.validate_zip_file(
+            non_directory,
+            label="uploads non-directory archive",
+            reject_sensitive=True,
+        )

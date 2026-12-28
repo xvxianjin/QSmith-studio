@@ -244,6 +244,7 @@ _ALLOWED_HIDDEN_NAMES_FOLDED = frozenset(
     name.casefold() for name in ALLOWED_HIDDEN_NAMES
 )
 _ALLOWED_UPLOAD_KEEP_FOLDED = ALLOWED_UPLOAD_KEEP.casefold()
+_ALLOWED_UPLOAD_DIRECTORY_FOLDED = PurePosixPath(ALLOWED_UPLOAD_KEEP).parent.as_posix().casefold()
 
 
 def _as_fs_text(value, label: str) -> str:
@@ -726,6 +727,11 @@ def validate_zip_members(
         seen[key] = normalized
         if reject_sensitive:
             reason = sensitive_path_reason(normalized)
+            # The reviewed uploads placeholder is packed with its empty
+            # parent directory by some archive tools; only that directory
+            # entry is tolerated, never files under static/uploads/.
+            if reason and is_directory and key == _ALLOWED_UPLOAD_DIRECTORY_FOLDED:
+                reason = None
             if reason:
                 raise ReleasePolicyError(
                     f"{label} contains forbidden member {normalized} ({reason})"
