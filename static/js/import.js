@@ -624,7 +624,7 @@
                 const res = await fetch(`/api/questions/${session.questionId}/associate`, {
                     method: 'POST',
                     headers: {
-                        'X-Local-Token': localStorage.getItem('local_token') || ''
+                        'X-Local-Token': window.QSmithAuth?.getToken?.() || ''
                     },
                     body: formData
                 });
@@ -2223,6 +2223,8 @@
 
         const parsedQuestionSaveInFlight = new Map();
         let parsedBatchSaveInFlight = null;
+        let activeParsedSolveRequests = 0;
+        let activeParsedClassificationCount = 0;
         const parsedDuplicateResults = new Map();
         const parsedDuplicateSnapshots = new Map();
         let parsedDuplicateCheckSerial = 0;
@@ -2500,6 +2502,7 @@
             const snapshot = parsedClassificationSnapshot(index, q, card);
             const requestIsCurrent = () => generation === parsedQuestionsGeneration
                 && parsedQuestionsData[index] === q && card.__sourceQuestion === q;
+            if (typeof activeParsedClassificationCount === 'number') activeParsedClassificationCount += 1;
             const operation = (async () => {
                 if (button) {
                     button.disabled = true;
@@ -2591,6 +2594,9 @@
                     }
                     return false;
                 } finally {
+                    if (typeof activeParsedClassificationCount === 'number') {
+                        activeParsedClassificationCount = Math.max(0, activeParsedClassificationCount - 1);
+                    }
                     if (requestIsCurrent() && button) {
                         button.disabled = false;
                         button.innerHTML = '<i class="fa-solid fa-tags text-sky-600"></i><span>智能分类</span>';
@@ -4677,7 +4683,7 @@
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'X-Local-Token': localStorage.getItem('local_token') || ''
+                    'X-Local-Token': window.QSmithAuth?.getToken?.() || ''
                 },
                 body: JSON.stringify({
                     task_id: taskId,
@@ -5229,7 +5235,7 @@
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'X-Local-Token': localStorage.getItem('local_token') || ''
+                    'X-Local-Token': window.QSmithAuth?.getToken?.() || ''
                 },
                 body: JSON.stringify({
                     task_id: cropSession.taskId,
@@ -5519,7 +5525,7 @@
             const confirmBtn = document.getElementById('pdfCropConfirmBtn');
             confirmBtn.innerHTML = '<i class="fa-solid fa-spinner animate-spin"></i><span>正在重新识别…</span>';
             const response = await fetch('/api/ocr', {method: 'POST', body: form,
-                headers: {'X-Local-Token': localStorage.getItem('local_token') || ''}});
+                headers: {'X-Local-Token': window.QSmithAuth?.getToken?.() || ''}});
             const data = await response.json();
             if (!current()) return;
             const latex = String(data.latex || '').trim();
@@ -5914,7 +5920,7 @@
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'X-Local-Token': localStorage.getItem('local_token') || ''
+                    'X-Local-Token': window.QSmithAuth?.getToken?.() || ''
                 },
                 body: JSON.stringify({ paths: tempPaths })
             })
@@ -6326,7 +6332,7 @@
                         const sourceEndpoint = sourceFormat === 'markdown' ? '/api/upload/markdown-source' : '/api/upload/tex-source';
                         return fetch(sourceEndpoint, {
                             method: 'POST',
-                            headers: {'X-Local-Token': localStorage.getItem('local_token') || ''},
+                            headers: {'X-Local-Token': window.QSmithAuth?.getToken?.() || ''},
                             body: formData,
                             signal: controller ? controller.signal : undefined
                         })
@@ -6625,7 +6631,7 @@
                 fetch('/api/upload/docx-task', {
                     method: 'POST',
                     headers: {
-                        'X-Local-Token': localStorage.getItem('local_token') || ''
+                        'X-Local-Token': window.QSmithAuth?.getToken?.() || ''
                     },
                     body: docxFormData,
                     signal: creation.controller?.signal
@@ -6723,7 +6729,7 @@
                 fetch('/api/upload/pdf-task', {
                     method: 'POST',
                     headers: {
-                        'X-Local-Token': localStorage.getItem('local_token') || ''
+                        'X-Local-Token': window.QSmithAuth?.getToken?.() || ''
                     },
                     body: pdfFormData,
                     signal: creation.controller?.signal
@@ -6805,7 +6811,7 @@
                 uploadPromise = fetch('/api/upload/batch', {
                     method: 'POST',
                     headers: {
-                        'X-Local-Token': localStorage.getItem('local_token') || ''
+                        'X-Local-Token': window.QSmithAuth?.getToken?.() || ''
                     },
                     body: imgFormData
                 })
@@ -6847,7 +6853,7 @@
                     return fetch('/api/ai/parse-paper', {
                         method: 'POST',
                         headers: {
-                            'X-Local-Token': localStorage.getItem('local_token') || ''
+                            'X-Local-Token': window.QSmithAuth?.getToken?.() || ''
                         },
                         body: parseFormData
                     });
@@ -6987,7 +6993,7 @@
             try {
                 data = await fetchDocumentImportJson(url, {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json', 'X-Local-Token': localStorage.getItem('local_token') || '' },
+                    headers: { 'Content-Type': 'application/json', 'X-Local-Token': window.QSmithAuth?.getToken?.() || '' },
                     body: taskId ? undefined : JSON.stringify({ client_request_id: requestId,
                         ...((documentType || (activeDocumentCreation?.requestId === requestId && activeDocumentCreation.documentType))
                             ? {document_type: documentType || activeDocumentCreation.documentType} : {}) })
@@ -7728,7 +7734,7 @@
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
-                        'X-Local-Token': localStorage.getItem('local_token') || ''
+                        'X-Local-Token': window.QSmithAuth?.getToken?.() || ''
                     },
                     body: JSON.stringify(window.QSmithCourse
                         ? window.QSmithCourse.bodyData({ items: items, max_candidates: 5 })
@@ -11148,6 +11154,7 @@
                 answerPrev.innerHTML = '<div class="flex items-center space-x-2 text-indigo-600 font-bold text-xs py-2"><i class="fa-solid fa-brain animate-bounce"></i><span>AI 正在深入推导解答步骤，请稍候...</span></div>';
             }
 
+            let solveRequestStarted = false;
             try {
                 const formData = new FormData();
                 formData.append('content', answerContent);
@@ -11160,10 +11167,12 @@
                 formData.append('thinking', thinkingToggle && thinkingToggle.checked ? 'enabled' : 'disabled');
                 if (window.QSmithCourse) window.QSmithCourse.bodyData(formData);
 
+                if (typeof activeParsedSolveRequests === 'number') activeParsedSolveRequests += 1;
+                solveRequestStarted = true;
                 const res = await fetch('/api/ai/solve', {
                     method: 'POST',
                     headers: {
-                        'X-Local-Token': localStorage.getItem('local_token') || ''
+                        'X-Local-Token': window.QSmithAuth?.getToken?.() || ''
                     },
                     body: formData
                 });
@@ -11200,6 +11209,9 @@
                 showToast(`生成第 ${index + 1} 题解答失败: ${err.message}`, 'error');
                 renderCurrentParsedCardPreview(index);
             } finally {
+                if (solveRequestStarted && typeof activeParsedSolveRequests === 'number') {
+                    activeParsedSolveRequests = Math.max(0, activeParsedSolveRequests - 1);
+                }
                 if (requestIsCurrent() && btn) {
                     btn.disabled = false;
                     btn.innerHTML = q.answer_markdown ? '<i class="fa-solid fa-wand-magic-sparkles text-indigo-500"></i><span>重生成解析</span>' : '<i class="fa-solid fa-wand-magic-sparkles text-indigo-500"></i><span>AI 生成解析</span>';
@@ -11271,6 +11283,7 @@
                         }
                     }
 
+                    let solveRequestStarted = false;
                     try {
                         const formData = new FormData();
                         formData.append('content', answerContent);
@@ -11283,10 +11296,12 @@
                         formData.append('thinking', thinkingToggle && thinkingToggle.checked ? 'enabled' : 'disabled');
                         if (window.QSmithCourse) window.QSmithCourse.bodyData(formData);
 
+                        if (typeof activeParsedSolveRequests === 'number') activeParsedSolveRequests += 1;
+                        solveRequestStarted = true;
                         const res = await fetch('/api/ai/solve', {
                             method: 'POST',
                             headers: {
-                                'X-Local-Token': localStorage.getItem('local_token') || ''
+                                'X-Local-Token': window.QSmithAuth?.getToken?.() || ''
                             },
                             body: formData
                         });
@@ -11329,6 +11344,10 @@
                         if (card) {
                             renderCurrentParsedCardPreview(taskIdx);
                         }
+                    } finally {
+                        if (solveRequestStarted && typeof activeParsedSolveRequests === 'number') {
+                            activeParsedSolveRequests = Math.max(0, activeParsedSolveRequests - 1);
+                        }
                     }
                 }
             }
@@ -11340,6 +11359,79 @@
             await Promise.all(workers);
             if (!requestIsCurrent()) return;
             appendImportLog(`AI 解答生成结束：成功 ${finishedCount} 题，失败 ${failedCount} 题。${skippedCount ? `另有 ${skippedCount} 题因待核对或内容变化已暂缓。` : ''}`, failedCount || skippedCount ? 'warning' : 'success');
+        }
+
+        function desktopImportState() {
+            const activeTasks = [];
+            if (questionDetailLoading) {
+                activeTasks.push({ id: 'question-detail-load', kind: 'question-load', state: 'loading', canCancel: true });
+            }
+            if (saveQuestionInFlight) {
+                activeTasks.push({ id: 'editor-save', kind: 'save', state: 'saving', canCancel: false });
+            }
+            if (parsedQuestionSaveInFlight.size) {
+                activeTasks.push({ id: 'import-question-save', kind: 'import-save', state: 'saving', canCancel: false });
+            }
+            if (parsedBatchSaveInFlight) {
+                activeTasks.push({ id: 'import-batch-save', kind: 'import-save', state: 'saving', canCancel: false });
+            }
+            if (classifyRefineInFlight || classifyRequestController) {
+                activeTasks.push({
+                    id: 'editor-classify',
+                    kind: 'classify',
+                    state: 'running',
+                    canCancel: Boolean(classifyRequestController)
+                });
+            }
+            if (parsedBatchClassificationInFlight || activeParsedClassificationCount > 0) {
+                activeTasks.push({ id: 'import-classify', kind: 'import-classify', state: 'running', canCancel: false });
+            }
+            if (activeDocumentCreation) {
+                activeTasks.push({
+                    id: activeDocumentCreation.requestId || 'document-import-create',
+                    kind: 'document-import-create',
+                    state: 'creating',
+                    canCancel: true
+                });
+            }
+            if (activeDocumentPoll) {
+                activeTasks.push({
+                    id: activeDocumentPoll.taskId || 'document-import',
+                    kind: 'document-import',
+                    state: 'running',
+                    canCancel: true
+                });
+            }
+            const solveButtonBusy = Array.isArray(parsedQuestionsData) && parsedQuestionsData.some((question, index) => {
+                if (!question || question.saved) return false;
+                const button = document.getElementById(`parsed-card-${index}`)?.querySelector?.('.card-solve-btn');
+                return Boolean(button && button.disabled);
+            });
+            if (activeParsedSolveRequests > 0 || solveButtonBusy) {
+                activeTasks.push({ id: 'import-ai-solve', kind: 'ai-solve', state: 'running', canCancel: false });
+            }
+            if (window.activePdfCropSession && window.activePdfCropSession.closed !== true) {
+                activeTasks.push({ id: 'pdf-crop', kind: 'pdf-crop', state: 'open', canCancel: true });
+            }
+            return { dirty: false, reasons: [], activeTasks };
+        }
+
+        async function desktopImportFlush() {
+            const pending = [];
+            if (saveQuestionInFlight) pending.push(saveQuestionInFlight);
+            parsedQuestionSaveInFlight.forEach(promise => pending.push(promise));
+            if (parsedBatchSaveInFlight) pending.push(parsedBatchSaveInFlight);
+            if (pending.length) {
+                await Promise.allSettled(pending.map(promise => Promise.resolve(promise).catch(() => null)));
+            }
+            return { remaining: [], errors: [] };
+        }
+
+        if (window.QSmithDesktop && typeof window.QSmithDesktop.registerStateProvider === 'function') {
+            window.QSmithDesktop.registerStateProvider('import-workspace', {
+                state: desktopImportState,
+                flush: desktopImportFlush
+            });
         }
 
         window.generateSingleAnswer = generateSingleAnswer;

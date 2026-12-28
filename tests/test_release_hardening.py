@@ -2,12 +2,15 @@ import ast
 import hashlib
 import io
 import json
+import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import zipfile
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -337,6 +340,7 @@ def test_windows_runtime_layout_requires_platform_transitive_dependencies(tmp_pa
     required_paths = (
         "python/python.exe",
         "python/python310._pth",
+        "python/python310.zip",
         "python/_sqlite3.pyd",
         "python/sqlite3.dll",
         "python/site-packages/fastapi",
@@ -391,6 +395,7 @@ def test_embedded_python_path_includes_application_root(tmp_path, monkeypatch):
 def test_windows_runtime_application_root_and_cache_safety(tmp_path, monkeypatch, include_app_root):
     required_paths = (
         "python/python.exe",
+        "python/python310.zip",
         "python/_sqlite3.pyd",
         "python/sqlite3.dll",
         "python/site-packages/fastapi",
@@ -577,22 +582,42 @@ import qsmith.rendering.paper_helper
     assert result.stdout == b""
 
 
-def _make_minimal_windows_tree(root, *, include_launcher_helper=True):
+def _write_desktop_host(root):
+    (root / build_release.WINDOWS_DESKTOP_EXECUTABLE).write_bytes(
+        b"MZ synthetic desktop host"
+    )
+    runtime = root / build_release.WINDOWS_DESKTOP_RUNTIME_DIR
+    runtime.mkdir(parents=True, exist_ok=True)
+    names = set(build_release.WINDOWS_DESKTOP_RUNTIME_REQUIRED_FILES)
+    names.update(
+        {
+            "WEBVIEW2-LICENSE.txt",
+            "WEBVIEW2-NOTICE.txt",
+        }
+        & set(build_release.WINDOWS_DESKTOP_RUNTIME_FILES)
+    )
+    for name in sorted(names):
+        (runtime / name).write_bytes(f"runtime:{name}\n".encode("utf-8"))
+
+
+def _make_minimal_windows_tree(
+    root, *, include_launcher_helper=True, include_desktop_host=True
+):
     for relative_path in (
         *build_release.COURSE_RUNTIME_FILES,
         "main.py",
         "requirements.txt",
         "覆盖升级说明.txt",
         "qsmith/__init__.py",
-        "scripts/release_overlay.py",
-        "scripts/apply_update.py",
-        "scripts/local_launcher.py",
+        *build_release.RUNTIME_REQUIRED_SCRIPTS,
         "static/index.html",
         "static/uploads/.gitkeep",
         "python/python.exe",
+        "python/python310.zip",
         "python/_sqlite3.pyd",
         *(f"python/{name}" for name in build_release.MSVC_RUNTIME_DLLS),
         f"python/{build_release.MSVC_RUNTIME_NOTICE_NAME}",
+        *build_release.RUNTIME_POLICY_FILES,
     ):
         path = root / relative_path
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -602,6 +627,8 @@ def _make_minimal_windows_tree(root, *, include_launcher_helper=True):
     )
     if include_launcher_helper:
         (root / build_release.WINDOWS_LAUNCHER_HELPER).write_bytes(b"pass\n")
+    if include_desktop_host:
+        _write_desktop_host(root)
 
 
 def test_finished_windows_archive_revalidates_crlf_launcher(tmp_path):
@@ -647,12 +674,11 @@ def _make_minimal_macos_tree(root):
         "requirements.txt",
         "覆盖升级说明.txt",
         "qsmith/__init__.py",
-        "scripts/release_overlay.py",
-        "scripts/apply_update.py",
-        "scripts/local_launcher.py",
+        *build_release.RUNTIME_REQUIRED_SCRIPTS,
         "static/index.html",
         "static/uploads/.gitkeep",
         "启动题库系统.command",
+        *build_release.RUNTIME_POLICY_FILES,
     ):
         path = root / relative_path
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -685,6 +711,8 @@ def test_release_copy_excludes_internal_tools_and_preserves_runtime_imports(
         "scripts/backup.py",
         "scripts/restore.py",
         "scripts/search_questions.py",
+        "qsmith/README.md",
+        "qsmith/contract.md",
         "qsmith/backup.py",
         "qsmith/db_migrations.py",
         "qsmith/database.py",
@@ -707,16 +735,73 @@ def test_release_copy_excludes_internal_tools_and_preserves_runtime_imports(
         "qsmith/resources/classification_proposal.example.json",
         "qsmith/vendor/knowledge_backfill.py",
         "qsmith/vendor/difficulty_batch.py",
-        "scripts/vendor/question_exchange.py",
-        "scripts/vendor/difficulty_classify.py",
-        "scripts/vendor/backfill_question_references.py",
         "qsmith/vendor/zhixue_archive_conversion.py",
+        "scripts/vendor/question_exchange.py",
         "scripts/vendor/zhixue_formula_check.js",
         "templates/template.tex",
+        ".env",
+        ".env.local",
+        "local.sqlite-wal",
+        "server.log",
+        "retry.failed_attempt",
+        "paper.pdf",
+        "export.zip",
+        "archive.tar",
+        "archive.tar.gz",
+        "archive.tgz",
+        "archive.7z",
+        "canary.txt",
     ):
         path = source / relative_path
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(b"pass\n")
+        path.write_bytes(
+            b"RELEASE_CANARY_SECRET\n"
+            if relative_path in {
+                ".env",
+                ".env.local",
+                "local.sqlite-wal",
+                "server.log",
+                "retry.failed_attempt",
+                "paper.pdf",
+                "export.zip",
+                "archive.tar",
+                "archive.tar.gz",
+                "archive.tgz",
+                "archive.7z",
+                "canary.txt",
+                "qsmith/README.md",
+                "qsmith/contract.md",
+            }
+            else b"pass\n"
+        )
+    for relative_path in (
+        "scripts/apply_update.py",
+        "scripts/local_lifecycle.py",
+        "scripts/desktop_service.py",
+    ):
+        path = source / relative_path
+        path.parent.mkdir(parents=True, exist_ok=True)
+        real_path = PROJECT_ROOT / relative_path
+        if real_path.is_file():
+            shutil.copy2(real_path, path)
+        else:
+            path.write_bytes(b"pass\n")
+    for script_name in build_release.SCRIPTS_RELEASE_ALLOWLIST:
+        path = source / "scripts" / script_name
+        if path.exists():
+            continue
+        real_path = PROJECT_ROOT / "scripts" / script_name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if real_path.is_file():
+            shutil.copy2(real_path, path)
+        else:
+            path.write_bytes(b"pass\n")
+    uploads_source = source / "static" / "uploads" / "user.png"
+    uploads_source.parent.mkdir(parents=True, exist_ok=True)
+    uploads_source.write_bytes(b"RELEASE_CANARY_SECRET")
+    test_uploads_source = source / "static" / "test_uploads" / "capture.png"
+    test_uploads_source.parent.mkdir(parents=True, exist_ok=True)
+    test_uploads_source.write_bytes(b"RELEASE_CANARY_SECRET")
     for relative_name in build_release.STATIC_ALLOWLIST:
         path = source / "static" / relative_name
         if relative_name in {"css", "js", "lib"}:
@@ -729,6 +814,7 @@ def test_release_copy_excludes_internal_tools_and_preserves_runtime_imports(
     safe_modules = (
         "qsmith.paths",
         "qsmith.runtime.env_compat",
+        "qsmith.runtime.release_policy",
         # A release branch may precede the optional product module. Test it
         # only when this branch contains it; never borrow uncommitted sources.
         *(("qsmith.curriculum.sub_knowledge",) if (PROJECT_ROOT / "qsmith/curriculum/sub_knowledge.py").is_file() else ()),
@@ -745,12 +831,16 @@ def test_release_copy_excludes_internal_tools_and_preserves_runtime_imports(
         "qsmith/__init__.py",
         "qsmith/storage/__init__.py",
         "qsmith/curriculum/__init__.py",
-            "qsmith/runtime/__init__.py",
         *(name.replace(".", "/") + ".py" for name in safe_modules),
     ):
         path = source / relative_path
         path.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(PROJECT_ROOT / relative_path, path)
+    runtime_source = PROJECT_ROOT / "qsmith" / "runtime"
+    for runtime_module in sorted(runtime_source.glob("*.py")):
+        path = source / "qsmith" / "runtime" / runtime_module.name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(runtime_module, path)
     curriculum = {"必修一": {"1. 集合": ["1.1 集合的概念"]}}
     for version in ("A", "B", "S", "H"):
         path = source / "qsmith/resources/curriculums" / f"{version}.json"
@@ -763,6 +853,9 @@ def test_release_copy_excludes_internal_tools_and_preserves_runtime_imports(
     for relative_path in (*INTERNAL_TOOL_MODULE_PATHS, *NON_RUNTIME_RELEASE_SCRIPT_PATHS):
         assert not (staged / relative_path).exists(), relative_path
     assert not (staged / "scripts/resources").exists()
+    assert not (staged / "scripts" / "vendor").exists()
+    assert not (staged / "qsmith" / "README.md").exists()
+    assert not (staged / "qsmith" / "contract.md").exists()
     # Case-insensitive source files may alias these paths on macOS/Windows.
     assert not (staged / "QSmith/Knowledge_Backfill.py").exists()
     assert not (staged / "Scripts/Resources").exists()
@@ -771,6 +864,9 @@ def test_release_copy_excludes_internal_tools_and_preserves_runtime_imports(
         "scripts/backup.py",
         "scripts/restore.py",
         "scripts/search_questions.py",
+        "scripts/apply_update.py",
+        "scripts/local_lifecycle.py",
+        "scripts/desktop_service.py",
         "qsmith/backup.py",
         "qsmith/db_migrations.py",
         "qsmith/database.py",
@@ -785,16 +881,34 @@ def test_release_copy_excludes_internal_tools_and_preserves_runtime_imports(
         "qsmith/resources/classification_proposal.example.json",
         "qsmith/vendor/knowledge_backfill.py",
         "qsmith/vendor/difficulty_batch.py",
-        "scripts/vendor/question_exchange.py",
-        "scripts/vendor/difficulty_classify.py",
-        "scripts/vendor/backfill_question_references.py",
         "qsmith/vendor/zhixue_archive_conversion.py",
-        "scripts/vendor/zhixue_formula_check.js",
         "templates/template.tex",
         *("qsmith/resources/curriculums/" + version + ".json" for version in ("A", "B", "S", "H")),
         *(name.replace(".", "/") + ".py" for name in safe_modules),
     ):
         assert (staged / relative_path).read_bytes() == (source / relative_path).read_bytes()
+    for relative_path in (
+        ".env",
+        ".env.local",
+        "local.sqlite-wal",
+        "server.log",
+        "retry.failed_attempt",
+        "paper.pdf",
+        "export.zip",
+        "archive.tar",
+        "archive.tar.gz",
+        "archive.tgz",
+        "archive.7z",
+        "canary.txt",
+        "static/test_uploads/capture.png",
+    ):
+        assert not (staged / relative_path).exists(), relative_path
+    assert (staged / "static" / "uploads" / ".gitkeep").read_bytes() == b""
+    assert not any(
+        b"RELEASE_CANARY_SECRET" in path.read_bytes()
+        for path in staged.rglob("*")
+        if path.is_file()
+    )
     assert build_release._release_path_violation(
         "python/site-packages/vendor/knowledge_backfill.py"
     ) is None
@@ -1341,3 +1455,227 @@ def test_target_requirements_fail_closed_on_markers_includes_duplicates_or_drift
     monkeypatch.setattr(build_release, "BASE_DIR", str(tmp_path))
     with pytest.raises(RuntimeError):
         build_release.validate_target_requirements()
+
+
+def _make_copyable_source(tmp_path):
+    source = tmp_path / "source"
+    for relative_path in (*build_release.ROOT_FILE_ALLOWLIST, "启动题库系统.command"):
+        path = source / relative_path
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"pass\n")
+    (source / "scripts").mkdir(exist_ok=True)
+    (source / "scripts" / "__init__.py").write_bytes(b"pass\n")
+    (source / "qsmith").mkdir(exist_ok=True)
+    (source / "qsmith" / "__init__.py").write_bytes(b"pass\n")
+    for relative_name in build_release.STATIC_ALLOWLIST:
+        path = source / "static" / relative_name
+        if relative_name in {"css", "js", "lib"}:
+            path.mkdir(parents=True, exist_ok=True)
+            (path / "runtime.txt").write_bytes(b"runtime asset\n")
+        else:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"runtime asset\n")
+    for script_name in build_release.SCRIPTS_RELEASE_ALLOWLIST:
+        path = source / "scripts" / script_name
+        if path.exists():
+            continue
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"pass\n")
+    templates = source / "templates"
+    templates.mkdir(exist_ok=True)
+    (templates / "template.tex").write_bytes(b"\\documentclass{article}\n")
+    return source
+
+
+def test_copy_app_files_skips_qsmith_docs_and_fails_closed_on_unknown_assets(
+    tmp_path, monkeypatch
+):
+    source = _make_copyable_source(tmp_path)
+    (source / "qsmith" / "README.md").write_text("internal docs", encoding="utf-8")
+    (source / "qsmith" / "contract.md").write_text("internal contract", encoding="utf-8")
+    resource = source / "qsmith" / "resources" / "courses.json"
+    resource.parent.mkdir(parents=True, exist_ok=True)
+    resource.write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(build_release, "BASE_DIR", str(source))
+    staged = tmp_path / "staged"
+    build_release.copy_app_files(staged, "启动题库系统.command")
+    assert (staged / "qsmith" / "resources" / "courses.json").is_file()
+    assert not (staged / "qsmith" / "README.md").exists()
+    assert not (staged / "qsmith" / "contract.md").exists()
+    assert (staged / "templates" / "template.tex").is_file()
+
+    unknown_resource = source / "qsmith" / "resources" / "unknown.bin"
+    unknown_resource.write_bytes(b"unknown")
+    with pytest.raises(RuntimeError, match="unreviewed qsmith resource type"):
+        build_release.copy_app_files(tmp_path / "staged-2", "启动题库系统.command")
+    unknown_resource.unlink()
+    (source / "qsmith" / "notes.md").write_text("unexpected doc", encoding="utf-8")
+    with pytest.raises(RuntimeError, match="unreviewed qsmith release file"):
+        build_release.copy_app_files(tmp_path / "staged-3", "启动题库系统.command")
+
+
+@pytest.mark.parametrize(
+    "missing_script",
+    ["scripts/desktop_service.py", "scripts/local_lifecycle.py"],
+)
+def test_copy_app_files_requires_every_allowlisted_runtime_script(
+    tmp_path, monkeypatch, missing_script
+):
+    source = _make_copyable_source(tmp_path)
+    (source / missing_script).unlink()
+    monkeypatch.setattr(build_release, "BASE_DIR", str(source))
+    with pytest.raises(
+        RuntimeError, match="missing allowlisted runtime scripts"
+    ) as exc_info:
+        build_release.copy_app_files(
+            tmp_path / "staged", "启动题库系统.command"
+        )
+    assert missing_script in str(exc_info.value)
+
+
+@pytest.mark.parametrize(
+    "relative_path",
+    [
+        ".env.local",
+        "nested/server.sqlite-wal",
+        "qsmith/retry.failed_attempt",
+        "static/lib/server.log",
+        "static/lib/notes.pdf",
+        "static/lib/export.zip",
+        "static/lib/export.tar",
+        "static/lib/export.tgz",
+        "static/lib/export.7z",
+        "qsmith/__pycache__/module.pyc",
+        "static/uploads/user.png",
+        "data_backup/custom_metadata.json",
+        "tests/test_release.py",
+        "docs/plan.md",
+        "desktop/build-config.json",
+        "static/test_uploads/capture.png",
+        "qsmith/README.md",
+        "canary.txt",
+        "static/unknown/notes.txt",
+    ],
+)
+def test_release_tree_rejects_sensitive_and_private_artifacts(
+    tmp_path, relative_path
+):
+    _make_minimal_macos_tree(tmp_path)
+    path = tmp_path / relative_path
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("RELEASE_CANARY_SECRET\n", encoding="utf-8")
+    with pytest.raises(RuntimeError, match="forbidden artifacts"):
+        build_release.assert_release_tree_clean(tmp_path, "macos")
+
+
+def test_release_assert_and_copy_reject_junction_reparse_points(
+    tmp_path, monkeypatch
+):
+    source = _make_copyable_source(tmp_path)
+    real_lstat = os.lstat
+    flagged = os.path.normcase(os.path.abspath(source / "qsmith"))
+
+    def fake_lstat(path, *args, **kwargs):
+        metadata = real_lstat(path, *args, **kwargs)
+        if os.path.normcase(os.path.abspath(os.fspath(path))) == flagged:
+            return SimpleNamespace(
+                st_mode=metadata.st_mode,
+                st_file_attributes=0x400,
+                st_reparse_tag=0xA0000003,
+            )
+        return metadata
+
+    monkeypatch.setattr(build_release.os, "lstat", fake_lstat)
+    monkeypatch.setattr(build_release, "BASE_DIR", str(source))
+    with pytest.raises(RuntimeError, match="symbolic link|junction|reparse"):
+        build_release.copy_app_files(
+            tmp_path / "staged", "启动题库系统.command"
+        )
+    staging = tmp_path / "junction-tree"
+    _make_minimal_macos_tree(staging)
+    flagged = os.path.normcase(os.path.abspath(staging / "qsmith"))
+    with pytest.raises(RuntimeError, match="symbolic link|junction|reparse"):
+        build_release.assert_release_tree_clean(staging, "macos")
+
+
+def test_finished_archive_rejects_zip_symlinks_and_case_collisions(tmp_path):
+    required_members = {
+        "RELEASE-MANIFEST.json",
+        "main.py",
+        "启动题库系统.command",
+    }
+    staging = tmp_path / "symlink-staging"
+    _make_minimal_macos_tree(staging)
+    symlink_archive = Path(
+        build_release._build_archive(
+            staging,
+            str(tmp_path / "QSmith-Studio-macOS-symlink"),
+            "macos",
+            "启动题库系统.command",
+        )
+    )
+    with zipfile.ZipFile(symlink_archive, "a") as archive:
+        info = zipfile.ZipInfo("qsmith/link.py")
+        info.create_system = 3
+        info.external_attr = (stat.S_IFLNK | 0o777) << 16
+        archive.writestr(info, "main.py")
+    with pytest.raises(RuntimeError, match="symbolic link"):
+        build_release.verify_zip_archive(symlink_archive, required_members)
+
+    staging = tmp_path / "collision-staging"
+    _make_minimal_macos_tree(staging)
+    collision_archive = Path(
+        build_release._build_archive(
+            staging,
+            str(tmp_path / "QSmith-Studio-macOS-collision"),
+            "macos",
+            "启动题库系统.command",
+        )
+    )
+    with zipfile.ZipFile(collision_archive, "a") as archive:
+        archive.writestr("qsmith/Alpha.py", b"pass\n")
+        archive.writestr("qsmith/alpha.py", b"pass\n")
+    with pytest.raises(RuntimeError, match="collision"):
+        build_release.verify_zip_archive(collision_archive, required_members)
+
+
+def test_release_manifest_covers_shared_release_policy_module(tmp_path):
+    staging = tmp_path / "policy-staging"
+    _make_minimal_macos_tree(staging)
+    manifest_path = build_release.write_release_manifest(staging, "macos")
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    entries = {entry["path"]: entry for entry in manifest["files"]}
+    assert "qsmith/runtime/release_policy.py" in entries
+    assert (
+        entries["qsmith/runtime/release_policy.py"]["sha256"]
+        == hashlib.sha256(
+            (staging / "qsmith" / "runtime" / "release_policy.py").read_bytes()
+        ).hexdigest()
+    )
+
+
+@pytest.mark.parametrize(
+    "relative_path,expected_reason",
+    [
+        (".env.local", "local environment or secret file"),
+        ("local.db-wal", "persistent database or companion file"),
+        ("server.log", "runtime log"),
+        ("retry.failed_attempt", "failed attempt artifact"),
+        ("paper.pdf", "local export or archive"),
+        ("static/uploads/user.png", "user uploads"),
+        ("static/uploads/.gitkeep", None),
+        ("static/css/app.css", None),
+        ("qsmith/resources/courses.json", None),
+        ("scripts/backup.py", None),
+        ("scripts/build_desktop_host.py", "non-runtime source tooling"),
+        ("scripts/build_release.py", "non-runtime source tooling"),
+        ("scripts/unknown_runtime.py", "non-runtime script"),
+        ("qsmith/notes.md", "unreviewed qsmith release file"),
+        ("static/README.md", "static file outside the reviewed directories"),
+        ("templates/unknown.bin", "unreviewed template asset type"),
+    ],
+)
+def test_release_path_violation_uses_shared_policy(
+    relative_path, expected_reason
+):
+    assert build_release._release_path_violation(relative_path) == expected_reason

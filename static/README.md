@@ -6,7 +6,7 @@
 
 ## 入口
 
-`static/index.html` 是主页面；`static/js/` 的脚本由它按依赖顺序加载。接口调用统一走 `static/js/api.js`。
+`static/index.html` 是主页面；`static/js/` 的脚本由它按依赖顺序加载。接口调用统一走 `static/js/api.js`；`static/js/desktop.js` 是桌面宿主的唯一适配层，在 `api.js` 之后、所有业务脚本之前加载。
 
 `classification-review.js` 在 `api.js` 之前加载，负责题卡复核、单题分类预览、结构复杂度和教学角色控件。`import.js` 负责原文校对和保存，`document-import-session.js` 在恢复工程或合并后续识别结果时保留人工修改。
 
@@ -34,6 +34,12 @@
 
 浏览器专项使用可选 Playwright 与 Chromium，运行 `MATHBANK_TEST_BROWSER=1 python -m pytest --noconftest tests/test_formula_review_browser.py`，可通过 `MATHBANK_BROWSER_EXECUTABLE` 指定浏览器。测试在独立源码副本运行本地裁剪和 OCR 接口，以固定模型回复验收操作流程，并检查桌面、窄屏和深色模式截图。
 
+## 桌面适配与认证
+
+- `static/js/desktop.js` 是唯一检查 `window.chrome.webview` 并与宿主通信的脚本，向页面暴露冻结的 `window.QSmithDesktop`（`isDesktop`、`postMessage`、`registerStateProvider`、`registerFlushHandler`、`getCloseState`、`flushBeforeClose`、`prepareUpdate`、`sendCloseApp`、`notifyUpdateStarted` 等），并定义宿主调用的 `window.__qsmithCloseState` / `window.__qsmithFlushBeforeClose`。业务脚本不得直接访问 WebView API 或自行拼装宿主消息；浏览器模式下适配层保持安全空操作/默认值，现有网页行为不变。宿主消息为扁平信封 `{v:1, type:...}`，协议版本见 `desktop/build-config.json` 与 `desktop/README.md`。
+- 关闭/更新状态提供者由各业务脚本按需注册（`api-runtime`、`editor`、`paper`、`import-workspace`、`ocr`、`document-import-session`）：提供 `state()`（返回 `dirty`、`reasons`、`activeTasks`、`canFlush` 等）和/或 `flush()`。`getCloseState()` 汇总未保存状态与活动任务；`flushBeforeClose()` 在宿主关闭或更新前尝试保存可保存内容，返回 `{ok, remaining?, errors?}`。页面内“关闭题库”在桌面模式下发送 `close-app`，由宿主统一执行关闭确认与停服；更新前调用 `prepareUpdate()` 处理保存与确认，成功后发送 `update-started`。关闭协议、超时和确认对话框以 `desktop/README.md` 与 `docs/user/quickstart.md` 为准。
+- `static/js/api.js` 的统一认证入口为 `window.QSmithAuth` 与 `window.getLocalToken()`：按 `window.__localToken` → Cookie → localStorage 的顺序读取 `local_token`。全局 `fetch` 对同源 `/api/` 的 `POST`/`PUT`/`PATCH`/`DELETE` 强制覆盖 `X-Local-Token` 为当前统一令牌值；遇到 403 时重新读取令牌，只有令牌变化才重试一次，仍为 403 则派发 `qsmith-auth-forbidden` 并节流提示。业务脚本需要显式写请求头时统一使用 `window.QSmithAuth?.getToken?.()`，不要各自直接读取 localStorage、复用旧令牌或把 Token 写入 URL、日志和关闭状态。
+
 ## 依赖
 
 运行时只依赖浏览器原生能力和仓库内已下载的离线库；用户使用正式静态文件时不依赖 Node.js 运行时或包管理器。开发者修改 Tailwind 样式后通过 `python -m scripts.build_tailwind` 生成 `static/css/tailwind.css`。
@@ -41,6 +47,8 @@
 ## 验证
 
 前端语法与治理边界由仓库治理检查覆盖；具体命令见 `docs/architecture/governance.md`，不在本文件复制。
+
+桌面适配与认证的专项为 `tests/test_desktop_frontend.py`（含 `node --check static/js/desktop.js` 与静态契约检查）；涉及服务启动/关闭的浏览器验收仍使用隔离源码副本，不读取真实数据。
 
 `tests/test_qsmith_startup_browser.py` 使用隔离空库、真实启动器和 Playwright 浏览器，验证四门课程切换、手工录题、组卷保存、网页关闭与重启回读。以 `QSMITH_TEST_BROWSER=1` 启用，使用 `--noconftest` 运行；`QSMITH_BROWSER_EXECUTABLE` 可指定浏览器，`QSMITH_ACCEPTANCE_PYTHON` 可指定已安装应用依赖的 Python。测试不读取正式题库或调用业务 AI。
 

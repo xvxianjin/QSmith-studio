@@ -1516,7 +1516,13 @@
                     status.textContent = error.message; showToast('截图失败：' + error.message, 'error');
                 }
             }
-            return { begin, current, complete, reset, config };
+            function hasOpenCrop() {
+                return Boolean(crop);
+            }
+            function hasPendingResults() {
+                return ['content', 'answer'].some(name => Boolean(results[name] && !results[name].applied));
+            }
+            return { begin, current, complete, reset, config, hasOpenCrop, hasPendingResults };
         })();
         window.SingleOcrFigures = SingleOcrFigures;
 
@@ -1990,3 +1996,38 @@
         }
 
         // Clear Draft
+
+        // Expose active OCR work to the desktop close/update state adapter.
+        (() => {
+            if (!window.QSmithDesktop || typeof window.QSmithDesktop.registerStateProvider !== 'function') return;
+            window.QSmithDesktop.registerStateProvider('ocr', {
+                state() {
+                    const activeTasks = [];
+                    if (typeof contentOcrAbortController !== 'undefined' && contentOcrAbortController) {
+                        activeTasks.push({ id: 'content-ocr', kind: 'ocr', state: 'running', canCancel: true });
+                    }
+                    if (typeof answerOcrAbortController !== 'undefined' && answerOcrAbortController) {
+                        activeTasks.push({ id: 'answer-ocr', kind: 'ocr', state: 'running', canCancel: true });
+                    }
+                    const aiSolveActive = (typeof aiSolveAbortController !== 'undefined' && aiSolveAbortController)
+                        || (typeof aiSolveCompletionTimer !== 'undefined' && aiSolveCompletionTimer);
+                    if (aiSolveActive) {
+                        activeTasks.push({
+                            id: 'editor-ai-solve',
+                            kind: 'ai-solve',
+                            state: (typeof aiSolveAbortController !== 'undefined' && aiSolveAbortController) ? 'running' : 'finalizing',
+                            canCancel: true
+                        });
+                    }
+                    if (window.SingleOcrFigures) {
+                        if (typeof window.SingleOcrFigures.hasOpenCrop === 'function' && window.SingleOcrFigures.hasOpenCrop()) {
+                            activeTasks.push({ id: 'single-ocr-crop', kind: 'ocr-crop', state: 'open', canCancel: true });
+                        }
+                        if (typeof window.SingleOcrFigures.hasPendingResults === 'function' && window.SingleOcrFigures.hasPendingResults()) {
+                            activeTasks.push({ id: 'single-ocr-result', kind: 'ocr-result', state: 'pending', canCancel: true });
+                        }
+                    }
+                    return { dirty: false, reasons: [], activeTasks };
+                }
+            });
+        })();

@@ -449,7 +449,7 @@ async function finishParsedFormulaScreenshotReview(session, croppedUrl) {
     form.append('formula_only', 'true');
     document.getElementById('pdfCropConfirmBtn').textContent = '正在识别公式…';
     const ocrResponse = await fetch('/api/ocr', {method: 'POST', body: form,
-        headers: {'X-Local-Token': localStorage.getItem('local_token') || ''}});
+        headers: {'X-Local-Token': window.QSmithAuth?.getToken?.() || ''}});
     const data = await ocrResponse.json();
     if (!current()) return;
     if (!ocrResponse.ok || data.status !== 'success' || !String(data.latex || '').trim()) {

@@ -7438,6 +7438,159 @@
         return stemText;
     }
 
+    // Desktop close/update state provider for the cart, paper meta and paper actions.
+    // Captured when the provider is initialized so helper-only test slices can
+    // load these declarations before a synthetic window exists.
+    let initialPaperMetaSignature = null;
+
+    function desktopPaperStorageSnapshot() {
+        const rawCart = localStorage.getItem(STORAGE_KEY_CART);
+        const expectedCart = window.PaperStore.cart.length ? JSON.stringify(window.PaperStore.cart) : null;
+        const rawMeta = localStorage.getItem(STORAGE_KEY_META);
+        const metaJson = JSON.stringify(window.PaperStore.meta);
+        let cartMatches = rawCart === expectedCart;
+        if (!cartMatches && rawCart !== null) {
+            try {
+                cartMatches = JSON.stringify(JSON.parse(rawCart)) === JSON.stringify(window.PaperStore.cart);
+            } catch (error) {
+                cartMatches = false;
+            }
+        }
+        let metaMatches = false;
+        if (rawMeta === null) {
+            metaMatches = metaJson === initialPaperMetaSignature;
+        } else if (rawMeta === metaJson) {
+            metaMatches = true;
+        } else {
+            try {
+                // Older saved meta may lack newly added defaults or have a
+                // different key order; compare the normalized merged object.
+                const defaults = JSON.parse(initialPaperMetaSignature);
+                const stored = JSON.parse(rawMeta);
+                if (stored && typeof stored === 'object' && !Array.isArray(stored)) {
+                    metaMatches = JSON.stringify(Object.assign({}, defaults, stored)) === metaJson;
+                }
+            } catch (error) {
+                metaMatches = false;
+            }
+        }
+        return {
+            rawCart,
+            expectedCart,
+            rawMeta,
+            metaJson,
+            cartMatches,
+            metaMatches
+        };
+    }
+
+    function desktopPaperState() {
+        const activeTasks = [];
+        const reasons = [];
+        let dirty = false;
+        try {
+            const snapshot = desktopPaperStorageSnapshot();
+            if (!snapshot.cartMatches) {
+                dirty = true;
+                reasons.push({
+                    code: 'paper-cart-pending',
+                    message: '组卷篮尚未同步到本地存储。',
+                    blocking: false
+                });
+            }
+            if (!snapshot.metaMatches) {
+                dirty = true;
+                reasons.push({
+                    code: 'paper-meta-pending',
+                    message: '卷面设置尚未同步到本地存储。',
+                    blocking: false
+                });
+            }
+        } catch (error) {
+            dirty = true;
+            reasons.push({
+                code: 'paper-storage-unavailable',
+                message: '无法读取组卷篮的本地存储。',
+                blocking: true
+            });
+        }
+        paperActionInFlight.forEach(key => {
+            const action = String(key);
+            let kind = 'paper-action';
+            if (action.startsWith('pdf')) kind = 'paper-export-pdf';
+            else if (action.startsWith('word')) kind = 'paper-export-word';
+            else if (action.includes('latex') || action.includes('bundle')) kind = 'paper-export-latex';
+            else if (action === 'save') kind = 'paper-save';
+            else if (action === 'reload') kind = 'paper-load';
+            activeTasks.push({ id: 'paper-action:' + action, kind, state: 'running', canCancel: false });
+        });
+        if (window.PaperStore.aiSelectionBusy) {
+            activeTasks.push({ id: 'paper-ai-selection', kind: 'paper-ai-selection', state: 'running', canCancel: false });
+        }
+        if (window.PaperStore.agentBusy) {
+            activeTasks.push({
+                id: 'paper-agent',
+                kind: 'paper-ai-agent',
+                state: 'running',
+                canCancel: Boolean(paperAgentAbortController)
+            });
+        }
+        if (window.PaperStore.aiBlueprintLoading || window.PaperStore.aiReferenceLoading) {
+            activeTasks.push({ id: 'paper-ai-load', kind: 'paper-ai-load', state: 'loading', canCancel: false });
+        }
+        if (window.PaperStore.cartQuestionLoad?.loading || cartQuestionsLoadPromise) {
+            activeTasks.push({
+                id: 'paper-cart-load',
+                kind: 'paper-load',
+                state: 'loading',
+                canCancel: Boolean(bankQuestionsAbortController)
+            });
+        }
+        return { dirty, reasons, activeTasks };
+    }
+
+    function desktopPaperFlush() {
+        saveCartToStorage();
+        saveMetaToStorage();
+        const remaining = [];
+        try {
+            const snapshot = desktopPaperStorageSnapshot();
+            if (!snapshot.cartMatches) {
+                remaining.push({
+                    code: 'paper-cart-storage-failed',
+                    message: '组卷篮未能写入本地存储。',
+                    blocking: true
+                });
+            }
+            if (!snapshot.metaMatches) {
+                remaining.push({
+                    code: 'paper-meta-storage-failed',
+                    message: '卷面设置未能写入本地存储。',
+                    blocking: true
+                });
+            }
+        } catch (error) {
+            remaining.push({
+                code: 'paper-storage-failed',
+                message: '组卷篮或卷面设置未能写入本地存储。',
+                blocking: true
+            });
+        }
+        return { remaining, errors: [] };
+    }
+
+    function initDesktopPaperProvider() {
+        if (initialPaperMetaSignature === null) {
+            initialPaperMetaSignature = JSON.stringify(window.PaperStore.meta);
+        }
+        if (window.QSmithDesktop && typeof window.QSmithDesktop.registerStateProvider === 'function') {
+            window.QSmithDesktop.registerStateProvider('paper', {
+                state: desktopPaperState,
+                flush: desktopPaperFlush
+            });
+        }
+    }
+
     // Init on DOMContentLoaded
     document.addEventListener('DOMContentLoaded', function () {
         initPaperSplitResizer();
@@ -7445,5 +7598,7 @@
         loadPaperAgentConversation();
         updateCartBadges();
     });
+
+    initDesktopPaperProvider();
 
 })();

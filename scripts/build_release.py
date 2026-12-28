@@ -7,10 +7,13 @@ only an explicit application allowlist is copied into staging directories.
 
 import hashlib
 import hmac
+import importlib
+import inspect
 import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -22,6 +25,7 @@ from pathlib import Path, PurePosixPath
 from qsmith import __version__
 from qsmith.curriculum.curriculums import CURRICULUM_NAMES
 from qsmith.paths import BUILD_CACHE_DIR, DIST_DIR as PROJECT_DIST_DIR, PROJECT_ROOT
+from qsmith.runtime import release_policy
 
 
 # Paths
@@ -113,7 +117,91 @@ STATIC_ALLOWLIST = (
     "js",
     "lib",
 )
-HIDDEN_FILE_ALLOWLIST = {".gitkeep", ".rels"}
+HIDDEN_FILE_ALLOWLIST = set(release_policy.ALLOWED_HIDDEN_NAMES)
+STATIC_ALLOWED_SUFFIXES = frozenset(
+    {
+        ".css",
+        ".gif",
+        ".html",
+        ".ico",
+        ".jpeg",
+        ".jpg",
+        ".js",
+        ".otf",
+        ".png",
+        ".svg",
+        ".ttf",
+        ".txt",
+        ".webp",
+        ".woff",
+        ".woff2",
+    }
+)
+TEMPLATES_ALLOWED_SUFFIXES = frozenset(
+    {
+        ".bib",
+        ".bst",
+        ".cfg",
+        ".cls",
+        ".clo",
+        ".def",
+        ".fd",
+        ".ltx",
+        ".sty",
+        ".tex",
+        ".txt",
+    }
+)
+QSMITH_RESOURCE_ALLOWED_SUFFIXES = frozenset({".json", ".txt"})
+QSMITH_DOCUMENT_NAMES = frozenset({"README.md", "contract.md"})
+SCRIPTS_RELEASE_ALLOWLIST = (
+    "__init__.py",
+    "annotation_batches.py",
+    "apply_update.py",
+    "backup.py",
+    "desktop_service.py",
+    "local_lifecycle.py",
+    "local_launcher.py",
+    "migrate_choice_parentheses.py",
+    "migrate_fillin.py",
+    "release_overlay.py",
+    "restore.py",
+    "search_questions.py",
+    "tiered_storage.py",
+    "windows_launcher.py",
+)
+WINDOWS_DESKTOP_EXECUTABLE = "QSmith Studio.exe"
+WINDOWS_DESKTOP_RUNTIME_DIR = "desktop-runtime"
+WINDOWS_DESKTOP_MANAGED_ROOTS = (
+    WINDOWS_DESKTOP_EXECUTABLE,
+    WINDOWS_DESKTOP_RUNTIME_DIR,
+)
+WINDOWS_DESKTOP_RUNTIME_REQUIRED_FILES = frozenset(
+    {
+        "Microsoft.Web.WebView2.Core.dll",
+        "Microsoft.Web.WebView2.WinForms.dll",
+        "WebView2Loader.dll",
+    }
+)
+WINDOWS_DESKTOP_RUNTIME_OPTIONAL_FILES = frozenset(
+    {
+        "LICENSE",
+        "LICENSE.txt",
+        "NOTICE",
+        "NOTICE.txt",
+        "ThirdPartyNotices.txt",
+        "WebView2-LICENSE.txt",
+        "MICROSOFT-WEBVIEW2-NOTICE.txt",
+        "WEBVIEW2-LICENSE.txt",
+        "WEBVIEW2-NOTICE.txt",
+    }
+)
+WINDOWS_DESKTOP_RUNTIME_FILES = (
+    WINDOWS_DESKTOP_RUNTIME_REQUIRED_FILES
+    | WINDOWS_DESKTOP_RUNTIME_OPTIONAL_FILES
+)
+DESKTOP_BUILD_CONFIG_RELATIVE_PATH = "desktop/build-config.json"
+DESKTOP_HOST_BUILDER_MODULE = "scripts.build_desktop_host"
 COURSE_RUNTIME_FILES = frozenset({
     "qsmith/app/__init__.py",
     "qsmith/app/agent_api.py",
@@ -329,30 +417,13 @@ INTERNAL_TOOL_RELEASE_PATHS = frozenset({
     "scripts/migrate_word_math_private_chars.py",
     "scripts/build_release.py",
     "scripts/build_tailwind.py",
+    "scripts/build_desktop_host.py",
+    "scripts/README.md",
+    "scripts/governance",
+    "desktop",
 })
-FORBIDDEN_RELEASE_PARTS = {
-    ".DS_Store",
-    ".git",
-    ".github",
-    ".pytest_cache",
-    ".system_generated",
-    "__pycache__",
-    "docs",
-    "scratch",
-    "test_uploads",
-    "tests",
-    "venv",
-}
-FORBIDDEN_RELEASE_SUFFIXES = {
-    ".db",
-    ".db-shm",
-    ".db-wal",
-    ".log",
-    ".pyc",
-    ".pyo",
-    ".sqlite",
-    ".sqlite3",
-}
+FORBIDDEN_RELEASE_PARTS = set(release_policy.FORBIDDEN_PATH_PARTS)
+FORBIDDEN_RELEASE_SUFFIXES = set(release_policy.SENSITIVE_SUFFIXES)
 SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 RELEASE_OUTPUT_NAMES = (
     "QSmith-Studio-Windows-x64.zip",
@@ -369,16 +440,7 @@ DEPENDENCY_TEST_PATHS = (
     Path("fastapi", ".agents"),
     Path("greenlet", "tests"),
 )
-OVERLAY_PROTECTED_PATHS = (
-    ".env",
-    ".system_generated",
-    "data_backup",
-    "math_question_bank.db",
-    "math_question_bank.db-wal",
-    "math_question_bank.db-shm",
-    "static/uploads",
-    "venv",
-)
+OVERLAY_PROTECTED_PATHS = release_policy.PROTECTED_DATA_PATHS
 OVERLAY_MANAGED_ROOTS = (
     "main.py",
     "覆盖升级说明.txt",
@@ -391,9 +453,53 @@ OVERLAY_MANAGED_ROOTS = (
     "scripts",
     "static",
     "templates",
+    *WINDOWS_DESKTOP_MANAGED_ROOTS,
 )
 WINDOWS_LAUNCHER_NAME = "启动题库系统.bat"
 WINDOWS_LAUNCHER_HELPER = "scripts/windows_launcher.py"
+RUNTIME_POLICY_FILES = frozenset({"qsmith/runtime/release_policy.py"})
+RUNTIME_REQUIRED_SCRIPTS = frozenset({
+    "scripts/__init__.py",
+    "scripts/apply_update.py",
+    "scripts/desktop_service.py",
+    "scripts/local_lifecycle.py",
+    "scripts/local_launcher.py",
+    "scripts/release_overlay.py",
+})
+REQUIRED_FILES = {
+    "macos": frozenset(
+        {
+            "main.py",
+            "requirements.txt",
+            "覆盖升级说明.txt",
+            "qsmith/__init__.py",
+            *RUNTIME_REQUIRED_SCRIPTS,
+            "static/index.html",
+            "static/uploads/.gitkeep",
+            "启动题库系统.command",
+            *RUNTIME_POLICY_FILES,
+        }
+    ),
+    "windows-x64": frozenset(
+        {
+            "main.py",
+            "requirements.txt",
+            "覆盖升级说明.txt",
+            "qsmith/__init__.py",
+            *RUNTIME_REQUIRED_SCRIPTS,
+            "scripts/windows_launcher.py",
+            "static/index.html",
+            "static/uploads/.gitkeep",
+            "启动题库系统.bat",
+            "python/python.exe",
+            "python/python310.zip",
+            "python/_sqlite3.pyd",
+            *(f"python/{name}" for name in MSVC_RUNTIME_DLLS),
+            f"python/{MSVC_RUNTIME_NOTICE_NAME}",
+            *RUNTIME_POLICY_FILES,
+        }
+    ),
+}
 
 
 def sha256_file(path):
@@ -420,13 +526,9 @@ def verify_sha256(path, expected_sha256, label="download"):
 
 def validate_zip(path, label="archive"):
     """Check ZIP structure and every member CRC before extraction."""
-    try:
-        with zipfile.ZipFile(path, "r") as zip_ref:
-            corrupt_member = zip_ref.testzip()
-    except (OSError, zipfile.BadZipFile) as exc:
-        raise RuntimeError(f"{label} is not a valid ZIP archive") from exc
-    if corrupt_member is not None:
-        raise RuntimeError(f"{label} contains a corrupt member: {corrupt_member}")
+    release_policy.validate_zip_file(
+        path, label=label, verify_crc=True, reject_sensitive=False
+    )
 
 
 def _validate_https_url(url, label):
@@ -483,12 +585,10 @@ def download_verified(url, cache_path, expected_sha256, label):
 
 
 def _safe_zip_members(zip_ref):
-    """Reject absolute paths and parent traversal before ZIP extraction."""
-    for member in zip_ref.infolist():
-        member_path = Path(member.filename.replace("\\", "/"))
-        if member_path.is_absolute() or ".." in member_path.parts:
-            raise RuntimeError(f"unsafe ZIP member path: {member.filename}")
-        yield member
+    """Return members after shared path/link/size ZIP policy validation."""
+    return release_policy.validate_zip_members(
+        zip_ref, label="ZIP archive", reject_sensitive=False
+    )
 
 
 def _atomic_write_bytes(path, content):
@@ -808,54 +908,149 @@ def _is_internal_tool_release_path(relative_path):
     )
 
 
-def _release_ignore(directory, names):
-    try:
-        relative_directory = Path(directory).relative_to(Path(BASE_DIR))
-    except ValueError:
-        relative_directory = None
-    ignored = set()
-    for name in names:
-        if (
-            name.startswith(".")
-            or name in FORBIDDEN_RELEASE_PARTS
-            or name.endswith((".pyc", ".pyo"))
-            or (
-                relative_directory is not None
-                and _is_internal_tool_release_path(relative_directory / name)
-            )
-        ):
-            ignored.add(name)
-    return ignored
-
-
 def _release_path_violation(relative_path):
     """Return why a package member crosses a reviewed release boundary."""
 
-    path = PurePosixPath(Path(relative_path).as_posix())
+    try:
+        path = release_policy.validate_relative_path(
+            Path(relative_path).as_posix() if isinstance(relative_path, Path) else relative_path,
+            label="release path",
+        )
+    except release_policy.ReleasePolicyError:
+        return "unsafe path"
     name = path.as_posix()
     if _is_internal_tool_release_path(path):
         return "non-runtime source tooling"
-    if name == "static/uploads/.gitkeep":
+    violation = release_policy.release_path_violation(name)
+    if violation:
+        return violation
+    parts = path.parts
+    if not parts:
         return None
-    if name == ".env" or name.startswith(".env/"):
-        return "local API configuration"
-    if name == ".system_generated" or name.startswith(".system_generated/"):
-        return "local runtime state"
-    if name == "data_backup" or name.startswith("data_backup/"):
-        return "local backups and metadata"
-    if name == "venv" or name.startswith("venv/"):
-        return "local virtual environment"
-    if name == "static/uploads" or name.startswith("static/uploads/"):
-        return "user uploads"
-    if path.name.lower().endswith(tuple(FORBIDDEN_RELEASE_SUFFIXES)):
-        return "persistent database or runtime artifact"
+    if len(parts) == 1:
+        if name in _RELEASE_ROOT_FILE_ALLOWLIST:
+            return None
+        return "unreviewed release root file"
+    if parts[0].casefold() == "scripts":
+        if (
+            parts[0] != "scripts"
+            or len(parts) != 2
+            or parts[1] not in SCRIPTS_RELEASE_ALLOWLIST
+        ):
+            return "non-runtime script"
+    elif parts[0] == "qsmith":
+        suffix = path.suffix.casefold()
+        reviewed_resource = (
+            len(parts) >= 2
+            and parts[1] == "resources"
+            and suffix in QSMITH_RESOURCE_ALLOWED_SUFFIXES
+        )
+        if suffix != ".py" and not reviewed_resource:
+            return "unreviewed qsmith release file"
+    elif parts[0] == "templates":
+        if path.suffix.casefold() not in TEMPLATES_ALLOWED_SUFFIXES:
+            return "unreviewed template asset type"
+    elif parts[0] == "static":
+        if name == release_policy.ALLOWED_UPLOAD_KEEP:
+            return None
+        reviewed_directory = len(parts) >= 2 and parts[1] in {"css", "js", "lib"}
+        reviewed_root_file = len(parts) == 2 and parts[1] in STATIC_ALLOWLIST
+        if not (reviewed_directory or reviewed_root_file):
+            return "static file outside the reviewed directories"
+        if path.suffix.casefold() not in STATIC_ALLOWED_SUFFIXES:
+            return "unreviewed static asset type"
+    elif parts[0] == WINDOWS_DESKTOP_RUNTIME_DIR:
+        if (
+            len(parts) != 2
+            or parts[1] not in WINDOWS_DESKTOP_RUNTIME_FILES
+        ):
+            return "unreviewed Windows desktop runtime file"
     return None
 
 
+_RELEASE_ROOT_FILE_ALLOWLIST = frozenset(
+    {
+        *ROOT_FILE_ALLOWLIST,
+        WINDOWS_LAUNCHER_NAME,
+        "启动题库系统.command",
+        "RELEASE-MANIFEST.json",
+        WINDOWS_DESKTOP_EXECUTABLE,
+    }
+)
+_RELEASE_ROOT_DIRECTORIES = frozenset(
+    {
+        "qsmith",
+        "scripts",
+        "static",
+        "templates",
+        "python",
+        WINDOWS_DESKTOP_RUNTIME_DIR,
+    }
+)
+_STATIC_REVIEWED_DIRECTORIES = frozenset({"css", "js", "lib"})
+
+
+def _release_directory_violation(relative_path):
+    path = release_policy.validate_relative_path(
+        relative_path, label="release directory"
+    )
+    if _is_internal_tool_release_path(path):
+        return "non-runtime source tooling"
+    if path.as_posix() == "static/uploads":
+        return None
+    violation = release_policy.release_path_violation(path.as_posix())
+    if violation:
+        return violation
+    parts = path.parts
+    if not parts:
+        return "unreviewed release directory"
+    if parts[0].casefold() == "scripts":
+        if parts[0] != "scripts" or len(parts) != 1:
+            return "non-runtime script directory"
+    elif parts[0] not in _RELEASE_ROOT_DIRECTORIES:
+        return "unreviewed release directory"
+    elif parts[0] == "static" and len(parts) >= 2:
+        if parts[1] not in _STATIC_REVIEWED_DIRECTORIES:
+            return "static directory outside the reviewed directories"
+    elif (
+        parts[0] == WINDOWS_DESKTOP_RUNTIME_DIR and len(parts) != 1
+    ):
+        return "unreviewed Windows desktop runtime directory"
+    return None
+
+
+def _validate_desktop_relative_path(relative_path):
+    path = release_policy.validate_relative_path(
+        relative_path, label="desktop host path"
+    )
+    if path.as_posix() == WINDOWS_DESKTOP_EXECUTABLE:
+        return path
+    parts = path.parts
+    if (
+        len(parts) == 2
+        and parts[0] == WINDOWS_DESKTOP_RUNTIME_DIR
+        and parts[1] in WINDOWS_DESKTOP_RUNTIME_FILES
+    ):
+        return path
+    raise RuntimeError(
+        f"unreviewed Windows desktop host file: {path.as_posix()}"
+    )
+
+
 def _overlay_managed_roots(platform_name):
-    roots = list(OVERLAY_MANAGED_ROOTS)
+    roots = [
+        root
+        for root in OVERLAY_MANAGED_ROOTS
+        if root not in WINDOWS_DESKTOP_MANAGED_ROOTS
+    ]
     if platform_name == "windows-x64":
-        roots.extend(("启动题库系统.bat", "python"))
+        roots.extend(
+            (
+                "启动题库系统.bat",
+                "python",
+                *WINDOWS_DESKTOP_MANAGED_ROOTS,
+            )
+        )
     elif platform_name == "macos":
         roots.append("启动题库系统.command")
     else:
@@ -863,44 +1058,408 @@ def _overlay_managed_roots(platform_name):
     return roots
 
 
-def _copy_allowlisted_entry(source, destination):
-    if source.is_dir():
-        shutil.copytree(source, destination, ignore=_release_ignore)
-    elif source.is_file():
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(source, destination)
+def _source_metadata(path, label):
+    try:
+        metadata = os.lstat(path)
+    except FileNotFoundError as exc:
+        raise RuntimeError(f"required release source is missing: {label}") from exc
+    except OSError as exc:
+        raise RuntimeError(f"cannot inspect release source: {label}") from exc
+    if release_policy.metadata_is_link_or_junction(metadata):
+        raise RuntimeError(
+            "release source contains a symbolic link, junction, or reparse "
+            f"point: {label}"
+        )
+    return metadata
+
+
+def _record_staged_path(seen, relative_path, label="staged release"):
+    relative = release_policy.validate_relative_path(relative_path, label=label)
+    key = relative.as_posix().casefold()
+    if key in seen:
+        raise RuntimeError(
+            f"{label} contains a duplicate or case-colliding path: "
+            f"{relative.as_posix()}"
+        )
+    for existing_key, existing_path in seen.items():
+        if existing_key.startswith(key + "/") or key.startswith(
+            existing_key + "/"
+        ):
+            raise RuntimeError(
+                f"{label} contains a file/directory path conflict: "
+                f"{existing_path} and {relative.as_posix()}"
+            )
+    seen[key] = relative.as_posix()
+    return relative
+
+
+def _copy_regular_file(source, destination_root, relative_path, seen):
+    relative = release_policy.validate_relative_path(
+        relative_path, label="release path"
+    )
+    violation = _release_path_violation(relative)
+    if violation:
+        raise RuntimeError(
+            f"release source path is forbidden: {relative.as_posix()} "
+            f"({violation})"
+        )
+    _record_staged_path(seen, relative)
+    source_path = Path(source)
+    destination_root = Path(destination_root)
+    release_policy.assert_within_root(
+        Path(BASE_DIR),
+        source_path,
+        label=f"release source {relative.as_posix()}",
+    )
+    metadata = _source_metadata(source_path, relative.as_posix())
+    if not stat.S_ISREG(metadata.st_mode):
+        raise RuntimeError(
+            f"release source is not a regular file: {relative.as_posix()}"
+        )
+    target = destination_root.joinpath(*relative.parts)
+    release_policy.assert_within_root(
+        destination_root,
+        target,
+        label=f"release destination {relative.as_posix()}",
+    )
+    target.parent.mkdir(parents=True, exist_ok=True)
+    release_policy.assert_within_root(
+        destination_root,
+        target,
+        label=f"release destination {relative.as_posix()}",
+    )
+    shutil.copy2(source_path, target)
+
+
+def _copy_qsmith_tree(destination, seen):
+    qsmith_root = Path(BASE_DIR, "qsmith")
+    metadata = _source_metadata(qsmith_root, "qsmith")
+    if not stat.S_ISDIR(metadata.st_mode):
+        raise RuntimeError("release source qsmith is not a directory")
+    for relative, source in release_policy.walk_tree_files(
+        qsmith_root, label="qsmith release source"
+    ):
+        if "__pycache__" in relative.parts or relative.suffix.casefold() in {
+            ".pyc",
+            ".pyo",
+        }:
+            continue
+        full_relative = PurePosixPath("qsmith", *relative.parts)
+        if _is_internal_tool_release_path(full_relative):
+            continue
+        suffix = relative.suffix.casefold()
+        if suffix == ".py":
+            pass
+        elif relative.parts and relative.parts[0] == "resources":
+            if suffix in QSMITH_RESOURCE_ALLOWED_SUFFIXES:
+                pass
+            elif relative.name in QSMITH_DOCUMENT_NAMES and suffix == ".md":
+                continue
+            else:
+                raise RuntimeError(
+                    f"unreviewed qsmith resource type: {full_relative.as_posix()}"
+                )
+        elif relative.name in QSMITH_DOCUMENT_NAMES and suffix == ".md":
+            continue
+        else:
+            raise RuntimeError(
+                f"unreviewed qsmith release file: {full_relative.as_posix()}"
+            )
+        _copy_regular_file(source, destination, full_relative, seen)
+
+
+def _copy_scripts_tree(destination, seen):
+    scripts_root = Path(BASE_DIR, "scripts")
+    metadata = _source_metadata(scripts_root, "scripts")
+    if not stat.S_ISDIR(metadata.st_mode):
+        raise RuntimeError("release source scripts is not a directory")
+    missing = [
+        f"scripts/{script_name}"
+        for script_name in SCRIPTS_RELEASE_ALLOWLIST
+        if not os.path.lexists(scripts_root / script_name)
+    ]
+    if missing:
+        raise RuntimeError(
+            "release source is missing allowlisted runtime scripts: "
+            + ", ".join(missing)
+        )
+    for script_name in SCRIPTS_RELEASE_ALLOWLIST:
+        source = scripts_root / script_name
+        _copy_regular_file(
+            source, destination, f"scripts/{script_name}", seen
+        )
+
+
+def _copy_static_tree(destination, seen):
+    static_destination = Path(destination, "static")
+    static_destination.mkdir(parents=True, exist_ok=True)
+    for relative_name in STATIC_ALLOWLIST:
+        source = Path(BASE_DIR, "static", relative_name)
+        relative_label = f"static/{relative_name}"
+        metadata = _source_metadata(source, relative_label)
+        if stat.S_ISDIR(metadata.st_mode):
+            for relative, path in release_policy.walk_tree_files(
+                source, label=f"{relative_label} release source"
+            ):
+                full_relative = PurePosixPath(
+                    "static", relative_name, *relative.parts
+                )
+                if relative.suffix.casefold() not in STATIC_ALLOWED_SUFFIXES:
+                    raise RuntimeError(
+                        "unreviewed static asset type: "
+                        f"{full_relative.as_posix()}"
+                    )
+                _copy_regular_file(path, destination, full_relative, seen)
+        elif stat.S_ISREG(metadata.st_mode):
+            if PurePosixPath(relative_name).suffix.casefold() not in STATIC_ALLOWED_SUFFIXES:
+                raise RuntimeError(f"unreviewed static asset type: {relative_label}")
+            _copy_regular_file(
+                source, destination, f"static/{relative_name}", seen
+            )
+        else:
+            raise RuntimeError(
+                f"release source static entry is not a regular file or directory: "
+                f"{relative_label}"
+            )
+    uploads_directory = static_destination / "uploads"
+    release_policy.assert_within_root(
+        Path(destination), uploads_directory, label="static uploads directory"
+    )
+    uploads_directory.mkdir(parents=True, exist_ok=True)
+    uploads_keep = uploads_directory / ".gitkeep"
+    _record_staged_path(seen, release_policy.ALLOWED_UPLOAD_KEEP)
+    release_policy.assert_within_root(
+        Path(destination), uploads_keep, label="static uploads placeholder"
+    )
+    uploads_keep.write_bytes(b"")
+
+
+def _copy_templates_tree(destination, seen):
+    templates_root = Path(BASE_DIR, "templates")
+    if not os.path.lexists(templates_root):
+        return
+    metadata = _source_metadata(templates_root, "templates")
+    if not stat.S_ISDIR(metadata.st_mode):
+        raise RuntimeError("release source templates is not a directory")
+    for relative, path in release_policy.walk_tree_files(
+        templates_root, label="templates release source"
+    ):
+        full_relative = PurePosixPath("templates", *relative.parts)
+        if relative.suffix.casefold() not in TEMPLATES_ALLOWED_SUFFIXES:
+            raise RuntimeError(
+                f"unreviewed template asset type: {full_relative.as_posix()}"
+            )
+        _copy_regular_file(path, destination, full_relative, seen)
+
+
+def _desktop_host_member_paths(root):
+    root = Path(root)
+    paths = []
+    executable = root / WINDOWS_DESKTOP_EXECUTABLE
+    runtime_directory = root / WINDOWS_DESKTOP_RUNTIME_DIR
+    if os.path.lexists(executable):
+        paths.append(WINDOWS_DESKTOP_EXECUTABLE)
+    if os.path.lexists(runtime_directory):
+        for relative, _ in release_policy.walk_tree_files(
+            runtime_directory, label="Windows desktop runtime"
+        ):
+            paths.append(f"{WINDOWS_DESKTOP_RUNTIME_DIR}/{relative.as_posix()}")
+    return sorted(paths)
+
+
+def _validate_desktop_release_tree(
+    root, platform_name, *, require_present=False
+):
+    root = Path(root)
+    executable = root / WINDOWS_DESKTOP_EXECUTABLE
+    runtime_directory = root / WINDOWS_DESKTOP_RUNTIME_DIR
+    present = os.path.lexists(executable) or os.path.lexists(runtime_directory)
+    if not present:
+        if require_present:
+            raise RuntimeError(
+                "Windows release is missing desktop host: "
+                f"{WINDOWS_DESKTOP_EXECUTABLE} and "
+                f"{WINDOWS_DESKTOP_RUNTIME_DIR}/"
+            )
+        return False
+    if platform_name != "windows-x64":
+        raise RuntimeError(
+            "release staging tree contains Windows desktop host artifacts on "
+            f"{platform_name}"
+        )
+    if not os.path.lexists(executable):
+        raise RuntimeError(
+            f"Windows desktop host is missing root {WINDOWS_DESKTOP_EXECUTABLE}"
+        )
+    metadata = _source_metadata(executable, WINDOWS_DESKTOP_EXECUTABLE)
+    if not stat.S_ISREG(metadata.st_mode):
+        raise RuntimeError(
+            f"Windows desktop host {WINDOWS_DESKTOP_EXECUTABLE} is not a regular file"
+        )
+    if not os.path.lexists(runtime_directory):
+        raise RuntimeError(
+            f"Windows desktop host is missing {WINDOWS_DESKTOP_RUNTIME_DIR}/"
+        )
+    runtime_metadata = _source_metadata(
+        runtime_directory, WINDOWS_DESKTOP_RUNTIME_DIR
+    )
+    if not stat.S_ISDIR(runtime_metadata.st_mode):
+        raise RuntimeError(
+            f"{WINDOWS_DESKTOP_RUNTIME_DIR} is not a directory"
+        )
+    for relative, _ in release_policy.walk_tree_directories(
+        runtime_directory, label="Windows desktop runtime"
+    ):
+        raise RuntimeError(
+            "Windows desktop runtime contains an unreviewed directory: "
+            f"{relative.as_posix()}"
+        )
+    files = release_policy.walk_tree_files(
+        runtime_directory, label="Windows desktop runtime"
+    )
+    present_names = set()
+    for relative, path in files:
+        file_metadata = _source_metadata(
+            path, f"{WINDOWS_DESKTOP_RUNTIME_DIR}/{relative.as_posix()}"
+        )
+        if not stat.S_ISREG(file_metadata.st_mode):
+            raise RuntimeError(
+                "Windows desktop runtime contains a non-regular file: "
+                f"{relative.as_posix()}"
+            )
+        if (
+            len(relative.parts) != 1
+            or relative.parts[0] not in WINDOWS_DESKTOP_RUNTIME_FILES
+        ):
+            raise RuntimeError(
+                "Windows desktop runtime contains an unreviewed file: "
+                f"{relative.as_posix()}"
+            )
+        present_names.add(relative.parts[0])
+    missing = sorted(
+        WINDOWS_DESKTOP_RUNTIME_REQUIRED_FILES - present_names
+    )
+    if missing:
+        raise RuntimeError(
+            "Windows desktop runtime is missing required files: "
+            + ", ".join(missing)
+        )
+    return True
+
+
+def ensure_desktop_host_for_release(destination, force=False):
+    """Build or reuse the Windows desktop host directly in *destination*.
+
+    The builder module is imported lazily so non-Windows/plain copy workflows
+    and tests never require a C# toolchain.  A missing builder module raises a
+    clear error instead of silently producing a desktop-less Windows package.
+    """
+    destination = Path(destination)
+    destination.mkdir(parents=True, exist_ok=True)
+    try:
+        builder = importlib.import_module(DESKTOP_HOST_BUILDER_MODULE)
+    except Exception as exc:
+        raise RuntimeError(
+            "Windows desktop release requires scripts/build_desktop_host.py "
+            "with ensure_host_for_release(); the desktop host builder module "
+            f"could not be imported: {exc}"
+        ) from exc
+    ensure = getattr(builder, "ensure_host_for_release", None)
+    if not callable(ensure):
+        raise RuntimeError(
+            "scripts.build_desktop_host must expose "
+            "ensure_host_for_release(staging_root, *, force=False)"
+        )
+    parameters = inspect.signature(ensure).parameters
+    kwargs = {}
+    if "force" in parameters or any(
+        parameter.kind == inspect.Parameter.VAR_KEYWORD
+        for parameter in parameters.values()
+    ):
+        kwargs["force"] = bool(force)
+    if "root" in parameters:
+        kwargs["root"] = Path(BASE_DIR)
+    result = ensure(destination, **kwargs)
+    if isinstance(result, dict):
+        staging_root = result.get("staging_root")
+    elif isinstance(result, (str, os.PathLike)):
+        staging_root = result
     else:
-        raise RuntimeError(f"required release source is missing: {source}")
+        staging_root = None
+    if staging_root is not None:
+        staging_root = Path(staging_root)
+        if staging_root.is_file():
+            staging_root = staging_root.parent
+        if staging_root.resolve() != destination.resolve():
+            source_root = staging_root
+            seen = {}
+            for relative_path in _desktop_host_member_paths(source_root):
+                _validate_desktop_relative_path(relative_path)
+                _copy_regular_file(
+                    source_root / relative_path,
+                    destination,
+                    relative_path,
+                    seen,
+                )
+    return result
 
 
-def copy_app_files(destination, launcher_name):
+def _copy_desktop_host_from_source_root(source_root, destination, seen):
+    source_root = Path(source_root)
+    for relative_path in _desktop_host_member_paths(source_root):
+        _validate_desktop_relative_path(relative_path)
+        _copy_regular_file(
+            source_root / relative_path,
+            destination,
+            relative_path,
+            seen,
+        )
+
+
+def copy_app_files(destination, launcher_name, include_desktop_host=False):
     """Copy only approved application assets into a release staging tree."""
     destination = Path(destination)
     destination.mkdir(parents=True, exist_ok=True)
+    release_policy.assert_not_link_or_junction(
+        destination, "release staging root"
+    )
     print(f"[build] Copying allowlisted application files to {destination}...")
+    seen = {}
 
     for relative_name in ROOT_FILE_ALLOWLIST:
-        _copy_allowlisted_entry(
-            Path(BASE_DIR, relative_name), destination / relative_name
-        )
-    _copy_allowlisted_entry(Path(BASE_DIR, launcher_name), destination / launcher_name)
-    _copy_allowlisted_entry(Path(BASE_DIR, "qsmith"), destination / "qsmith")
-    _copy_allowlisted_entry(Path(BASE_DIR, "scripts"), destination / "scripts")
+        source = Path(BASE_DIR, relative_name)
+        metadata = _source_metadata(source, relative_name)
+        if not stat.S_ISREG(metadata.st_mode):
+            raise RuntimeError(f"required release source is not a file: {relative_name}")
+        _copy_regular_file(source, destination, relative_name, seen)
+    launcher_source = Path(BASE_DIR, launcher_name)
+    launcher_metadata = _source_metadata(launcher_source, launcher_name)
+    if not stat.S_ISREG(launcher_metadata.st_mode):
+        raise RuntimeError(f"required release launcher is not a file: {launcher_name}")
+    _copy_regular_file(launcher_source, destination, launcher_name, seen)
+    _copy_qsmith_tree(destination, seen)
+    _copy_scripts_tree(destination, seen)
+    _copy_static_tree(destination, seen)
+    _copy_templates_tree(destination, seen)
 
-    static_destination = destination / "static"
-    static_destination.mkdir(exist_ok=True)
-    for relative_name in STATIC_ALLOWLIST:
-        _copy_allowlisted_entry(
-            Path(BASE_DIR, "static", relative_name),
-            static_destination / relative_name,
+    if launcher_name == WINDOWS_LAUNCHER_NAME:
+        if include_desktop_host:
+            ensure_desktop_host_for_release(destination)
+        else:
+            _copy_desktop_host_from_source_root(BASE_DIR, destination, seen)
+        desktop_present = _validate_desktop_release_tree(
+            destination, "windows-x64"
         )
-    uploads_directory = static_destination / "uploads"
-    uploads_directory.mkdir(parents=True, exist_ok=True)
-    (uploads_directory / ".gitkeep").touch()
-
-    templates_source = Path(BASE_DIR, "templates")
-    if templates_source.is_dir():
-        _copy_allowlisted_entry(templates_source, destination / "templates")
+        if include_desktop_host and not desktop_present:
+            raise RuntimeError(
+                "Windows desktop host builder did not produce "
+                f"{WINDOWS_DESKTOP_EXECUTABLE} and "
+                f"{WINDOWS_DESKTOP_RUNTIME_DIR}/"
+            )
+        for relative_path in _desktop_host_member_paths(destination):
+            _validate_desktop_relative_path(relative_path)
+            if relative_path.casefold() not in seen:
+                _record_staged_path(seen, relative_path)
 
 
 def create_launcher():
@@ -948,78 +1507,167 @@ def validate_windows_launcher(path):
 
 
 def _release_files(root):
-    return sorted(path for path in Path(root).rglob("*") if path.is_file())
-
-
-def assert_release_tree_clean(root, platform_name):
-    """Enforce release allowlist invariants before an archive can be created."""
-    root = Path(root)
-    required = {
-        "main.py",
-        "requirements.txt",
-        "覆盖升级说明.txt",
-        "qsmith/__init__.py",
-        "scripts/release_overlay.py",
-        "scripts/apply_update.py",
-        "scripts/local_launcher.py",
-        "static/index.html",
-        "static/uploads/.gitkeep",
-    }
-    if platform_name == "windows-x64":
-        required.update(
-            {
-                "python/python.exe",
-                "python/_sqlite3.pyd",
-                *(f"python/{name}" for name in MSVC_RUNTIME_DLLS),
-                f"python/{MSVC_RUNTIME_NOTICE_NAME}",
-                "启动题库系统.bat",
-                WINDOWS_LAUNCHER_HELPER,
-            }
+    return [
+        path
+        for _, path in release_policy.walk_tree_files(
+            Path(root), label="release tree"
         )
-    elif platform_name == "macos":
-        required.add("启动题库系统.command")
-    else:
-        raise RuntimeError(f"unknown release platform: {platform_name}")
+    ]
 
+
+def _read_desktop_build_config():
+    config_path = Path(BASE_DIR, DESKTOP_BUILD_CONFIG_RELATIVE_PATH)
+    if not os.path.lexists(config_path):
+        return None, None, None
+    release_policy.assert_not_link_or_junction(
+        config_path, "desktop build configuration"
+    )
+    if not config_path.is_file():
+        raise RuntimeError(
+            f"desktop build configuration is not a file: "
+            f"{DESKTOP_BUILD_CONFIG_RELATIVE_PATH}"
+        )
+    payload = config_path.read_bytes()
+    try:
+        config = json.loads(payload.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise RuntimeError(
+            "desktop build configuration is not valid UTF-8 JSON"
+        ) from exc
+    if not isinstance(config, dict):
+        raise RuntimeError("desktop build configuration must be a JSON object")
+    host_version = config.get("host_version", config.get("hostVersion"))
+    if isinstance(host_version, str):
+        host_version = host_version.strip()
+    if not isinstance(host_version, str) or not host_version:
+        raise RuntimeError(
+            "desktop build configuration must define host_version"
+        )
+    ipc_protocol_version = config.get(
+        "ipc_protocol_version", config.get("ipcProtocolVersion")
+    )
+    if isinstance(ipc_protocol_version, bool) or not isinstance(
+        ipc_protocol_version, (str, int)
+    ):
+        raise RuntimeError(
+            "desktop build configuration must define ipc_protocol_version"
+        )
+    if isinstance(ipc_protocol_version, str):
+        ipc_protocol_version = ipc_protocol_version.strip()
+        if not ipc_protocol_version:
+            raise RuntimeError(
+                "desktop build configuration must define ipc_protocol_version"
+            )
+    return host_version, ipc_protocol_version, hashlib.sha256(payload).hexdigest()
+
+
+def _desktop_manifest_metadata(root, platform_name):
+    if platform_name != "windows-x64":
+        return {
+            "build_config_sha256": None,
+            "host_files": {},
+            "host_version": None,
+            "ipc_protocol_version": None,
+        }
+    host_version, ipc_protocol_version, config_sha256 = (
+        _read_desktop_build_config()
+    )
+    root = Path(root)
+    host_files = {
+        relative_path: sha256_file(
+            root.joinpath(*PurePosixPath(relative_path).parts)
+        )
+        for relative_path in _desktop_host_member_paths(root)
+    }
+    return {
+        "build_config_sha256": config_sha256,
+        "host_files": host_files,
+        "host_version": host_version,
+        "ipc_protocol_version": ipc_protocol_version,
+    }
+
+
+def _validate_release_tree(root, platform_name, *, require_complete):
+    root = Path(root)
+    if platform_name not in REQUIRED_FILES:
+        raise RuntimeError(f"unknown release platform: {platform_name}")
+    required = set(REQUIRED_FILES[platform_name])
     required.update(COURSE_RUNTIME_FILES)
-    relative_files = {path.relative_to(root).as_posix() for path in _release_files(root)}
-    missing = sorted(required - relative_files)
-    if missing:
-        raise RuntimeError(f"release staging tree is missing required files: {missing}")
+    files = release_policy.walk_tree_files(
+        root, label="release staging tree"
+    )
+    directories = release_policy.walk_tree_directories(
+        root, label="release staging tree"
+    )
+    relative_files = {relative.as_posix() for relative, _ in files}
+    release_policy.assert_unique_paths(
+        sorted(relative_files), label="release staging tree"
+    )
+    folded_tree_paths = {}
+    for relative in [
+        relative for relative, _ in directories
+    ] + [relative for relative, _ in files]:
+        text = relative.as_posix()
+        key = text.casefold()
+        previous = folded_tree_paths.get(key)
+        if previous is not None and previous != text:
+            raise RuntimeError(
+                "release staging tree contains a case-insensitive path "
+                f"collision: {previous} and {text}"
+            )
+        folded_tree_paths[key] = text
+    if require_complete:
+        missing = sorted(required - relative_files)
+        if missing:
+            raise RuntimeError(
+                f"release staging tree is missing required files: {missing}"
+            )
 
     violations = []
-    for directory in root.rglob("*"):
-        if directory.is_dir() and _is_internal_tool_release_path(directory.relative_to(root)):
-            violations.append(directory.relative_to(root).as_posix())
-    for file_path in _release_files(root):
-        relative_path = file_path.relative_to(root)
-        persistence_violation = _release_path_violation(relative_path)
-        if persistence_violation:
+    for relative, _ in directories:
+        try:
+            violation = _release_directory_violation(relative)
+        except release_policy.ReleasePolicyError:
+            violation = "unsafe path"
+        if violation:
             violations.append(
-                f"{relative_path.as_posix()} ({persistence_violation})"
+                f"{relative.as_posix()} ({violation})"
             )
-            continue
-        for part in relative_path.parts:
-            if part in FORBIDDEN_RELEASE_PARTS:
-                violations.append(relative_path.as_posix())
-                break
-            if part.startswith(".") and part not in HIDDEN_FILE_ALLOWLIST:
-                violations.append(relative_path.as_posix())
-                break
-        else:
-            lower_name = file_path.name.lower()
-            if any(lower_name.endswith(suffix) for suffix in FORBIDDEN_RELEASE_SUFFIXES):
-                violations.append(relative_path.as_posix())
+    for relative, _ in files:
+        violation = _release_path_violation(relative)
+        if violation:
+            violations.append(f"{relative.as_posix()} ({violation})")
+    desktop_present = os.path.lexists(
+        root / WINDOWS_DESKTOP_EXECUTABLE
+    ) or os.path.lexists(root / WINDOWS_DESKTOP_RUNTIME_DIR)
+    if desktop_present and platform_name != "windows-x64":
+        for relative_path in _desktop_host_member_paths(root):
+            violations.append(
+                f"{relative_path} (Windows desktop host is windows-only)"
+            )
     if violations:
         raise RuntimeError(
             "release staging tree contains forbidden artifacts: "
             + ", ".join(sorted(set(violations))[:20])
         )
+    if platform_name == "windows-x64":
+        _validate_desktop_release_tree(
+            root, platform_name, require_present=require_complete
+        )
+
+
+def assert_release_tree_clean(root, platform_name):
+    """Enforce release allowlist invariants before an archive can be created."""
+    _validate_release_tree(root, platform_name, require_complete=True)
 
 
 def write_release_manifest(root, platform_name):
     """Write a deterministic per-file SHA-256 manifest inside the release."""
     root = Path(root)
+    # A standalone manifest may describe an older installed tree (for example
+    # during an upgrade test), so enforce path/link/artifact safety here but
+    # leave required-file completeness to the final archive preflight.
+    _validate_release_tree(root, platform_name, require_complete=False)
     manifest_path = root / "RELEASE-MANIFEST.json"
     entries = []
     for file_path in _release_files(root):
@@ -1034,6 +1682,7 @@ def write_release_manifest(root, platform_name):
         )
     manifest = {
         "app_version": __version__,
+        "desktop": _desktop_manifest_metadata(root, platform_name),
         "files": entries,
         "overlay": {
             "managed_roots": _overlay_managed_roots(platform_name),
@@ -1089,6 +1738,7 @@ def validate_windows_runtime(root):
     required = (
         python_executable,
         root / "python" / "python310._pth",
+        root / "python" / "python310.zip",
         root / "python" / "_sqlite3.pyd",
         root / "python" / "sqlite3.dll",
         root / "python" / "site-packages" / "fastapi",
@@ -1139,37 +1789,34 @@ def validate_windows_runtime(root):
 
 def verify_zip_archive(zip_path, required_members):
     """Verify a finished archive against its embedded per-file manifest."""
-    validate_zip(zip_path, Path(zip_path).name)
+    release_policy.validate_zip_file(
+        zip_path,
+        label=Path(zip_path).name,
+        verify_crc=True,
+        reject_sensitive=False,
+    )
     with zipfile.ZipFile(zip_path, "r") as zip_ref:
         file_infos = {}
-        collision_keys = set()
+        member_names = set()
+        violations = []
         for info in zip_ref.infolist():
-            raw_name = info.filename
-            name = raw_name[:-1] if raw_name.endswith("/") else raw_name
-            if not name:
+            try:
+                name, is_directory = release_policy.validate_zip_member_name(
+                    info.filename, label="finished release archive member"
+                )
+            except release_policy.ReleasePolicyError as exc:
+                raise RuntimeError(
+                    "finished release archive contains an unsafe path: "
+                    f"{info.filename}"
+                ) from exc
+            member_names.add(name)
+            if is_directory:
+                directory_violation = _release_directory_violation(name)
+                if directory_violation:
+                    violations.append(
+                        f"{name} ({directory_violation})"
+                    )
                 continue
-            member_path = PurePosixPath(name)
-            if (
-                "\\" in name
-                or member_path.is_absolute()
-                or member_path.as_posix() != name
-                or any(part in {"", ".", ".."} or ":" in part for part in member_path.parts)
-            ):
-                raise RuntimeError(
-                    f"finished release archive contains an unsafe path: {raw_name}"
-                )
-            if _is_internal_tool_release_path(member_path):
-                raise RuntimeError(
-                    "finished release archive contains forbidden artifacts: " + name
-                )
-            if info.is_dir():
-                continue
-            collision_key = name.casefold()
-            if collision_key in collision_keys:
-                raise RuntimeError(
-                    f"finished release archive contains a duplicate path: {name}"
-                )
-            collision_keys.add(collision_key)
             file_infos[name] = info
 
         names = set(file_infos)
@@ -1177,22 +1824,10 @@ def verify_zip_archive(zip_path, required_members):
         if missing:
             raise RuntimeError(f"finished release archive is missing: {missing}")
 
-        violations = []
         for name in names:
-            parts = PurePosixPath(name).parts
-            persistence_violation = _release_path_violation(name)
-            if persistence_violation:
-                violations.append(f"{name} ({persistence_violation})")
-                continue
-            if any(part in FORBIDDEN_RELEASE_PARTS for part in parts):
-                violations.append(name)
-            if any(
-                part.startswith(".") and part not in HIDDEN_FILE_ALLOWLIST
-                for part in parts
-            ):
-                violations.append(name)
-            if any(name.lower().endswith(suffix) for suffix in FORBIDDEN_RELEASE_SUFFIXES):
-                violations.append(name)
+            path_violation = _release_path_violation(name)
+            if path_violation:
+                violations.append(f"{name} ({path_violation})")
         if violations:
             raise RuntimeError(
                 "finished release archive contains forbidden artifacts: "
@@ -1218,16 +1853,117 @@ def verify_zip_archive(zip_path, required_members):
             raise RuntimeError("finished release manifest version does not match the app")
         if manifest.get("platform") not in {"macos", "windows-x64"}:
             raise RuntimeError("finished release manifest platform is invalid")
+        platform_name = manifest.get("platform")
         overlay = manifest.get("overlay")
-        expected_managed_roots = _overlay_managed_roots(manifest.get("platform"))
+        expected_managed_roots = _overlay_managed_roots(platform_name)
         if overlay != {
             "managed_roots": expected_managed_roots,
             "protected_paths": list(OVERLAY_PROTECTED_PATHS),
             "schema_version": 1,
         }:
             raise RuntimeError("finished release overlay contract is invalid")
+        runtime_required = (
+            set(REQUIRED_FILES[platform_name])
+            | set(COURSE_RUNTIME_FILES)
+            | set(RUNTIME_POLICY_FILES)
+        )
+        missing_runtime_required = sorted(runtime_required - names)
+        if missing_runtime_required:
+            raise RuntimeError(
+                "finished release archive is missing runtime required files: "
+                + ", ".join(missing_runtime_required)
+            )
+        desktop = manifest.get("desktop")
+        if not isinstance(desktop, dict):
+            raise RuntimeError("finished release manifest has no desktop metadata")
+        host_files = desktop.get("host_files")
+        host_version = desktop.get("host_version")
+        ipc_protocol_version = desktop.get("ipc_protocol_version")
+        config_sha256 = desktop.get("build_config_sha256")
+        if not isinstance(host_files, dict):
+            raise RuntimeError("finished release desktop host file map is invalid")
+        if host_version is not None and (
+            not isinstance(host_version, str) or not host_version.strip()
+        ):
+            raise RuntimeError("finished release desktop host version is invalid")
+        if ipc_protocol_version is not None and (
+            isinstance(ipc_protocol_version, bool)
+            or not isinstance(ipc_protocol_version, (str, int))
+            or (
+                isinstance(ipc_protocol_version, str)
+                and not ipc_protocol_version.strip()
+            )
+        ):
+            raise RuntimeError(
+                "finished release desktop IPC protocol version is invalid"
+            )
+        if config_sha256 is not None and (
+            not isinstance(config_sha256, str)
+            or not SHA256_PATTERN.fullmatch(config_sha256)
+        ):
+            raise RuntimeError(
+                "finished release desktop build configuration hash is invalid"
+            )
+        validated_host_files = {}
+        for relative_path, expected_hash in host_files.items():
+            try:
+                _validate_desktop_relative_path(relative_path)
+            except RuntimeError as exc:
+                raise RuntimeError(
+                    "finished release desktop host file map contains an "
+                    f"unreviewed path: {relative_path}"
+                ) from exc
+            if not isinstance(expected_hash, str) or not SHA256_PATTERN.fullmatch(
+                expected_hash
+            ):
+                raise RuntimeError(
+                    "finished release desktop host file map contains an "
+                    f"invalid SHA-256: {relative_path}"
+                )
+            validated_host_files[relative_path] = expected_hash
+        actual_desktop_files = {
+            name
+            for name in names
+            if name == WINDOWS_DESKTOP_EXECUTABLE
+            or name.startswith(WINDOWS_DESKTOP_RUNTIME_DIR + "/")
+        }
+        if platform_name == "macos":
+            desktop_presence = [
+                name
+                for name in member_names
+                if name == WINDOWS_DESKTOP_EXECUTABLE
+                or name == WINDOWS_DESKTOP_RUNTIME_DIR
+                or name.startswith(WINDOWS_DESKTOP_RUNTIME_DIR + "/")
+            ]
+            if desktop_presence or validated_host_files or host_version is not None \
+                    or ipc_protocol_version is not None or config_sha256 is not None:
+                raise RuntimeError(
+                    "finished release archive contains forbidden artifacts: "
+                    "Windows desktop host data on macOS"
+                )
+        else:
+            required_desktop_files = {
+                WINDOWS_DESKTOP_EXECUTABLE,
+                *(
+                    f"{WINDOWS_DESKTOP_RUNTIME_DIR}/{name}"
+                    for name in WINDOWS_DESKTOP_RUNTIME_REQUIRED_FILES
+                ),
+            }
+            missing_desktop_files = sorted(
+                required_desktop_files - names
+            )
+            if missing_desktop_files:
+                raise RuntimeError(
+                    "finished Windows release is missing desktop host files: "
+                    + ", ".join(missing_desktop_files)
+                )
+            if set(validated_host_files) != actual_desktop_files:
+                raise RuntimeError(
+                    "finished release archive desktop host files do not match "
+                    "its manifest"
+                )
 
-        if manifest.get("platform") == "macos":
+        if platform_name == "macos":
             launcher_info = file_infos.get("启动题库系统.command")
             if launcher_info is None:
                 raise RuntimeError("finished macOS release has no launcher")
@@ -1276,14 +2012,15 @@ def verify_zip_archive(zip_path, required_members):
             expected_hash = entry.get("sha256")
             if not isinstance(name, str) or name == "RELEASE-MANIFEST.json":
                 raise RuntimeError("finished release manifest contains an invalid path")
-            member_path = PurePosixPath(name)
-            if (
-                "\\" in name
-                or member_path.is_absolute()
-                or member_path.as_posix() != name
-                or any(part in {"", ".", ".."} or ":" in part for part in member_path.parts)
-                or name.casefold() in expected_collision_keys
-            ):
+            try:
+                release_policy.validate_relative_path(
+                    name, label="finished release manifest path"
+                )
+            except release_policy.ReleasePolicyError as exc:
+                raise RuntimeError(
+                    f"finished release manifest contains a duplicate or unsafe path: {name}"
+                ) from exc
+            if name.casefold() in expected_collision_keys:
                 raise RuntimeError(
                     f"finished release manifest contains a duplicate or unsafe path: {name}"
                 )
@@ -1299,6 +2036,14 @@ def verify_zip_archive(zip_path, required_members):
                 )
             expected_files[name] = (expected_size, expected_hash)
             expected_collision_keys.add(name.casefold())
+
+        for relative_path, expected_hash in validated_host_files.items():
+            manifest_entry = expected_files.get(relative_path)
+            if manifest_entry is None or manifest_entry[1] != expected_hash:
+                raise RuntimeError(
+                    "finished release desktop host file metadata does not match "
+                    f"the manifest files: {relative_path}"
+                )
 
         expected_names = set(expected_files) | {"RELEASE-MANIFEST.json"}
         if names != expected_names:
@@ -1358,18 +2103,25 @@ def _build_archive(staging_root, archive_stem, platform_name, launcher_name):
             "RELEASE-MANIFEST.json",
             "main.py",
             launcher_name,
-            "scripts/release_overlay.py",
-            "scripts/apply_update.py",
-            "scripts/local_launcher.py",
             "覆盖升级说明.txt",
         }
+        required_members.update(RUNTIME_REQUIRED_SCRIPTS)
         required_members.update(COURSE_RUNTIME_FILES)
+        required_members.update(RUNTIME_POLICY_FILES)
         if platform_name == "windows-x64":
             required_members.add(WINDOWS_LAUNCHER_HELPER)
             required_members.update(
                 f"python/{name}" for name in MSVC_RUNTIME_DLLS
             )
             required_members.add(f"python/{MSVC_RUNTIME_NOTICE_NAME}")
+            required_members.add(WINDOWS_DESKTOP_EXECUTABLE)
+            required_members.update(
+                f"{WINDOWS_DESKTOP_RUNTIME_DIR}/{name}"
+                for name in WINDOWS_DESKTOP_RUNTIME_REQUIRED_FILES
+            )
+            required_members.update(
+                _desktop_host_member_paths(staging_root)
+            )
         verify_zip_archive(archive_path, required_members)
         checksum_path = _write_archive_checksum(archive_path)
     except Exception:
@@ -1428,7 +2180,7 @@ def main():
         download_and_extract_msvc_runtime()
         configure_python_path()
         download_and_extract_wheels()
-        copy_app_files(BUILD_DIR, "启动题库系统.bat")
+        copy_app_files(BUILD_DIR, "启动题库系统.bat", True)
         create_launcher()
         zip_release()
         zip_macos_release()

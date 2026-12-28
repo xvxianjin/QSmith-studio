@@ -1703,6 +1703,22 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             return !editorMatchesBackupSnapshot(originalQuestionState);
         }
         window.isEditorModified = isEditorModified;
+        if (window.QSmithDesktop && typeof window.QSmithDesktop.registerStateProvider === 'function') {
+            window.QSmithDesktop.registerStateProvider('editor', {
+                state() {
+                    const dirty = Boolean(window.isEditorModified && window.isEditorModified());
+                    return {
+                        dirty,
+                        reasons: dirty ? [{
+                            code: 'editor-unsaved',
+                            message: '题目编辑器有未保存的修改。',
+                            blocking: true
+                        }] : [],
+                        activeTasks: []
+                    };
+                }
+            });
+        }
 
         // Custom Premium Confirmation Modal for Unsaved Changes (3 Options)
         function showUnsavedChangesModal() {

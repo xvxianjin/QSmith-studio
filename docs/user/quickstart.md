@@ -1,6 +1,6 @@
 # 快速开始与依赖
 
-可在 [GitHub Releases](https://github.com/xvxianjin/QSmith-studio/releases/latest) 下载正式便携包：Windows x64 包内置 Python 运行时，解压后双击 `启动题库系统.bat` 即可启动并自动在桌面和开始菜单创建快捷方式；macOS 包需本机已安装 Python 3.10 及以上，解压后双击 `启动题库系统.command`。也可以直接从源码运行：
+可在 [GitHub Releases](https://github.com/xvxianjin/QSmith-studio/releases/latest) 下载正式便携包：Windows x64 包内置 Python 运行时，解压后双击 `QSmith Studio.exe` 启动原生窗口（使用系统 WebView2 Runtime，不捆绑 Chromium；Windows 11 通常自带，缺失时按提示安装或回退 `启动题库系统.bat` 以浏览器方式运行），首次启动会在桌面和开始菜单创建指向 exe 的快捷方式，旧版指向 `.bat` 的快捷方式会自动迁移。`启动题库系统.bat` 继续保留为浏览器、诊断和兼容回退入口。macOS 包需本机已安装 Python 3.10 及以上，解压后双击 `启动题库系统.command`。也可以直接从源码运行：
 
 ## 源码运行
 
@@ -31,15 +31,27 @@ python -m pip install -r requirements-dev.txt
 python -m uvicorn main:app --reload
 ```
 
-浏览器打开 `http://127.0.0.1:8000`。也可以双击 `启动题库系统.bat`（Windows）或 `启动题库系统.command`（macOS）。依赖版本已锁定；升级依赖后要重跑测试和 `python -m pip check`。
+浏览器打开 `http://127.0.0.1:8000`。也可以双击 `启动题库系统.bat`（Windows，浏览器模式）或 `启动题库系统.command`（macOS）。依赖版本已锁定；升级依赖后要重跑测试和 `python -m pip check`。
+
+开发桌面宿主（仅 Windows）：先按上面启动后端并保持监听 `http://127.0.0.1:8000`，另开终端执行 `python scripts/build_desktop_host.py --dev` 构建开发版宿主（首次会下载并校验固定版本的 WebView2 SDK，缓存位于 `.build_cache/desktop/`），再运行 `dist/desktop-host-dev/QSmith Studio.exe --dev-url http://127.0.0.1:8000 --devtools`。开发版 `--dev-url` 直接连接已有服务，不启动边车，也不接管或关闭该服务。普通业务、前端或模板改动不需要重建宿主；只有修改 `desktop/` 下的 C#/宿主资源、`desktop/build-config.json`、WebView2 SDK 配置或 IPC 协议时才需重建。发布构建由 `scripts/build_release.py` 调用 `ensure_host_for_release` 复用校验通过的宿主缓存。
 
 ## 启动器与端口
 
 V3.0.3 起的启动器默认使用 `8000`，并优先复用本目录已经运行的题库。更新后如果旧服务还在，启动器会打开旧服务，或提示你先在原网页正常关闭，不会直接再开一份。
 
-端口被其他应用占用时，启动器会建议一个可用端口，只有明确输入 `y` 才切换并记住，下次优先使用记住的地址。需要固定端口时设置环境变量 `QSMITH_PORT`；旧配置名 `MATHBANK_PORT` 仍可读取，直接用 Uvicorn 启动仍要写 `--port`。
+端口被其他应用占用时，浏览器启动器会建议一个可用端口，只有明确输入 `y` 才切换并记住，下次优先使用记住的地址；桌面宿主则弹出原生确认。需要固定端口时设置环境变量 `QSMITH_PORT`：固定端口不会自动漂移，冲突时桌面提示不可切换并停止启动。旧配置名 `MATHBANK_PORT` 仍可读取，直接用 Uvicorn 启动仍要写 `--port`。
 
-浏览器草稿、选题篮和未保存的卷面按地址分别保存。换端口不会自动搬迁这些数据，原内容还在原浏览器、原地址；切换前先保存需要保留的工作。
+浏览器草稿、选题篮和未保存的卷面按地址与浏览器配置分别保存。换端口、从系统浏览器切到桌面窗口都不会自动搬迁这些数据，原内容还在原浏览器、原地址；切换前先保存需要保留的工作。
+
+## Windows 桌面应用
+
+- **启动与单实例**：Windows 发布包以 `QSmith Studio.exe` 为主入口，程序根目录另有 `desktop-runtime/` 运行文件和 `.system_generated/webview2/` 用户数据目录。单实例按项目根目录隔离，再次启动会聚焦已有窗口。不同目录中的便携副本互不等同。
+- **版本**：应用版本（当前 3.2.0）与桌面宿主版本（当前 1.0.0）独立；宿主与 IPC 协议版本见 `desktop/build-config.json` 和包内 `RELEASE-MANIFEST.json`。普通 Python/JS/模板发版可复用已校验的宿主，不必重建 exe。
+- **关闭与停服**：关闭窗口或点击页面内“关闭题库”时，桌面模式统一走宿主关闭流程；有未保存编辑或活动任务时先弹出原生确认（默认“取消”），不会静默丢数据。正常关闭会优雅停止本项目服务，并等待服务进程退出、运行锁和端口释放，不留下后台服务。
+- **已有服务**：如果本目录的服务已由 `启动题库系统.bat` 或浏览器方式启动，桌面宿主会提示选择“接管”或取消。取消不会停止该服务，可继续在原浏览器使用；只有明确确认接管的外部服务才会在关闭桌面窗口时停止。
+- **数据与 WebView2**：数据库、`.env`、`static/uploads/`、`data_backup/`、`venv/` 仍保存在程序旁边，不拆分数据目录。`.system_generated/webview2/` 是桌面 WebView2 的用户数据，不进入完整备份/恢复、发布包或更新；完整备份也不包含浏览器草稿、选题篮、导入会话和本地 Token。旧系统浏览器的 localStorage 不会自动迁移到桌面窗口，切换前请先保存需要保留的草稿，或回到原浏览器、原地址继续使用原数据。
+- **日志与排查**：宿主日志位于 `.system_generated/desktop-host.log`，边车日志位于 `.system_generated/desktop.log`，服务日志位于 `.system_generated/server.log`，更新日志位于 `.system_generated/updates/update.log`。日志只记录阶段和错误类型，请勿把含密钥、Token 或题文的文件发给他人。
+- **常见故障**：缺少 WebView2 Runtime 时按提示安装 Microsoft Edge WebView2 Runtime，或改用 `启动题库系统.bat` 浏览器模式；端口被占用时按提示切换候选端口，固定 `QSMITH_PORT` 则需释放端口或改配置后重启；服务启动失败先查看 `server.log`；更新失败或中断见[升级、备份与回退](upgrade.md)。
 
 ## 运行依赖
 

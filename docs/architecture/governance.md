@@ -87,6 +87,8 @@ python -m pytest --confcutdir=tests/governance tests/governance -q
 python -m pytest tests/test_release_hardening.py tests/test_gitignore_privacy.py -q
 ```
 
+CI 另有 `desktop-host-windows` job，在干净的 Windows 工作区实际编译开发版桌面宿主、校验 exe 与 `desktop-runtime/` 文件，在 runner 提供 WebView2 Runtime 时运行 `--self-test`，并运行桌面/边车/生命周期/发布策略/更新测试；runner 无 WebView2 Runtime 时只跳过自检并说明，编译与产物校验仍必须通过。
+
 本地检查通过只说明本地命令通过；远端 CI 是否运行、是否通过，要另行查看，不能用本地结果代替。
 
 ## 验证与执行约束

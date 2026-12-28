@@ -117,6 +117,7 @@ def test_bootstrap_preflight_runs_without_application_or_database_imports(tmp_pa
     source_root = Path(launcher.__file__).resolve().parents[1]
     for relative in (
         "scripts/local_launcher.py", "scripts/windows_launcher.py",
+        "scripts/local_lifecycle.py",
         "qsmith/__init__.py", "qsmith/paths.py",
         "qsmith/runtime/__init__.py", "qsmith/runtime/env_compat.py",
         "qsmith/storage/__init__.py", "qsmith/storage/storage_access.py",
@@ -289,6 +290,7 @@ def test_create_shortcuts_writes_marker_and_respects_force(tmp_path, monkeypatch
     assert launcher.create_shortcuts(tmp_path) is True
     assert len(calls) == 1
     assert calls[0][1]["QSMITH_LNK_TARGET"] == str(tmp_path / "启动题库系统.bat")
+    assert calls[0][1]["QSMITH_LNK_WINDOW_STYLE"] == "7"
     assert (tmp_path / ".system_generated" / launcher.SHORTCUT_MARKER).is_file()
     # Second automatic run is a no-op once marker exists
     assert launcher.create_shortcuts(tmp_path) is False
@@ -298,3 +300,198 @@ def test_create_shortcuts_writes_marker_and_respects_force(tmp_path, monkeypatch
     assert launcher.main(["--create-shortcut"]) == 0
     assert len(calls) == 2
 
+
+def _shortcut_environment(tmp_path):
+    (tmp_path / "启动题库系统.bat").write_text("@echo off\r\n", encoding="ascii")
+
+
+def test_create_shortcuts_prefers_root_desktop_executable(tmp_path, monkeypatch):
+    monkeypatch.setattr(launcher.os, "name", "nt")
+    monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+    monkeypatch.delenv("QSMITH_NO_SHORTCUT", raising=False)
+    _shortcut_environment(tmp_path)
+    executable = tmp_path / "QSmith Studio.exe"
+    executable.write_bytes(b"MZ synthetic desktop host")
+    calls = []
+    def fake_run(cmd, **kwargs):
+        calls.append((cmd, kwargs))
+    monkeypatch.setattr(launcher.subprocess, "run", fake_run)
+    assert launcher.create_shortcuts(tmp_path) is True
+    assert len(calls) == 1
+    environment = calls[0][1]["env"]
+    assert environment["QSMITH_LNK_TARGET"] == str(executable)
+    assert environment["QSMITH_LNK_ICON"] == str(executable)
+    assert environment["QSMITH_LNK_WINDOW_STYLE"] == "1"
+    assert "QSMITH_LNK_WINDOW_STYLE" in launcher._SHORTCUT_SCRIPT
+    assert "WindowStyle=7" not in launcher._SHORTCUT_SCRIPT
+    marker = json.loads((tmp_path / ".system_generated" / launcher.SHORTCUT_MARKER).read_text(encoding="utf-8"))
+    assert marker == {"version": launcher.SHORTCUT_MARKER_VERSION, "target": "exe"}
+    # Hidden PowerShell: no console window and no visible startup window.
+    options = calls[0][1]
+    if hasattr(launcher.subprocess, "CREATE_NO_WINDOW"):
+        assert options.get("creationflags", 0) & launcher.subprocess.CREATE_NO_WINDOW
+    if hasattr(launcher.subprocess, "STARTUPINFO"):
+        assert options["startupinfo"].dwFlags & launcher.subprocess.STARTF_USESHOWWINDOW
+        assert options["startupinfo"].wShowWindow == launcher.subprocess.SW_HIDE
+    assert launcher.create_shortcuts(tmp_path) is False
+    assert len(calls) == 1
+
+
+def test_legacy_bat_shortcut_marker_migrates_once_when_desktop_executable_appears(tmp_path, monkeypatch):
+    monkeypatch.setattr(launcher.os, "name", "nt")
+    monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+    monkeypatch.delenv("QSMITH_NO_SHORTCUT", raising=False)
+    _shortcut_environment(tmp_path)
+    calls = []
+    def fake_run(cmd, **kwargs):
+        calls.append(kwargs["env"])
+    monkeypatch.setattr(launcher.subprocess, "run", fake_run)
+    # Pre-existing marker written by old launchers (only the project root).
+    marker = tmp_path / ".system_generated" / launcher.SHORTCUT_MARKER
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    marker.write_text(str(tmp_path) + "\n", encoding="utf-8")
+    assert launcher.create_shortcuts(tmp_path) is True
+    assert calls[0]["QSMITH_LNK_TARGET"] == str(tmp_path / "启动题库系统.bat")
+    assert calls[0]["QSMITH_LNK_WINDOW_STYLE"] == "7"
+    assert launcher.create_shortcuts(tmp_path) is False
+    assert len(calls) == 1
+    assert json.loads(marker.read_text(encoding="utf-8"))["target"] == "bat"
+    # Installing the desktop host later migrates the old .bat shortcut once.
+    executable = tmp_path / "QSmith Studio.exe"
+    executable.write_bytes(b"MZ synthetic desktop host")
+    assert launcher.create_shortcuts(tmp_path) is True
+    assert len(calls) == 2
+    assert calls[1]["QSMITH_LNK_TARGET"] == str(executable)
+    assert calls[1]["QSMITH_LNK_WINDOW_STYLE"] == "1"
+    assert json.loads(marker.read_text(encoding="utf-8"))["target"] == "exe"
+    assert launcher.create_shortcuts(tmp_path) is False
+    assert len(calls) == 2
+
+
+def test_ensure_shortcut_cli_is_non_forced_and_never_fatal(tmp_path, monkeypatch):
+    monkeypatch.setattr(launcher, "PROJECT_ROOT", tmp_path)
+    calls = []
+
+    def record(root, *, force=False):
+        calls.append((root, force))
+        return False
+
+    monkeypatch.setattr(launcher, "create_shortcuts", record)
+    assert launcher.main(["--ensure-shortcut"]) == 0
+    assert calls == [(tmp_path, False)]
+
+    def fail(*args, **kwargs):
+        raise RuntimeError("synthetic shortcut failure")
+
+    monkeypatch.setattr(launcher, "create_shortcuts", fail)
+    assert launcher.main(["--ensure-shortcut"]) == 0
+
+
+def test_local_launcher_script_runs_directly_for_ensure_shortcut():
+    root = Path(__file__).resolve().parents[1]
+    script = root / "scripts" / "local_launcher.py"
+    environment = {
+        **os.environ,
+        "PYTEST_CURRENT_TEST": "direct-script-test",
+        "QSMITH_NO_SHORTCUT": "1",
+    }
+    result = subprocess.run(
+        [sys.executable, "-B", str(script), "--ensure-shortcut"],
+        cwd=str(root),
+        env=environment,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=30,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+
+
+def _synthetic_interrupted_update(root):
+    updates = root / ".system_generated" / "updates"
+    updates.mkdir(parents=True, exist_ok=True)
+    (updates / "state.json").write_text(
+        json.dumps({"schema_version": 1, "phase": "replacing"}), encoding="utf-8"
+    )
+    script = root / "scripts" / "apply_update.py"
+    script.parent.mkdir(parents=True, exist_ok=True)
+    script.write_text("# synthetic recovery runner\n", encoding="utf-8")
+    return updates
+
+
+def test_launcher_recovers_interrupted_update_before_environment_and_service(tmp_path, monkeypatch):
+    root = tmp_path / "题库"
+    root.mkdir()
+    updates = _synthetic_interrupted_update(root)
+    events = []
+
+    def fake_recover_run(command, **kwargs):
+        events.append(("recover", command, kwargs))
+        (updates / "state.json").write_text(
+            json.dumps({"schema_version": 1, "phase": "failed", "rolled_back": True}),
+            encoding="utf-8",
+        )
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    def fake_prepare(root_path):
+        events.append(("prepare",))
+        return Path(sys.executable), None
+
+    monkeypatch.setattr(launcher.lifecycle.subprocess, "run", fake_recover_run)
+    monkeypatch.setattr(launcher, "existing_service_ready", lambda: False)
+    monkeypatch.setattr(launcher, "port_in_use", lambda: False)
+    monkeypatch.setattr(launcher, "prepare_python", fake_prepare)
+    monkeypatch.setattr(launcher, "ensure_dependencies", lambda *_: events.append(("dependencies",)))
+    monkeypatch.setattr(launcher, "start_server", lambda *_: events.append(("start",)))
+    launcher.run_launcher(root)
+    assert [event[0] for event in events] == ["recover", "prepare", "dependencies", "start"]
+    command, options = events[0][1], events[0][2]
+    assert command[1:4] == ["-B", str(root / "scripts" / "apply_update.py"), "--recover"]
+    assert command[command.index("--root") + 1] == str(root.resolve())
+    assert "--no-dialog" in command and "--no-desktop-wait" in command
+    assert options["cwd"] == str((root / "scripts").resolve())
+    assert not any(key.upper() == "PYTHONPATH" for key in options["env"])
+    assert options["env"]["QSMITH_UPDATER_NO_DIALOG"] == "1"
+
+
+def test_launcher_recovery_failure_aborts_before_environment_or_service(tmp_path, monkeypatch):
+    root = tmp_path / "题库"
+    root.mkdir()
+    _synthetic_interrupted_update(root)
+    monkeypatch.setattr(
+        launcher.lifecycle.subprocess,
+        "run",
+        lambda *args, **kwargs: SimpleNamespace(returncode=1, stdout="private-output", stderr=""),
+    )
+    monkeypatch.setattr(launcher, "existing_service_ready", lambda: False)
+    monkeypatch.setattr(launcher, "port_in_use", lambda: False)
+    monkeypatch.setattr(launcher, "prepare_python", lambda *_: pytest.fail("environment touched"))
+    monkeypatch.setattr(
+        launcher, "ensure_dependencies", lambda *_: pytest.fail("dependencies touched")
+    )
+    monkeypatch.setattr(launcher, "start_server", lambda *_: pytest.fail("started service"))
+    with pytest.raises(launcher.LauncherError) as caught:
+        launcher.run_launcher(root)
+    assert isinstance(caught.value, launcher.lifecycle.UpdateRecoveryError)
+    assert "旧版本恢复失败" in str(caught.value)
+    assert str(root.resolve() / ".system_generated" / "updates" / "update.log") in str(caught.value)
+    assert "private-output" not in str(caught.value)
+    assert not (root / ".system_generated" / "server.log").exists()
+
+
+def test_ready_existing_service_path_does_not_trigger_update_recovery(tmp_path, monkeypatch):
+    root = tmp_path / "题库"
+    root.mkdir()
+    _synthetic_interrupted_update(root)
+    opened = []
+    monkeypatch.setattr(launcher, "existing_service_ready", lambda: True)
+    monkeypatch.setattr(launcher, "open_browser", lambda: opened.append(True))
+    monkeypatch.setattr(
+        launcher.lifecycle,
+        "recover_pending_update",
+        lambda *args, **kwargs: pytest.fail("recovery must not run for a ready service"),
+    )
+    launcher.run_launcher(root)
+    assert opened == [True]

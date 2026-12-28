@@ -96,6 +96,7 @@ def _disposable_source(root):
     root.mkdir()
     for relative in (
         "scripts/local_launcher.py", "scripts/windows_launcher.py",
+        "scripts/local_lifecycle.py",
         "qsmith/__init__.py", "qsmith/paths.py", "qsmith/storage/__init__.py",
         "qsmith/storage/storage_access.py",
         "qsmith/runtime/__init__.py", "qsmith/runtime/env_compat.py",

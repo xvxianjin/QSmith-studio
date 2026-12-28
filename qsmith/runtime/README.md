@@ -1,6 +1,6 @@
 # qsmith.runtime
 
-本包管理运行时策略、后台任务、更新源与平台文件锁。
+本包管理运行时策略、后台任务、更新源/一键更新、发布路径安全策略与平台文件锁。
 
 ## 职责
 
@@ -9,7 +9,8 @@
 - `runtime_components.py`：管理 Pandoc 的下载、校验、安装、探测与状态查询，安装目录和日志路径来自 `qsmith.paths`。
 - `task_manager.py`：提供有界后台任务队列、协作取消、终态记录和已完成任务迭代，供上传、拆卷、导出等长任务使用。
 - `update_source.py`：只读取显式配置的 `QSMITH_UPDATE_REPO`；旧名 `MATHBANK_UPDATE_REPO` 仅作兼容回退，源码运行缺省或非法时返回 `update_enabled=false`；正式便携包未配置时回退到 `PROJECT_REPOSITORY`。不在 import 时访问网络。
-- `self_update.py`：正式 Windows 便携包的一键更新。下载最新 Release 的 `QSmith-Studio-Windows-x64.zip` 与同名 `.sha256`，校验后解压到 `.system_generated/updates/`，复制一份内嵌 Python 运行 `scripts/apply_update.py`，随后关闭服务；更新器备份、覆盖、用 `release_overlay` 校验，失败回滚，成功后重新启动。
+- `self_update.py`：正式 Windows 便携包的一键更新（桌面窗口或浏览器模式）。取得更新锁后下载最新 Release 的 `QSmith-Studio-Windows-x64.zip` 与同名 `.sha256`（固定仓库 HTTPS，逐跳校验重定向/主机/大小），校验摘要，按共享发布策略解压到 `.system_generated/updates/` 并核对清单与逐文件哈希；复制内嵌 Python 及 `scripts/apply_update.py`、`scripts/release_overlay.py`、`scripts/local_lifecycle.py`、`qsmith/runtime/release_policy.py` 到运行目录，写入 `pending-restart.json` 并等待更新器就绪握手，随后由调用方关闭服务；更新器事务备份、替换、覆盖校验、失败回滚、中断恢复，成功后优先重启 `QSmith Studio.exe`，旧包回退 `启动题库系统.bat`。
+- `release_policy.py`：标准库发布与更新路径策略唯一来源，无 import 副作用。集中定义受保护数据路径、敏感文件后缀/数据库及 WAL/SHM/journal 变体、隐藏文件规则、符号链接与 Windows 目录联接/重解析点检测、大小写不敏感重复路径、ZIP 成员/尺寸/压缩比/CRC 边界和安全的目录遍历/解压；由 `build_release`、`release_overlay`、`self_update` 和 `apply_update` 共用，更新器运行目录会扁平复制该文件。
 - `windows_file_lock.py`：Windows 原生字节范围文件锁，供启动器实例互斥使用。
 
 ## 入口
@@ -22,16 +23,17 @@
 | `qsmith.runtime.task_manager` | `TaskManager`, `TaskCancelled`, `TaskQueueFull`, `iter_completed_futures` | 后台任务管理 |
 | `qsmith.runtime.update_source` | `get_update_source` | 校验更新仓库配置 |
 | `qsmith.runtime.self_update` | `update_capability`、`prepare_update`、`launch_updater` | 便携包一键更新 |
+| `qsmith.runtime.release_policy` | `validate_relative_path`、`sensitive_path_reason`、`is_protected_data_path`、`validate_zip_file`、`extract_zip_file` | 发布/更新路径与 ZIP 安全策略 |
 | `qsmith.runtime.windows_file_lock` | `lock`, `unlock` | 平台文件锁 |
 
 生产入口仍从 `main.py` 或 `scripts/` 调用；本包不导入 `main`，也不在 import 时启动服务。
 
 ## 依赖
 
-- 标准库，以及 `qsmith.paths` 提供的绝对路径。
+- 标准库，以及 `qsmith.paths` 提供的绝对路径。`release_policy.py` 只依赖标准库，不导入 `qsmith` 或 `scripts`，不读取环境变量、不访问网络、不在 import 时创建目录。
 - `runtime_components` 复用 `qsmith.runtime.processing_limits` 的下载和安装上限。
 - `health` 只从 `qsmith.storage.db_migrations` 读取 `LATEST_SCHEMA_VERSION` 这个纯常量，不持有数据库会话。
-- 除这个常量外，runtime 不导入存储实现、`main` 或 API 路由；依赖方向是 `app → runtime`。
+- 除这个常量外，runtime 不导入存储实现、`main` 或 API 路由；依赖方向是 `app → runtime`，runtime 也不导入 `scripts.*`；本地服务生命周期在标准库 `scripts/local_lifecycle.py`，可被更新器扁平复制独立运行。
 
 ## 验证
 
@@ -40,11 +42,19 @@
 ```text
 python -m pytest tests/test_ai_timeouts.py tests/test_health.py \
   tests/test_runtime_components.py tests/test_task_manager.py \
-  tests/test_update_source.py tests/test_self_update.py -q
+  tests/test_update_source.py tests/test_self_update.py \
+  tests/test_release_policy.py tests/test_update_transaction.py -q
 python -m scripts.governance.check readmes
 ```
 
-验证环境值只解析一次、任务取消能到达终态、更新源默认禁用、锁释放后文件仍可写。
+验证环境值只解析一次、任务取消能到达终态、更新源默认禁用、锁释放后文件仍可写、发布策略拒绝敏感变体/链接/ZIP 越界且不误伤审查过的白名单路径、更新事务能回滚和恢复中断状态。
+
+## 桌面与更新边界
+
+- 本包不包含桌面窗口或服务启动器实现。桌面宿主为 `desktop/QSmithStudio.cs` 编译出的 `QSmith Studio.exe`，边车为 `scripts/desktop_service.py`，共享生命周期为 `scripts/local_lifecycle.py`；宿主只通过 JSON-lines 协议与边车通信，业务和本地 Token 仍由 Python 服务及 `local_lifecycle` 内存使用。
+- `scripts/local_lifecycle.py` 与 `release_policy.py` 都是标准库模块，不互相反向依赖 `qsmith`，可被更新器扁平复制到运行目录独立导入。启动器/更新器不依赖旧 PID 作为控制依据，不自动停止现有服务；桌面锁、更新锁、运行锁与等待锁分别限制重复宿主、并发更新和服务恢复。
+- 服务归属按 `owned`/`external`/`orphan` 等状态判定：桌面接管的服务写入不含 Token 的 `desktop-owner.json` 标记；浏览器或 bat 启动的外部服务需用户明确确认接管后才会在关闭桌面窗口时停止。`pending-restart.json` 用于更新交接，失败恢复由更新器事务和 `state.json` 负责。
+- 启动/关闭/更新的完整不变量见 [contract.md](contract.md)；发布与隐私白名单见 [docs/architecture/release-privacy.md](../../docs/architecture/release-privacy.md)。
 
 ## 契约
 

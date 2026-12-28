@@ -86,7 +86,7 @@ QSmith Studio 将试卷导入、图文校对、知识点分类、选题和排版
 
 ## 快速开始
 
-可在 [GitHub Releases](https://github.com/xvxianjin/QSmith-studio/releases/latest) 下载 Windows x64（内置 Python，首次双击 `启动题库系统.bat` 自动创建桌面与开始菜单快捷方式，支持应用内一键更新）与 macOS 正式便携包。以下步骤适用于当前仓库源码运行：
+可在 [GitHub Releases](https://github.com/xvxianjin/QSmith-studio/releases/latest) 下载 Windows x64 与 macOS 正式便携包。Windows 包内置 Python，解压后双击 `QSmith Studio.exe` 以原生窗口运行（使用系统 WebView2 Runtime，不捆绑 Chromium；缺少 Runtime 时可按提示回退 `启动题库系统.bat` 以浏览器方式打开），首次启动自动创建桌面与开始菜单快捷方式，支持应用内一键更新；`启动题库系统.bat` 继续作为浏览器、诊断和兼容回退入口。以下步骤适用于当前仓库源码运行：
 
 安装 Python 3.10 或更高版本及 Git 后运行以下命令。
 
@@ -103,6 +103,8 @@ python -m uvicorn main:app --reload
 ```
 
 浏览器打开 [http://127.0.0.1:8000](http://127.0.0.1:8000)，选择课程，即可开始整理题目。
+
+**Windows 桌面窗口与开发。** 桌面窗口使用 `.system_generated/webview2/` 独立配置，不自动继承旧系统浏览器的 localStorage 草稿、选题篮和导入会话；切换前请先保存需要保留的工作。应用版本 **3.2.0** 与桌面宿主版本 **1.0.0** 独立，宿主/IPC 版本见 `desktop/build-config.json` 与发布清单。桌面开发在 Windows 上执行一次 `python scripts/build_desktop_host.py --dev` 构建开发版宿主，再运行 `QSmith Studio.exe --dev-url http://127.0.0.1:8000 --devtools` 连接已启动的后端；普通 Python/JS/模板改动无需重建宿主，只有修改 C#/宿主资源/`build-config.json`/WebView2/IPC 时才需要重建。详见[快速开始](docs/user/quickstart.md)与[升级、备份与回退](docs/user/upgrade.md)。
 
 1. 点击「手动录入题目」体验编辑与公式预览，或配置模型后从「导入中心」试导入几页试卷。
 2. 在「题库管理」检索题目并加入选题篮。

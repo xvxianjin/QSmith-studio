@@ -1,18 +1,23 @@
 QSmith Studio 便携包覆盖升级
 
-Windows 便携包（含一键更新功能的版本起）：在设置页检查更新，点击“一键更新”，程序会自动下载、校验、安装并重启，不需要再做下面的手动步骤。下面的手动步骤适用于 macOS、更早版本或一键更新失败的情况。
+Windows 便携包（含一键更新功能的版本起）：在桌面窗口或浏览器模式的设置页检查更新，点击“一键更新”，程序会自动下载、校验、按事务备份并安装，然后重启（优先启动 QSmith Studio.exe，旧包回退启动题库系统.bat），不需要再做下面的手动步骤。更新失败会回滚并弹出原生提示；更新中断时下次启动会先恢复旧版本。下面的手动步骤适用于 macOS、更早版本或一键更新不可用/恢复失败的情况。
 
 1. 先创建一份可验证完整备份。
-2. 在网页右上角点击电源按钮安全关闭，确认服务已停止。
+2. 在网页页面点击侧边栏的“关闭题库”按钮安全关闭（桌面窗口也可直接关闭窗口），确认服务已停止。
 3. 将新版 ZIP 解压到一个临时新目录。
 4. 打开新版文件夹，只复制其中的“内容”到原项目目录。
-   - Windows：先把原目录中的 python 文件夹改为一个未占用的备份名，例如 python-before-upgrade，再将新版解压目录里的内容复制到原目录，选择替换同名文件。确认新版可用后再决定是否删除旧运行时备份。
+   - Windows：先把原目录中的 python 文件夹改为一个未占用的备份名，例如 python-before-upgrade，再将新版解压目录里的内容复制到原目录，选择替换同名文件。新版中的 QSmith Studio.exe 与 desktop-runtime/（含 WebView2 SDK 运行文件和许可/声明文件）属于程序文件，一并复制替换；不要删除原目录中的数据库、.env、static/uploads/、data_backup/、venv/ 和 .system_generated/（含 webview2/）。确认新版可用后再决定是否删除旧运行时备份。
    - macOS 默认用 Finder 分两次复制。先在新版解压目录按 Command + Shift + . 显示隐藏文件。
      第一次：把新版目录里除 static 以外的内容复制到原题库目录，覆盖同名程序文件。
      第二次：打开新版和旧版的 static 文件夹，只把新版 static 中除 uploads 以外的内容复制进旧版 static，覆盖同名程序文件。旧的 static/uploads 留在原处，不要替换整个旧 static 文件夹。
    - macOS 终端备用方式：输入 /usr/bin/ditto 和一个空格，拖入新版解压文件夹，再输入空格并拖入原题库文件夹。确认顺序是“新版目录 原题库目录”，再按回车。
-5. 双击新版启动器，自动检查 Python 和依赖并打开题库。旧状态与 Release 清单不再阻止启动。
+5. 双击新版启动器，自动检查 Python 和依赖并打开题库。Windows 10/11 优先双击 QSmith Studio.exe 打开原生窗口（需要系统已安装 Microsoft Edge WebView2 Runtime，不捆绑 Chromium；缺失时按提示安装或回退双击“启动题库系统.bat”以浏览器方式打开）；首次启动会创建指向 QSmith Studio.exe 的桌面和开始菜单快捷方式，旧版指向 .bat 的快捷方式会自动迁移，也可运行“启动题库系统.bat --create-shortcut”重建。旧状态与 Release 清单不再阻止启动。
    日常重复双击会直接打开已有服务；更新后若仍显示旧版本，请先用网页电源按钮关闭服务，再启动。
+
+桌面窗口数据与更新恢复：
+- 桌面窗口使用独立的 WebView2 配置目录 .system_generated/webview2/，不会自动继承旧系统浏览器的 localStorage 草稿、选题篮、导入会话或本地 Token。从浏览器切换到桌面窗口前，请先在原浏览器保存需要保留的工作；原浏览器、原网址（含端口）中的数据仍保留在原处。.system_generated/webview2/ 不进入完整备份、恢复、发布包或更新；完整备份也不包含 .env、本地 Token、浏览器草稿和桌面 WebView2 数据。
+- 一键更新会等待服务退出、取得运行锁并释放桌面锁；替换前把将被覆盖或删除的旧程序文件备份到 .system_generated/updates/backups/<事务ID>，数据库及 WAL/SHM、.env、static/uploads/、data_backup/、.system_generated/ 和 venv/ 不会被替换。更新失败会自动回滚并弹出原生提示，日志见 .system_generated/updates/update.log；更新中断时下次启动或恢复会先读取 .system_generated/updates/state.json 恢复旧版本，恢复失败时会保留备份并拒绝启动半更新状态。此时不要继续使用该目录，请按本文手动覆盖步骤，用升级前的完整备份和对应旧版程序恢复。
+- 更新源只接受固定仓库 GitHub Release 的 HTTPS 附件与同名 .sha256；这能防止传输损坏、错误附件或仓库配置错误，但不是发布者签名，发布签名和离线信任根留作后续增强。未签名的 QSmith Studio.exe 可能触发 Windows SmartScreen 提示。
 
 不要删除原项目目录。升级会保护：
 - 根目录数据库及 .db-wal / .db-shm
@@ -35,4 +40,4 @@ Pillow 依赖与可选的 macOS Python 迁移：
   ./venv/bin/python -c 'import sys, PIL; print(sys.version); print(PIL.__version__)'
   核对 Python 为所选的 3.11 及以上、Pillow 为 13.0.0，并检查题目、图片和草稿，再考虑删除旧环境。失败时关闭服务，保留新环境供排查，将备存旧 venv 恢复原名。仅更换 Python 环境不改变数据库结构；同时回退程序时仍须遵守下述回退规则。
 
-从 3.0.3 升到 3.1.0：首次启动在数据库结构迁移前创建并校验快照，并保留既有教材分类、标签和图片。请从原浏览器、原网址和端口打开，核对设置中的版本和常用题目。升级后的数据库不应直接交给旧版本程序。若需回退，请先安全关闭服务，再使用升级前的完整备份恢复。
+从 3.1.0 升到 3.2.0：新增 Windows 原生桌面宿主 QSmith Studio.exe（WebView2）、桌面服务生命周期、关闭前保存确认和可回滚的应用内一键更新；数据库结构与既有题库数据不变。请从原浏览器或桌面窗口、原网址和端口打开，核对设置中的版本和常用题目。应用版本 3.2.0 与 Windows 桌面宿主版本 1.0.0 独立，宿主与 IPC 版本见包内 RELEASE-MANIFEST.json。升级后的数据库不应直接交给旧版本程序。若需回退，请先安全关闭服务，再使用升级前的完整备份恢复。

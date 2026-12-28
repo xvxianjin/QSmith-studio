@@ -1,4 +1,11 @@
-"""Shared, standard-library-only launcher for local Windows and macOS installs."""
+"""Shared launcher adapter for local Windows and macOS installs.
+
+Lifecycle primitives (ports, locks, service probing/startup, shutdown waiting,
+ownership markers, update locks and restart entry resolution) live in
+``scripts.local_lifecycle`` so the desktop sidecar and updater can reuse them.
+This module keeps the batch/browser launcher behavior and its compatibility
+entry points.
+"""
 from __future__ import annotations
 
 import contextlib
@@ -17,30 +24,34 @@ import urllib.request
 import uuid
 from pathlib import Path
 
+if __package__ in (None, ""):
+    _SCRIPT_ROOT = str(Path(__file__).resolve().parent.parent)
+    if _SCRIPT_ROOT not in sys.path:
+        sys.path.insert(0, _SCRIPT_ROOT)
+
 from qsmith.paths import PROJECT_ROOT, project_instance_id
 from qsmith.runtime.env_compat import env_value
 from qsmith.storage.storage_access import StorageAccessError, check_startup_storage
+from scripts import local_lifecycle as lifecycle
 
 PORT = 8000
 BASE_URL = f"http://127.0.0.1:{PORT}"
 ACTIVE_ROOT = PROJECT_ROOT
-MAX_PORT_ATTEMPTS = 20
+MAX_PORT_ATTEMPTS = lifecycle.MAX_PORT_ATTEMPTS
 UNVERIFIED_PORTS: set[int] = set()
 # Marker used to recognize services from releases before project instance IDs.
-REPOSITORY = "JudgePeach/math-question-bank"
+REPOSITORY = lifecycle.REPOSITORY
 IMPORT_CHECK = (
     "import fastapi,uvicorn,sqlalchemy,greenlet,colorama,multipart,dotenv,"
     "requests,PIL,docx,lxml,defusedxml,olefile,exceptiongroup,sniffio;"
     "import pymupdf as fitz;import pdf_inspector"
 )
 
-
-class LauncherError(RuntimeError):
-    pass
-
-
-class PortBusyError(LauncherError):
-    """Only a confirmed bind failure of an exited child permits another try."""
+LauncherError = lifecycle.LauncherError
+PortBusyError = lifecycle.PortBusyError
+ServiceProbeError = lifecycle.ServiceProbeError
+_NoRedirect = lifecycle._NoRedirect
+launcher_lock = lifecycle.launcher_lock
 
 
 def _set_port(port: int) -> None:
@@ -50,63 +61,21 @@ def _set_port(port: int) -> None:
 
 
 def _valid_port(value) -> bool:
-    return type(value) is int and 1 <= value <= 65535
+    return lifecycle.valid_port(value)
 
 
 def configured_port(root: Path) -> tuple[int, bool]:
     """A remembered port is a preference; an explicit environment port is fixed."""
-    override = env_value("QSMITH_PORT", os.environ)
-    if override is not None:
-        if (not 1 <= len(override) <= 5 or not override.isascii()
-                or not override.isdecimal() or not _valid_port(int(override))):
-            raise LauncherError("QSMITH_PORT 必须是 1 至 65535 的整数。")
-        return int(override), True
-    try:
-        with (root / ".system_generated" / "launcher-settings.json").open(
-            encoding="utf-8-sig"
-        ) as handle:
-            raw = handle.read(8193)
-        if len(raw) > 8192:
-            raise ValueError("oversized settings")
-        settings = json.loads(raw)
-        if not isinstance(settings, dict) or not _valid_port(settings.get("port")):
-            raise ValueError("invalid port")
-        return settings["port"], False
-    except FileNotFoundError:
-        return 8000, False
-    except (OSError, ValueError):
-        print("启动端口记忆不可用，将从 8000 开始检查；原有题库和浏览器数据保持不变。")
-        return 8000, False
+    return lifecycle.configured_port(root)
 
 
 def remember_port(root: Path, port: int) -> None:
     """Best-effort atomic cache: a failure must not undo a ready service."""
-    state = root / ".system_generated"
-    temporary = state / f"launcher-settings-{uuid.uuid4().hex}.tmp"
-    try:
-        state.mkdir(parents=True, exist_ok=True)
-        descriptor = os.open(str(temporary), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
-            json.dump({"port": port}, handle)
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.replace(temporary, state / "launcher-settings.json")
-    except OSError:
-        print("题库已可用，但未能记住端口；请保留当前访问地址并检查程序目录的写入权限。")
-    finally:
-        with contextlib.suppress(OSError):
-            temporary.unlink(missing_ok=True)
+    lifecycle.remember_port(root, port)
 
 
 def candidate_ports(preferred: int, fixed: bool) -> list[int]:
-    if fixed:
-        return [preferred]
-    return list(dict.fromkeys([preferred, *range(8000, 8000 + MAX_PORT_ATTEMPTS)]))[:MAX_PORT_ATTEMPTS]
-
-
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *_args, **_kwargs):
-        return None
+    return lifecycle.candidate_ports(preferred, fixed)
 
 
 def read_local(route: str) -> bytes:
@@ -125,20 +94,15 @@ def read_json(route: str):
 
 def runtime_is_busy(root: Path) -> bool:
     """Check the existing database guard; never inspect or control old PIDs."""
-    if not (root / ".system_generated" / "runtime.lock").exists():
-        return False
-    try:
-        with launcher_lock(root / ".system_generated", timeout=0, filename="runtime.lock"):
-            return False
-    except (LauncherError, OSError):
-        return True
+    return lifecycle.runtime_is_busy(root)
 
 
 def _legacy_service_matches(version: dict) -> bool:
     """Reuse an older server only with this directory's held lock and token.
 
     No token is sent to the probed service, logged, or changed. An unverified
-    An older QSmith Studio instance remains a conflict; it must not cause a second server start.
+    older QSmith Studio instance remains a conflict and must not cause a
+    second server start.
     """
     if not runtime_is_busy(ACTIVE_ROOT):
         return False
@@ -199,7 +163,7 @@ def existing_service_ready() -> bool:
         return False
 
 
-def confirm_port_change(previous: int, proposed: int) -> None:
+def confirm_port_change(previous: int, proposed: int) -> bool:
     print(f"端口 {previous} 被其他应用占用。可改用 http://127.0.0.1:{proposed}。")
     print(f"草稿、选题篮和未保存的卷面信息仍保留在原地址 http://127.0.0.1:{previous}；换端口不会自动搬迁。")
     if not sys.stdin or not sys.stdin.isatty():
@@ -212,21 +176,11 @@ def confirm_port_change(previous: int, proposed: int) -> None:
         answer = ""
     if answer not in {"y", "yes"}:
         raise LauncherError("已取消换端口，未启动新的题库服务。")
+    return True
 
 
 def port_in_use() -> bool:
-    try:
-        # Match Uvicorn's bind semantics: POSIX permits restarting after
-        # TIME_WAIT. Windows must keep exclusive ownership (no SO_REUSEADDR).
-        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
-            if os.name != "nt":
-                probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            elif hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
-                probe.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
-            probe.bind(("127.0.0.1", PORT))
-        return False
-    except OSError:
-        return True
+    return lifecycle.port_in_use(PORT, socket_module=socket, os_module=os)
 
 
 def open_browser() -> None:
@@ -239,40 +193,6 @@ def open_browser() -> None:
             subprocess.run(["open", BASE_URL], check=True)
     except (OSError, subprocess.SubprocessError):
         print(f"请在浏览器中打开 {BASE_URL}")
-
-
-@contextlib.contextmanager
-def launcher_lock(state_dir: Path, timeout: float = 60, *, filename="launcher.lock"):
-    """Serialize double clicks; the file itself is never treated as stale state."""
-    state_dir.mkdir(parents=True, exist_ok=True)
-    with (state_dir / filename).open("a+b") as handle:
-        handle.seek(0, os.SEEK_END)
-        if handle.tell() == 0:
-            handle.write(b"0")
-            handle.flush()
-        deadline = time.monotonic() + timeout
-        while True:
-            handle.seek(0)
-            try:
-                if os.name == "nt":
-                    import msvcrt
-                    msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
-                else:
-                    import fcntl
-                    fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-                break
-            except OSError:
-                if time.monotonic() >= deadline:
-                    raise LauncherError("另一窗口还在准备运行环境，请等待该窗口完成后再试。")
-                time.sleep(0.5)
-        try:
-            yield
-        finally:
-            handle.seek(0)
-            if os.name == "nt":
-                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
-            else:
-                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
 
 
 def run_checked(command, root: Path, message: str) -> None:
@@ -369,35 +289,18 @@ def wait_until_ready(child, launch_id: str, timeout: float = 60) -> tuple[bool, 
     return False, f"等待服务启动超过 {int(timeout)} 秒：{detail}"
 
 
+def build_server_command(python: Path, root: Path, port: int, launch_id: str | None = None):
+    """Build the uvicorn command; QSMITH_LAUNCH_ID/MATHBANK_LAUNCH_ID come from local_lifecycle."""
+    return lifecycle.build_server_command(python, root, port, launch_id=launch_id)
+
+
 def start_server(root: Path, python: Path) -> None:
     state_dir = root / ".system_generated"
     log = state_dir / "server.log"
-    launch_id = uuid.uuid4().hex
-    environment = os.environ.copy()
-    environment["QSMITH_LAUNCH_ID"] = launch_id
-    environment["MATHBANK_LAUNCH_ID"] = launch_id
-    command = [str(python), "-u", "-m", "uvicorn", "main:app"]
-    options = {}
-    if os.name == "nt":
-        # A reset on Windows Proactor transports can skip server._detach()
-        # and leave Uvicorn waiting indefinitely in server.wait_closed().
-        command.extend(["--loop", "asyncio:SelectorEventLoop"])
-        options["creationflags"] = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
-    else:
-        options["start_new_session"] = True
-    command.extend(["--host", "127.0.0.1", "--port", str(PORT)])
     print(f"正在启动题库：{BASE_URL}")
-    with log.open("wb") as output:
-        child = subprocess.Popen(
-            command, cwd=root, env=environment, stdin=subprocess.DEVNULL,
-            stdout=output, stderr=output, **options,
-        )
-    # Optional support information only. Never read or use it to control a PID.
-    with contextlib.suppress(OSError):
-        (state_dir / "server-state.json").write_text(json.dumps({
-            "pid": child.pid, "launch_id": launch_id,
-        }), encoding="utf-8")
-    ready, detail = wait_until_ready(child, launch_id)
+    handle = lifecycle.start_service(root, python, PORT, log_name="server.log", mode="owned")
+    child = handle.child
+    ready, detail = wait_until_ready(child, handle.launch_id)
     if not ready:
         with contextlib.suppress(OSError):
             (state_dir / "probe.log").write_text(detail, encoding="utf-8")
@@ -422,44 +325,83 @@ def start_server(root: Path, python: Path) -> None:
 
 
 SHORTCUT_NAME = "QSmith Studio.lnk"
-SHORTCUT_MARKER = "shortcuts-created"
+SHORTCUT_MARKER = lifecycle.SHORTCUT_MARKER_NAME
+SHORTCUT_MARKER_VERSION = lifecycle.SHORTCUT_MARKER_VERSION
+DESKTOP_EXE_NAME = lifecycle.DESKTOP_EXE_NAME
+WINDOWS_LAUNCHER_NAME = "启动题库系统.bat"
 _SHORTCUT_SCRIPT = (
     "$s=New-Object -ComObject WScript.Shell;"
     "foreach($d in @([Environment]::GetFolderPath('Desktop'),"
     "[Environment]::GetFolderPath('Programs'))){"
     "$l=$s.CreateShortcut((Join-Path $d $env:QSMITH_LNK_NAME));"
     "$l.TargetPath=$env:QSMITH_LNK_TARGET;$l.WorkingDirectory=$env:QSMITH_LNK_DIR;"
-    "$l.IconLocation=$env:QSMITH_LNK_ICON;$l.WindowStyle=7;"
+    "$l.IconLocation=$env:QSMITH_LNK_ICON;"
+    "$l.WindowStyle=[int]$env:QSMITH_LNK_WINDOW_STYLE;"
     "$l.Description='QSmith Studio';$l.Save()}"
 )
 
 
+def _shortcut_marker_state(marker: Path) -> tuple[int, str]:
+    return lifecycle.shortcut_marker_state(marker)
+
+
+def _shortcut_target(root: Path, *, force: bool) -> tuple[Path, str, str] | None:
+    executable = root / DESKTOP_EXE_NAME
+    batch = root / WINDOWS_LAUNCHER_NAME
+    if executable.is_file():
+        # Windows Shell reads the icon embedded in the desktop executable.
+        return executable, "exe", str(executable)
+    if not force and not batch.is_file():
+        return None
+    return batch, "bat", str(root / "static" / "favicon.ico")
+
+
 def create_shortcuts(root: Path, *, force: bool = False) -> bool:
     """Create desktop and Start menu shortcuts once on Windows; never fatal."""
+    root = Path(root)
     if os.name != "nt":
         return False
     if not force:
         if "PYTEST_CURRENT_TEST" in os.environ or str(env_value("QSMITH_NO_SHORTCUT", os.environ, "")) == "1":
             return False
-        if not (root / "启动题库系统.bat").is_file():
-            return False
     else:
         _check_startup_storage(root)
-    marker = root / ".system_generated" / SHORTCUT_MARKER
-    if marker.exists() and not force:
+    target = _shortcut_target(root, force=force)
+    if target is None:
         return False
+    target_path, target_kind, icon_path = target
+    marker = root / ".system_generated" / SHORTCUT_MARKER
+    if not force:
+        marker_version, marker_target = _shortcut_marker_state(marker)
+        if marker_version >= SHORTCUT_MARKER_VERSION and marker_target == target_kind:
+            return False
     environment = {
         **os.environ, "QSMITH_LNK_NAME": SHORTCUT_NAME,
-        "QSMITH_LNK_TARGET": str(root / "启动题库系统.bat"),
-        "QSMITH_LNK_DIR": str(root), "QSMITH_LNK_ICON": str(root / "static" / "favicon.ico"),
+        "QSMITH_LNK_TARGET": str(target_path),
+        "QSMITH_LNK_DIR": str(root), "QSMITH_LNK_ICON": icon_path,
+        "QSMITH_LNK_WINDOW_STYLE": "1" if target_kind == "exe" else "7",
     }
+    options = {
+        "env": environment, "check": True, "capture_output": True, "timeout": 30,
+    }
+    if os.name == "nt":
+        if hasattr(subprocess, "CREATE_NO_WINDOW"):
+            options["creationflags"] = subprocess.CREATE_NO_WINDOW
+        if hasattr(subprocess, "STARTUPINFO"):
+            startupinfo = subprocess.STARTUPINFO()
+            startupinfo.dwFlags |= getattr(subprocess, "STARTF_USESHOWWINDOW", 0)
+            startupinfo.wShowWindow = getattr(subprocess, "SW_HIDE", 0)
+            options["startupinfo"] = startupinfo
     try:
         subprocess.run(
             ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", _SHORTCUT_SCRIPT],
-            env=environment, check=True, capture_output=True, timeout=30,
+            **options,
         )
         marker.parent.mkdir(parents=True, exist_ok=True)
-        marker.write_text(str(root) + "\n", encoding="utf-8")
+        marker.write_text(
+            json.dumps({"version": SHORTCUT_MARKER_VERSION, "target": target_kind}) + "\n",
+            encoding="utf-8",
+        )
     except (OSError, subprocess.SubprocessError):
         print("未能创建桌面快捷方式，可稍后运行：启动题库系统.bat --create-shortcut")
         return False
@@ -500,6 +442,9 @@ def run_launcher(root: Path = PROJECT_ROOT) -> None:
                 f"端口 {preferred} 上的题库服务尚未就绪或无法确认归属，未启动第二份服务。"
                 "如刚更新程序，请先在原题库网页正常关闭服务，再重新启动。"
             )
+        # Roll back an interrupted update before touching the environment or
+        # spawning uvicorn; a failed recovery aborts startup.
+        lifecycle.recover_pending_update(root, python=sys.executable)
         _set_port(preferred)
         unavailable = set()
         if port_in_use():
@@ -525,16 +470,13 @@ def run_launcher(root: Path = PROJECT_ROOT) -> None:
 
 
 def _choose_another_port(ports: list[int], unavailable: set[int], previous: int) -> None:
-    for port in ports:
-        if port in unavailable:
-            continue
-        _set_port(port)
-        if not port_in_use():
-            confirm_port_change(previous, port)
-            return
-        unavailable.add(port)
-    raise LauncherError(
-        f"端口 {previous} 不可用，候选端口已用尽。请先关闭占用应用，或通过 QSMITH_PORT 指定其他端口。"
+    lifecycle.choose_available_port(
+        ports,
+        unavailable=unavailable,
+        port_in_use_fn=lambda _port: port_in_use(),
+        set_port=_set_port,
+        confirm=lambda old, new: confirm_port_change(old, new),
+        previous=previous,
     )
 
 
@@ -557,6 +499,12 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if arguments == ["--create-shortcut"]:
             return 0 if create_shortcuts(PROJECT_ROOT, force=True) else 1
+        if arguments == ["--ensure-shortcut"]:
+            try:
+                create_shortcuts(PROJECT_ROOT, force=False)
+            except Exception:
+                pass
+            return 0
         run_launcher()
         return 0
     except (LauncherError, OSError) as exc:

@@ -5,7 +5,7 @@
 ## 先看哪里
 
 - 当前模块放在哪、每包规范在哪：[模块职责与分包](modules.md)。
-- 前端 12 个经典脚本负责什么、按什么顺序加载：[前端脚本职责与加载顺序](frontend.md)。
+- 前端经典脚本负责什么、按什么顺序加载：[前端脚本职责与加载顺序](frontend.md)。
 - 哪些依赖方向禁止、循环怎么判：[依赖方向与反向禁止](dependencies.md)。
 - 路径、版本、课程资源以谁为准：[单一来源](sources-of-truth.md)。
 - 哪些文件能进 Git、哪些能进便携包：[发布与隐私边界](release-privacy.md)。
@@ -25,6 +25,7 @@
 - `main.py` 只保留 `uvicorn main:app` 兼容入口。
 - 业务实现位于 `qsmith/` 的领域包；顶层只保留 `__init__.py` 和 `paths.py`。
 - 前端是 `static/` 下按顺序加载的经典脚本，不引入构建链。
+- Windows 桌面窗口是 `desktop/` 的 C# WebView2 宿主加 `scripts/desktop_service.py` 边车；宿主、边车和更新边界见[仓库级边界](repo-boundaries.md)。
 - 运维、迁移、检索和发布工具在 `scripts/`，只调用 `qsmith` 的公开能力。
 
 各包的四节 README、`contract.md` 和跨包依赖边界由治理检查持续核对；检查命令与退出码见[治理检查用法](governance.md)。

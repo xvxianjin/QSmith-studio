@@ -16,6 +16,8 @@ runtime / storage / curriculum / questions / ingestion / papers / rendering / ex
 
 `qsmith/` 各领域模块可以依赖标准库、第三方库和 `qsmith` 内的基础模块；`scripts/` 可以调用 `qsmith` 的领域能力，但不能把业务实现搬回脚本。`static/` 是独立前端，不参与 Python 包依赖。
 
+Windows 桌面宿主（`desktop/` 下的 C# 源码）也不属于 Python 包依赖图，只通过 JSON-lines 协议调用 `scripts/desktop_service.py`；边车与 `scripts/local_lifecycle.py` 不导入业务模块，`qsmith/runtime/release_policy.py` 只依赖标准库并允许被更新器扁平复制。`scripts/build_desktop_host.py` 只由发布构建延迟导入，不进入便携包。
+
 ## 明确禁止的反向依赖
 
 治理检查把下面几类判为明确违规：
@@ -37,6 +39,6 @@ runtime / storage / curriculum / questions / ingestion / papers / rendering / ex
 
 ## 前端依赖
 
-前端继续由 `static/index.html` 按顺序加载本地经典脚本，不引入 Webpack、Vite 或 Node 构建链。脚本的加载顺序和全局对象关系由现有前端规范约束，兼容性要求以 [`AGENTS.md`](../../AGENTS.md) 中 JavaScript 警示一节为准；治理检查会扫描静态脚本中的构建系统痕迹和正则后行断言，但不会替代浏览器回归。
+前端继续由 `static/index.html` 按顺序加载本地经典脚本，不引入 Webpack、Vite 或 Node 构建链。`static/js/desktop.js` 是唯一的桌面宿主适配层，在 `api.js` 之后、业务脚本之前加载；业务脚本只通过 `window.QSmithDesktop` / `window.QSmithAuth` 使用桌面和认证能力。脚本的加载顺序和全局对象关系由现有前端规范约束，兼容性要求以 [`AGENTS.md`](../../AGENTS.md) 中 JavaScript 警示一节为准；治理检查会扫描静态脚本中的构建系统痕迹和正则后行断言，但不会替代浏览器回归。
 
 检查命令和严重级别见[治理检查用法](governance.md)。迁移模块时，先读[模块职责与分包](modules.md)。

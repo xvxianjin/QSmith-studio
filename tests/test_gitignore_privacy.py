@@ -101,6 +101,7 @@ def test_actual_runtime_and_export_locations_stay_private(ignored_paths):
         "export.zip",
         "paper.pdf",
         "server.log",
+        "retry.failed_attempt",
     ]
     result = ignored_paths(private)
     assert all(result.get(path, False) for path in private)
@@ -115,6 +116,7 @@ def test_product_code_resources_and_fixture_exceptions_remain_publishable(ignore
         "qsmith/exchange/library_transfer_tasks.py",
         "qsmith/exchange/library_transfer_upload.py",
         "qsmith/exchange/sync_helper.py",
+        "qsmith/runtime/release_policy.py",
         "qsmith/storage/storage_access.py",
         "qsmith/curriculum/__init__.py",
         "qsmith/curriculum/course_api.py",
@@ -131,6 +133,7 @@ def test_product_code_resources_and_fixture_exceptions_remain_publishable(ignore
         "scripts/windows_launcher.py",
         "static/js/api.js",
         "tests/test_gitignore_privacy.py",
+        "tests/test_release_policy.py",
         "tests/test_library_transfer_batch_export.py",
         "tests/test_library_transfer_batch_import.py",
         "tests/test_library_transfer_record_memory.py",

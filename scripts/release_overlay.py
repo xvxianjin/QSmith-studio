@@ -1,6 +1,13 @@
-"""Safely reconcile a Release extracted over an existing installation."""
+"""Safely reconcile a Release extracted over an existing installation.
+
+Release/update path safety, link detection, sensitive suffix variants and ZIP
+rules come from the single shared ``qsmith/runtime/release_policy.py`` module.
+In a standalone updater runner the same file is copied flat beside this script
+and imported as ``release_policy``.
+"""
 
 import argparse
+import contextlib
 import errno
 import hashlib
 import hmac
@@ -9,8 +16,13 @@ import os
 import re
 import stat
 import tempfile
-from contextlib import contextmanager
+import time
 from pathlib import Path, PurePosixPath
+
+try:  # Standalone updater runner (flat layout).
+    import release_policy as policy
+except ImportError:  # Repository / installed package layout.
+    from qsmith.runtime import release_policy as policy
 
 
 PLATFORMS = {"macos", "windows-x64"}
@@ -20,32 +32,68 @@ INSTALLED_MANIFEST_NAME = "installed-release-manifest.json"
 INSTALLED_DIGEST_NAME = "installed-release-manifest.sha256"
 MAX_MANIFEST_BYTES = 8 * 1024 * 1024
 SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
-HARD_PROTECTED_PATHS = frozenset(map(PurePosixPath, (
-    ".env", ".system_generated", "data_backup", "math_question_bank.db",
-    "math_question_bank.db-wal", "math_question_bank.db-shm",
-    "static/uploads", "venv",
-)))
+HARD_PROTECTED_PATHS = frozenset(
+    PurePosixPath(path) for path in policy.PROTECTED_DATA_PATHS
+)
 HISTORICAL_TOMBSTONES = frozenset({
     ".DS_Store", "build_release.py", "database.py", "migrate_choice_parentheses.py",
     "migrate_fillin.py", "paper_helper.py", "search_questions.py", "sync_helper.py",
     "static/.DS_Store",
     "static/test_uploads/tmp/pdf_page_test-force-ocr-task_0.png",
 })
+DESKTOP_REQUIRED_FILES = frozenset({
+    "QSmith Studio.exe",
+    "desktop-runtime/Microsoft.Web.WebView2.Core.dll",
+    "desktop-runtime/Microsoft.Web.WebView2.WinForms.dll",
+    "desktop-runtime/WebView2Loader.dll",
+    "desktop-runtime/WEBVIEW2-LICENSE.txt",
+    "desktop-runtime/WEBVIEW2-NOTICE.txt",
+})
 REQUIRED_FILES = {
-    "macos": {"main.py", "scripts/release_overlay.py", "启动题库系统.command"},
+    "macos": {
+        "main.py",
+        "scripts/apply_update.py",
+        "scripts/desktop_service.py",
+        "scripts/local_lifecycle.py",
+        "scripts/local_launcher.py",
+        "scripts/release_overlay.py",
+        "static/index.html",
+        "启动题库系统.command",
+    },
     "windows-x64": {
-        "main.py", "scripts/release_overlay.py", "scripts/windows_launcher.py",
-        "启动题库系统.bat", "python/python.exe",
+        "main.py",
+        "scripts/apply_update.py",
+        "scripts/desktop_service.py",
+        "scripts/local_lifecycle.py",
+        "scripts/local_launcher.py",
+        "scripts/release_overlay.py",
+        "scripts/windows_launcher.py",
+        "static/index.html",
+        "启动题库系统.bat",
+        "python/python.exe",
+        "python/python310.zip",
+        *DESKTOP_REQUIRED_FILES,
     },
 }
-DATABASE_SUFFIXES = (
-    ".db", ".db-wal", ".db-shm", ".sqlite", ".sqlite-wal", ".sqlite-shm",
-    ".sqlite3", ".sqlite3-wal", ".sqlite3-shm",
-)
+DATABASE_SUFFIXES = policy.DATABASE_SUFFIXES
+SENSITIVE_SUFFIXES = policy.SENSITIVE_SUFFIXES
+RUNTIME_LOCK_TIMEOUT = 0.0
+RUNTIME_LOCK_POLL_INTERVAL = 0.05
+_PROTECTED_SENSITIVE_REASONS = frozenset({
+    "local environment or secret file",
+    "persistent database or companion file",
+    "runtime log",
+    "failed attempt artifact",
+    "local export or archive",
+})
 
 
 class ReleaseOverlayError(RuntimeError):
     pass
+
+
+class RuntimeLockBusy(ReleaseOverlayError):
+    """The running QSmith service still owns ``.system_generated/runtime.lock``."""
 
 
 def _require(condition, message):
@@ -61,26 +109,31 @@ def _sha256_file(path):
     return digest.hexdigest()
 
 
+def _is_link_metadata(metadata):
+    return policy.metadata_is_link_or_junction(metadata)
+
+
+def _is_link_or_junction(path):
+    try:
+        return policy.is_link_or_junction(path)
+    except policy.ReleasePolicyError as exc:
+        raise ReleaseOverlayError(f"cannot inspect path: {path}") from exc
+
+
 def _relative_path(value, label):
-    valid = isinstance(value, str) and value and "\\" not in value and "\0" not in value
-    _require(valid, f"{label} contains an invalid path")
-    relative = PurePosixPath(value)
-    safe = not relative.is_absolute() and relative.as_posix() == value
-    safe = safe and not any(
-        part in {"", ".", ".."} or ":" in part for part in relative.parts
-    )
-    _require(safe, f"{label} contains an unsafe path: {value!r}")
-    return relative
+    try:
+        return policy.validate_relative_path(value, label)
+    except policy.ReleasePolicyError as exc:
+        raise ReleaseOverlayError(f"{label} contains an unsafe path: {value!r}") from exc
 
 
 def _path_set(values, label):
     _require(isinstance(values, list) and values, f"{label} is invalid")
-    paths = {_relative_path(value, label) for value in values}
-    _require(
-        len({path.as_posix().casefold() for path in paths}) == len(values),
-        f"{label} contains a duplicate path",
-    )
-    return frozenset(paths)
+    try:
+        policy.assert_unique_paths(values, label=label)
+    except policy.ReleasePolicyError as exc:
+        raise ReleaseOverlayError(str(exc)) from exc
+    return frozenset(policy.validate_relative_path(value, label) for value in values)
 
 
 def _under(relative, roots):
@@ -95,22 +148,79 @@ def _same_location(path, resolved):
 
 def _has_local_parent(root, target):
     try:
-        resolved = target.parent.resolve()
-        resolved.relative_to(root)
-    except (OSError, ValueError):
-        return False
-    return _same_location(target.parent, resolved)
+        return bool(policy.path_has_local_parent(root, target))
+    except policy.ReleasePolicyError as exc:
+        raise ReleaseOverlayError(f"linked or unsafe parent: {target}") from exc
 
 
 def _is_protected(relative, extra=()):
-    if len(relative.parts) == 1 and relative.name.lower().endswith(DATABASE_SUFFIXES):
+    """Protect user data and sensitive suffix variants from overlay deletion."""
+    if policy.is_protected_data_path(
+        relative, extra, allow_upload_keep=False
+    ):
         return True
-    folded = PurePosixPath(*(part.casefold() for part in relative.parts))
-    roots = {
-        PurePosixPath(*(part.casefold() for part in path.parts))
-        for path in (*HARD_PROTECTED_PATHS, *extra)
-    }
-    return _under(folded, roots)
+    # Python build caches (``.pyc``) are obsolete runtime artifacts the
+    # windows python reconciliation must remove; user data/export/secret and
+    # database companion suffix variants are protected wherever they appear.
+    name_reason = policy.sensitive_path_reason(
+        relative.name, allow_upload_keep=False
+    )
+    return name_reason in _PROTECTED_SENSITIVE_REASONS
+
+
+def _unlink_path(path):
+    try:
+        path.unlink()
+    except PermissionError:
+        # Directory symlinks/junctions on Windows are removed with rmdir.
+        try:
+            path.rmdir()
+        except OSError as exc:
+            raise exc
+
+
+def _manifest_path_forbidden(relative, protected):
+    if policy.is_protected_data_path(
+        relative, protected, allow_upload_keep=True
+    ):
+        return True
+    return (
+        policy.sensitive_path_reason(relative, allow_upload_keep=True)
+        is not None
+    )
+
+
+def _manifest_declares_desktop(manifest, entries):
+    """Whether a Windows manifest describes a package with desktop host files.
+
+    Synthetic/minimal manifests (including old test trees) may omit the
+    desktop host entirely; their ``desktop`` metadata has an empty
+    ``host_files`` map and no desktop entries.  A formal Windows manifest
+    declares non-empty ``host_files`` (or desktop metadata/entries), in which
+    case every desktop runtime file becomes required.
+    """
+    desktop = manifest.get("desktop")
+    if isinstance(desktop, dict):
+        host_files = desktop.get("host_files")
+        if isinstance(host_files, dict) and host_files:
+            return True
+        if isinstance(host_files, list) and host_files:
+            return True
+    for name in entries:
+        if name in {"QSmith Studio.exe", "desktop-runtime"} or name.startswith(
+            "desktop-runtime/"
+        ):
+            return True
+    return False
+
+
+def _required_release_files(manifest, entries, platform):
+    required = set(REQUIRED_FILES[platform])
+    if platform == "windows-x64" and not _manifest_declares_desktop(
+        manifest, entries
+    ):
+        required -= set(DESKTOP_REQUIRED_FILES)
+    return required
 
 
 def _read_regular(path, label):
@@ -119,7 +229,7 @@ def _read_regular(path, label):
     except OSError as exc:
         raise ReleaseOverlayError(f"{label} is missing: {path}") from exc
     _require(
-        stat.S_ISREG(metadata.st_mode) and not stat.S_ISLNK(metadata.st_mode),
+        stat.S_ISREG(metadata.st_mode) and not _is_link_metadata(metadata),
         f"{label} is not a regular file",
     )
     _require(metadata.st_size <= MAX_MANIFEST_BYTES, f"{label} is unexpectedly large")
@@ -152,7 +262,9 @@ def _load_manifest(path, platform, label, *, current_release=True):
     managed = _path_set(overlay.get("managed_roots"), f"{label} managed_roots")
     protected = _path_set(overlay.get("protected_paths"), f"{label} protected_paths")
     declared = {path.as_posix().casefold() for path in protected}
-    required = {path.as_posix().casefold() for path in HARD_PROTECTED_PATHS}
+    required = {
+        path.as_posix().casefold() for path in HARD_PROTECTED_PATHS
+    }
     _require(required.issubset(declared), f"{label} omits a required protected path")
     managed_names = {path.as_posix() for path in managed}
     required_roots = {"scripts"}
@@ -166,18 +278,19 @@ def _load_manifest(path, platform, label, *, current_release=True):
         f"{label} file list is invalid",
     )
     entries = {}
-    folded_names = set()
+    names = []
     for raw in raw_entries:
         _require(isinstance(raw, dict), f"{label} contains an invalid file entry")
         relative = _relative_path(raw.get("path"), label)
         name = relative.as_posix()
+        names.append(name)
         size, expected_hash = raw.get("size"), raw.get("sha256")
         _require(
             name != MANIFEST_NAME and _under(relative, managed),
             f"{label} contains an unmanaged path: {name}",
         )
         _require(
-            not _is_protected(relative, protected) or name == "static/uploads/.gitkeep",
+            not _manifest_path_forbidden(relative, protected),
             f"{label} lists a protected path: {name}",
         )
         _require(
@@ -188,14 +301,17 @@ def _load_manifest(path, platform, label, *, current_release=True):
             isinstance(expected_hash, str) and SHA256_PATTERN.fullmatch(expected_hash),
             f"{label} has an invalid SHA-256 for {name}",
         )
-        _require(name.casefold() not in folded_names, f"{label} has a duplicate path")
-        folded_names.add(name.casefold())
         entries[name] = (size, expected_hash)
+    try:
+        policy.assert_unique_paths(names, label=f"{label} file list")
+    except policy.ReleasePolicyError as exc:
+        raise ReleaseOverlayError(str(exc)) from exc
     # Installed manifests describe historical releases. New required files may
     # not have existed then; only the incoming release must supply them.
     if current_release:
+        required_files = _required_release_files(manifest, entries, platform)
         _require(
-            REQUIRED_FILES[platform].issubset(entries),
+            required_files.issubset(entries),
             f"{label} omits a required application file",
         )
     return content, entries, protected
@@ -211,7 +327,7 @@ def _verify_files(root, entries, names=None):
         except OSError as exc:
             raise ReleaseOverlayError(f"release file is missing: {name}") from exc
         _require(
-            stat.S_ISREG(metadata.st_mode) and not stat.S_ISLNK(metadata.st_mode),
+            stat.S_ISREG(metadata.st_mode) and not _is_link_metadata(metadata),
             f"release file is not regular: {name}",
         )
         _require(metadata.st_size == expected_size, f"release file size mismatch: {name}")
@@ -254,18 +370,29 @@ def _change_lock(handle, unlock=False):
         fcntl.flock(handle.fileno(), mode)
 
 
-@contextmanager
-def _runtime_lock(root):
-    state = root / STATE_DIRECTORY
-    _require(
-        not state.is_symlink() and (not state.exists() or state.is_dir()),
-        "release state path is not a regular directory",
-    )
+def _state_directory(root, *, create=True):
+    state = Path(root) / STATE_DIRECTORY
     try:
-        state.mkdir(parents=True, exist_ok=True)
+        metadata = state.lstat()
+    except FileNotFoundError:
+        metadata = None
     except OSError as exc:
-        raise ReleaseOverlayError("cannot create the release state directory") from exc
+        raise ReleaseOverlayError("cannot inspect the release state path") from exc
+    if metadata is not None:
+        _require(
+            stat.S_ISDIR(metadata.st_mode) and not _is_link_metadata(metadata),
+            "release state path is not a regular directory",
+        )
+    if create:
+        try:
+            state.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            raise ReleaseOverlayError("cannot create the release state directory") from exc
     _require(_same_location(state, state.resolve()), "release state path is linked")
+    return state
+
+
+def _validate_runtime_lock_path(state):
     lock_path = state / "runtime.lock"
     try:
         metadata = lock_path.lstat()
@@ -275,33 +402,77 @@ def _runtime_lock(root):
         raise ReleaseOverlayError("cannot inspect the runtime lock") from exc
     if metadata is not None:
         _require(
-            stat.S_ISREG(metadata.st_mode) and not stat.S_ISLNK(metadata.st_mode),
+            stat.S_ISREG(metadata.st_mode) and not _is_link_metadata(metadata),
             "runtime lock path is not a regular file",
         )
-    try:
-        handle = lock_path.open("a+b")
-    except OSError as exc:
-        raise ReleaseOverlayError("cannot open the runtime lock") from exc
-    try:
+    return lock_path
+
+
+@contextlib.contextmanager
+def runtime_lock(
+    root, *, timeout=RUNTIME_LOCK_TIMEOUT, poll_interval=RUNTIME_LOCK_POLL_INTERVAL
+):
+    """Acquire the server's ``.system_generated/runtime.lock`` exclusively.
+
+    ``timeout=0`` fails immediately with :class:`RuntimeLockBusy` when the
+    service still owns the lock, preserving the overlay's existing behavior.
+    """
+    root = Path(root).resolve()
+    state = _state_directory(root)
+    lock_path = _validate_runtime_lock_path(state)
+    deadline = time.monotonic() + max(0.0, float(timeout))
+    handle = None
+    while True:
         try:
-            os.chmod(lock_path, stat.S_IRUSR | stat.S_IWUSR)
-            handle.seek(0, os.SEEK_END)
-            if handle.tell() == 0:
-                handle.write(b"\0")
-                handle.flush()
-                os.fsync(handle.fileno())
-            _change_lock(handle)
+            candidate = lock_path.open("a+b")
         except OSError as exc:
-            raise ReleaseOverlayError(
+            raise ReleaseOverlayError("cannot open the runtime lock") from exc
+        acquired = False
+        try:
+            try:
+                os.chmod(lock_path, stat.S_IRUSR | stat.S_IWUSR)
+                candidate.seek(0, os.SEEK_END)
+                if candidate.tell() == 0:
+                    candidate.write(b"\0")
+                    candidate.flush()
+                    os.fsync(candidate.fileno())
+                _change_lock(candidate)
+                acquired = True
+            except OSError:
+                acquired = False
+        finally:
+            if not acquired:
+                candidate.close()
+        if acquired:
+            handle = candidate
+            break
+        if time.monotonic() >= deadline:
+            raise RuntimeLockBusy(
                 "题库服务仍在运行；请完全关闭服务后再执行覆盖升级。"
-            ) from exc
+            )
+        time.sleep(min(poll_interval, max(0.01, deadline - time.monotonic())))
+    body_failed = False
+    release_error = None
+    try:
         yield state
+    except BaseException:
+        body_failed = True
+        raise
     finally:
         try:
             _change_lock(handle, unlock=True)
-        except OSError:
-            pass
-        handle.close()
+        except OSError as exc:
+            release_error = exc
+        try:
+            handle.close()
+        except OSError as exc:
+            release_error = release_error or exc
+        if not body_failed and release_error is not None:
+            raise ReleaseOverlayError("cannot release the runtime lock") from release_error
+
+
+# Backwards-compatible alias used by older callers/tests.
+_runtime_lock = runtime_lock
 
 
 def _read_digest(state):
@@ -315,7 +486,12 @@ def _read_digest(state):
     return value if SHA256_PATTERN.fullmatch(value) else None
 
 
-def _delete_owned(root, relative, expected, protected):
+def _notify_before_delete(before_delete, relative):
+    if before_delete is not None:
+        before_delete(relative.as_posix())
+
+
+def _delete_owned(root, relative, expected, protected, before_delete=None):
     if _is_protected(relative, protected):
         return False
     target = root.joinpath(*relative.parts)
@@ -337,14 +513,17 @@ def _delete_owned(root, relative, expected, protected):
             _sha256_file(target), expected_hash
         ):
             return False
+    _notify_before_delete(before_delete, relative)
     try:
-        target.unlink()
+        _unlink_path(target)
     except OSError as exc:
         raise ReleaseOverlayError(f"cannot delete obsolete file: {relative}") from exc
     return True
 
 
-def _reconcile_old(root, previous, current_entries, current_protected, platform):
+def _reconcile_old(
+    root, previous, current_entries, current_protected, platform, before_delete=None
+):
     if previous is None:
         candidates = ((name, None) for name in HISTORICAL_TOMBSTONES - current_entries.keys())
         protected = current_protected
@@ -360,15 +539,23 @@ def _reconcile_old(root, previous, current_entries, current_protected, platform)
         protected = old_protected | current_protected
     deleted = []
     for name, expected in sorted(candidates):
-        if _delete_owned(root, _relative_path(name, "obsolete path"), expected, protected):
+        if _delete_owned(
+            root,
+            _relative_path(name, "obsolete path"),
+            expected,
+            protected,
+            before_delete,
+        ):
             deleted.append(name)
     return deleted, protected
 
 
-def _reconcile_windows_python(root, current_entries, protected):
+def _reconcile_windows_python(
+    root, current_entries, protected, before_delete=None
+):
     python_root = root / "python"
     _require(
-        python_root.is_dir() and not python_root.is_symlink(),
+        python_root.is_dir() and not _is_link_or_junction(python_root),
         "windows python runtime is not a regular directory",
     )
     resolved_root = python_root.resolve()
@@ -393,10 +580,11 @@ def _reconcile_windows_python(root, current_entries, protected):
         for name in list(subdirectories):
             child = directory / name
             relative = PurePosixPath(child.relative_to(root).as_posix())
-            if child.is_symlink():
+            if _is_link_or_junction(child):
                 subdirectories.remove(name)
+                _notify_before_delete(before_delete, relative)
                 try:
-                    child.unlink()
+                    _unlink_path(child)
                 except OSError as exc:
                     raise ReleaseOverlayError(f"cannot delete runtime link: {relative}") from exc
                 deleted.append(relative.as_posix())
@@ -408,6 +596,7 @@ def _reconcile_windows_python(root, current_entries, protected):
             relative = PurePosixPath(child.relative_to(root).as_posix())
             if relative.as_posix().casefold() in expected or _is_protected(relative, protected):
                 continue
+            _notify_before_delete(before_delete, relative)
             try:
                 child.unlink()
             except OSError as exc:
@@ -424,10 +613,11 @@ def _reconcile_windows_python(root, current_entries, protected):
     return deleted
 
 
-def _apply_locked(root, platform, state):
+def _apply_locked(root, platform, state, before_delete=None):
     manifest_content, entries, protected = _load_manifest(
         root / MANIFEST_NAME, platform, MANIFEST_NAME
     )
+    manifest = json.loads(manifest_content.decode("utf-8"))
     digest = hashlib.sha256(manifest_content).hexdigest()
     previous = None
     installed_path = state / INSTALLED_MANIFEST_NAME
@@ -435,7 +625,11 @@ def _apply_locked(root, platform, state):
         installed_content = _read_regular(installed_path, "installed release manifest")
         installed_digest = hashlib.sha256(installed_content).hexdigest()
         if hmac.compare_digest(installed_digest, digest):
-            _verify_files(root, entries, REQUIRED_FILES[platform])
+            _verify_files(
+                root,
+                entries,
+                _required_release_files(manifest, entries, platform),
+            )
             if _read_digest(state) != digest:
                 try:
                     _atomic_write(
@@ -453,10 +647,12 @@ def _apply_locked(root, platform, state):
 
     _verify_files(root, entries)
     deleted, protections = _reconcile_old(
-        root, previous, entries, protected, platform
+        root, previous, entries, protected, platform, before_delete
     )
     if platform == "windows-x64":
-        deleted.extend(_reconcile_windows_python(root, entries, protections))
+        deleted.extend(
+            _reconcile_windows_python(root, entries, protections, before_delete)
+        )
     try:
         _atomic_write(state / INSTALLED_MANIFEST_NAME, manifest_content)
         _atomic_write(state / INSTALLED_DIGEST_NAME, (digest + "\n").encode("ascii"))
@@ -465,12 +661,22 @@ def _apply_locked(root, platform, state):
     return {"status": "updated", "deleted": sorted(set(deleted)), "digest": digest}
 
 
-def apply_release_overlay(root, platform):
+def apply_release_overlay(
+    root, platform, *, runtime_locked=False, before_delete=None
+):
     _require(platform in PLATFORMS, f"unsupported release platform: {platform}")
+    _require(
+        before_delete is None or callable(before_delete),
+        "before_delete must be callable",
+    )
     root = Path(root).resolve()
     _require(root.is_dir(), f"application root is missing: {root}")
-    with _runtime_lock(root) as state:
-        return _apply_locked(root, platform, state)
+    if runtime_locked:
+        state = _state_directory(root)
+        _validate_runtime_lock_path(state)
+        return _apply_locked(root, platform, state, before_delete)
+    with runtime_lock(root) as state:
+        return _apply_locked(root, platform, state, before_delete)
 
 
 def main(argv=None):

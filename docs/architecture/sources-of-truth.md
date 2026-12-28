@@ -12,6 +12,8 @@
 
 全局版本号只定义在 `qsmith/__init__.py` 的 `__version__`。README、文档和发布说明引用版本时要和它核对，但不要另建一份版本常量。
 
+Windows 桌面宿主版本（当前 `1.0.0`）与 IPC 协议版本只定义在 `desktop/build-config.json`，由 `scripts/build_desktop_host.py` 编译进宿主并写入发布清单；它们与应用版本独立，不另建第二份常量，也不要求每次应用发版都重建宿主。
+
 修改版本号必须有明确需求。Git Tag、GitHub Release、Release 草稿和附件上传由用户管理，AI 代理不创建、不移动、不删除、不推送 Tag，也不创建或上传 Release。
 
 ## 课程与教材资源

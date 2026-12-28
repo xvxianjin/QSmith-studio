@@ -119,18 +119,22 @@
         state.diagnostics = typeof parsedSourceReviewReport !== 'undefined' && parsedSourceReviewReport
             ? clone(parsedSourceReviewReport) : state.diagnostics;
         state.updatedAt = Date.now();
-        if (useTransientPdf()) return;
-        try {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-            localStorage.setItem(LEGACY_STORAGE_KEY, JSON.stringify(state));
-            if (validId(state.projectId)) {
-                localStorage.setItem(STORAGE_KEY + ':' + state.projectId, JSON.stringify(state));
-                localStorage.setItem(LEGACY_STORAGE_KEY + ':' + state.projectId, JSON.stringify(state));
-            }
-        } catch (error) {
-            if (!storageWarningShown) {
-                storageWarningShown = true;
-                showToast('导入会话暂存失败，当前浏览器空间不足或禁止存储；请先完成入库再刷新。', 'warning');
+        // Cloud-only PDF sessions update in-memory metadata above but keep the
+        // existing no-draft-write contract: scheduleServerSave() also no-ops
+        // for transient PDF sessions.
+        if (!useTransientPdf()) {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+                localStorage.setItem(LEGACY_STORAGE_KEY, JSON.stringify(state));
+                if (validId(state.projectId)) {
+                    localStorage.setItem(STORAGE_KEY + ':' + state.projectId, JSON.stringify(state));
+                    localStorage.setItem(LEGACY_STORAGE_KEY + ':' + state.projectId, JSON.stringify(state));
+                }
+            } catch (error) {
+                if (!storageWarningShown) {
+                    storageWarningShown = true;
+                    showToast('导入会话暂存失败，当前浏览器空间不足或禁止存储；请先完成入库再刷新。', 'warning');
+                }
             }
         }
         scheduleServerSave();
@@ -583,7 +587,7 @@
         const id = match?.[1], deleting = options.method === 'DELETE';
         if (id && deletingProjects.has(id) && !deleting) return Promise.reject(new Error('工程正在删除，请稍后重试。'));
         const request = fetchDocumentImportJson('/api/document-projects' + path, {
-            ...options, headers: { 'X-Local-Token': localStorage.getItem('local_token') || '',
+            ...options, headers: { 'X-Local-Token': window.QSmithAuth?.getToken?.() || '',
                 ...(options.body ? {'Content-Type': 'application/json'} : {}), ...(options.headers || {}) }
         });
         if (!id || deleting) return request;
@@ -1195,7 +1199,7 @@
             let taskId = state.taskId;
             const response = validId(state.projectId) ? await projectRequest('/' + encodeURIComponent(state.projectId) + '/resume', {method: 'POST'})
                 : await fetchDocumentImportJson(`/api/tasks/${encodeURIComponent(taskId)}/resume`, {
-                method: 'POST', headers: { 'X-Local-Token': localStorage.getItem('local_token') || '' }
+                method: 'POST', headers: { 'X-Local-Token': window.QSmithAuth?.getToken?.() || '' }
             });
             if (state !== owner || sessionEpoch !== epoch) return;
             if (response.status !== 'success') throw new Error(response.message || '后台未接受继续请求。');
@@ -1421,6 +1425,140 @@
     window.QSmithDocumentImportSession = { begin, update, completed, mergeCompletion, previewLocalDraft, previewPdfReview, pdfReviewInProgress,
         saveSoon, flush, clear, prepareNewImport: clear, reconnect, resume, refreshCatalogs, isRestored: () => restored, isProject: () => validId(state?.projectId), getProjectId: () => state?.projectId || null,
         refreshProjects, openProject, deleteProject, saveServerNow, forkProject, analyzeProject, prepareQuestionImport, renderCandidate };
+
+    function desktopState() {
+        const activeTasks = [];
+        const reasons = [];
+        if (busy) {
+            activeTasks.push({ id: 'document-import-session', kind: 'document-import-session', state: 'busy', canCancel: false });
+        }
+        if (serverSaveInFlight) {
+            activeTasks.push({ id: 'document-import-project-save', kind: 'document-import-save', state: 'saving', canCancel: false });
+        }
+        const hasCards = typeof parsedQuestionsData !== 'undefined'
+            && Array.isArray(parsedQuestionsData) && parsedQuestionsData.length > 0;
+        let dirty = false;
+        if (state && transientPdf()) {
+            const unsavedCard = hasCards && parsedQuestionsData.some(question => question && question.saved !== true);
+            if (unsavedCard) {
+                dirty = true;
+                reasons.push({
+                    code: 'import-transient-pdf-unsaved',
+                    message: '云端 PDF 识图稿尚未入库，关闭后会丢失。',
+                    blocking: true
+                });
+            }
+        } else if (state) {
+            if (saveTimer) {
+                dirty = true;
+                reasons.push({
+                    code: 'import-session-pending',
+                    message: '导入会话状态尚未写入本地。',
+                    blocking: false
+                });
+            }
+            if (validId(state.projectId)) {
+                if (state.projectSaveStatus === 'conflict') {
+                    dirty = true;
+                    reasons.push({
+                        code: 'import-project-conflict',
+                        message: '导入工程稿与本地服务版本冲突，本机修改尚未同步。',
+                        blocking: true
+                    });
+                } else if (state.projectLocalDirty || ['saving', 'local'].includes(state.projectSaveStatus)) {
+                    dirty = true;
+                    reasons.push({
+                        code: 'import-project-unsaved',
+                        message: '导入工程稿有尚未保存到本地服务的修改。',
+                        blocking: false
+                    });
+                }
+            }
+        } else if (hasCards) {
+            dirty = true;
+            reasons.push({
+                code: 'import-session-unrecorded',
+                message: '导入内容尚未写入会话记录。',
+                blocking: false
+            });
+        }
+        return { dirty, reasons, activeTasks };
+    }
+
+    async function flushForClose() {
+        if (!state && typeof parsedQuestionsData !== 'undefined' && parsedQuestionsData.length) saveSoon();
+        if (!state) return { remaining: [], errors: [] };
+        flush();
+        const transient = useTransientPdf();
+        if (transient) {
+            const unsavedCard = typeof parsedQuestionsData !== 'undefined'
+                && Array.isArray(parsedQuestionsData)
+                && parsedQuestionsData.some(question => question && question.saved !== true);
+            return {
+                remaining: unsavedCard ? [{
+                    code: 'import-transient-pdf-unsaved',
+                    message: '云端 PDF 识图稿尚未入库，关闭后会丢失。',
+                    blocking: true
+                }] : [],
+                errors: []
+            };
+        }
+        if (saveTimer) {
+            clearTimeout(saveTimer);
+            saveTimer = null;
+        }
+        let persistedLocally = false;
+        try {
+            const raw = localStorage.getItem(STORAGE_KEY);
+            const parsed = raw ? JSON.parse(raw) : null;
+            persistedLocally = Boolean(parsed && parsed.version === 1 && parsed.updatedAt === state.updatedAt);
+        } catch (error) {
+            persistedLocally = false;
+        }
+        if (!persistedLocally) {
+            return {
+                remaining: [{
+                    code: 'import-session-storage-failed',
+                    message: '导入会话未能写入本地存储。',
+                    blocking: true
+                }],
+                errors: []
+            };
+        }
+        if (validId(state.projectId)) {
+            if (state.projectSaveStatus === 'conflict') {
+                return {
+                    remaining: [{
+                        code: 'import-project-conflict',
+                        message: '导入工程稿与本地服务版本冲突，本机修改尚未同步。',
+                        blocking: true
+                    }],
+                    errors: []
+                };
+            }
+            if (state.projectLocalDirty) {
+                const saved = await saveServerNow();
+                if (!saved && state.projectLocalDirty) {
+                    return {
+                        remaining: [{
+                            code: 'import-project-save-failed',
+                            message: '导入工程稿尚未保存到本地服务。',
+                            blocking: true
+                        }],
+                        errors: []
+                    };
+                }
+            }
+        }
+        return { remaining: [], errors: [] };
+    }
+
+    if (window.QSmithDesktop && typeof window.QSmithDesktop.registerStateProvider === 'function') {
+        window.QSmithDesktop.registerStateProvider('document-import-session', {
+            state: desktopState,
+            flush: flushForClose
+        });
+    }
     document.addEventListener('input', event => {
         if (event.target.closest?.('#parsedCardsContainer, #importPaperTitle')) {
             if (validId(state?.projectId)) restored = true;

@@ -427,6 +427,90 @@
         // CSRF Token protection & window.fetch Monkey Patch
         (() => {
             const originalFetch = window.fetch;
+            const TOKEN_KEY = 'local_token';
+            let forbiddenNoticeAt = 0;
+
+            function readCookieToken() {
+                try {
+                    const cookies = String(document.cookie || '').split(';');
+                    for (const cookie of cookies) {
+                        const trimmed = cookie.trim();
+                        if (!trimmed) continue;
+                        const eqIndex = trimmed.indexOf('=');
+                        if (eqIndex === -1) continue;
+                        if (trimmed.substring(0, eqIndex) !== TOKEN_KEY) continue;
+                        const value = trimmed.substring(eqIndex + 1);
+                        try { return decodeURIComponent(value); }
+                        catch (error) { return value; }
+                    }
+                } catch (error) {
+                    // document.cookie can be unavailable in hardened hosts.
+                }
+                return '';
+            }
+
+            function readStoredToken() {
+                try {
+                    return localStorage.getItem(TOKEN_KEY) || '';
+                } catch (error) {
+                    return '';
+                }
+            }
+
+            function storeToken(token) {
+                if (!token) return;
+                try {
+                    if (localStorage.getItem(TOKEN_KEY) !== token) {
+                        localStorage.setItem(TOKEN_KEY, token);
+                    }
+                } catch (error) {
+                    // Storage can be blocked; the page global/cookie still work.
+                }
+            }
+
+            function getToken() {
+                let token = '';
+                try {
+                    token = typeof window.__localToken === 'string' ? window.__localToken : '';
+                } catch (error) {
+                    token = '';
+                }
+                if (!token) token = readCookieToken();
+                if (!token) token = readStoredToken();
+                if (token) storeToken(token);
+                return token;
+            }
+
+            function notifyForbidden() {
+                try {
+                    window.dispatchEvent(new CustomEvent('qsmith-auth-forbidden'));
+                } catch (error) {
+                    // CustomEvent/dispatchEvent may be absent in test harnesses.
+                }
+                const now = Date.now();
+                if (now - forbiddenNoticeAt < 5000) return;
+                forbiddenNoticeAt = now;
+                try {
+                    if (typeof window.showToast === 'function') {
+                        window.showToast('本地访问令牌已失效或未同步，请刷新页面后重试。', 'warning');
+                    }
+                } catch (error) {
+                    // Toast rendering is best-effort during auth recovery.
+                }
+            }
+
+            window.QSmithAuth = Object.freeze({
+                getToken,
+                refreshToken() {
+                    return getToken();
+                },
+                hasToken() {
+                    return Boolean(getToken());
+                },
+                notifyForbidden
+            });
+            window.getLocalToken = getToken;
+
             window.fetch = async function (input, init) {
                 const requestInit = init || {};
                 const isRequest = typeof Request !== 'undefined' && input instanceof Request;
@@ -438,42 +522,6 @@
                 } catch (error) {
                     // Preserve native fetch error behaviour for malformed inputs.
                 }
-                
-                // 1. Try to read local token from window global variable (injected directly into HTML)
-                let localToken = window.__localToken || '';
-                
-                // 2. Try to read local_token from cookie as fallback
-                if (!localToken) {
-                    const cookies = document.cookie.split(';');
-                    for (let cookie of cookies) {
-                        const trimmed = cookie.trim();
-                        if (!trimmed) continue;
-                        const eqIndex = trimmed.indexOf('=');
-                        if (eqIndex === -1) continue;
-                        const name = trimmed.substring(0, eqIndex);
-                        const value = trimmed.substring(eqIndex + 1);
-                        if (name === 'local_token') {
-                            localToken = value;
-                            break;
-                        }
-                    }
-                }
-                
-                // 3. Fallback to/from localStorage to prevent losing token on cookie clearing/block
-                if (!localToken) {
-                    try {
-                        localToken = localStorage.getItem('local_token') || '';
-                    } catch (e) {
-                        console.error('Failed to read localToken from localStorage:', e);
-                    }
-                } else {
-                    try {
-                        localStorage.setItem('local_token', localToken);
-                    } catch (e) {
-                        console.error('Failed to save localToken to localStorage:', e);
-                    }
-                }
-                
                 const isSameOriginApi = requestUrl
                     && requestUrl.origin === window.location.origin
                     && requestUrl.pathname.startsWith('/api/');
@@ -486,18 +534,40 @@
                     }
                     return response;
                 };
-
-                if (localToken && isSameOriginApi && isWriteRequest) {
+                const headersFor = token => {
                     const headers = new Headers(isRequest ? input.headers : undefined);
                     new Headers(requestInit.headers || undefined).forEach((value, name) => {
                         headers.set(name, value);
                     });
-                    if (!headers.has('X-Local-Token')) {
-                        headers.set('X-Local-Token', localToken);
+                    // Always overwrite caller-supplied stale/empty tokens with
+                    // the single authoritative accessor value.
+                    headers.set('X-Local-Token', token);
+                    return headers;
+                };
+
+                if (isSameOriginApi && isWriteRequest) {
+                    const localToken = getToken();
+                    let retryInput = null;
+                    if (isRequest && typeof input.clone === 'function') {
+                        try { retryInput = input.clone(); } catch (error) { retryInput = null; }
                     }
-                    return notifyQuestionMutation(originalFetch.call(this, input, { ...requestInit, headers }));
+                    let response = await notifyQuestionMutation(originalFetch.call(this, input, {
+                        ...requestInit,
+                        headers: headersFor(localToken)
+                    }));
+                    if (response && response.status === 403) {
+                        const refreshedToken = getToken();
+                        if (refreshedToken && refreshedToken !== localToken && (!isRequest || retryInput)) {
+                            response = await notifyQuestionMutation(originalFetch.call(this, isRequest ? retryInput : input, {
+                                ...requestInit,
+                                headers: headersFor(refreshedToken)
+                            }));
+                        }
+                        if (response && response.status === 403) notifyForbidden();
+                    }
+                    return response;
                 }
-                
+
                 return notifyQuestionMutation(originalFetch.call(this, input, init));
             };
         })();
@@ -1891,7 +1961,22 @@
 
         // Graceful server shutdown trigger
         function confirmShutdown() {
-            if (confirm("确定要关闭本地题库系统吗？关闭后网页端服务将停止运行，您需要重新双击运行桌面的启动脚本才能再次使用。")) {
+            const desktop = window.QSmithDesktop;
+            if (desktop && typeof desktop.isDesktop === 'function' && desktop.isDesktop()) {
+                showToast('正在通知 QSmith Studio 执行关闭检查…', 'info');
+                const sent = typeof desktop.sendCloseApp === 'function' ? desktop.sendCloseApp() : false;
+                if (!sent) {
+                    showToast('未能通知桌面应用关闭，请直接关闭 QSmith Studio 窗口。', 'warning');
+                }
+                return;
+            }
+            const launcher = desktop && typeof desktop.launcherLabel === 'function'
+                ? desktop.launcherLabel()
+                : '启动题库系统脚本';
+            const confirmText = desktop && typeof desktop.shutdownConfirmMessage === 'function'
+                ? desktop.shutdownConfirmMessage()
+                : `确定要关闭本地题库系统吗？关闭后网页端服务将停止运行，您需要重新双击运行工作区的「${launcher}」脚本才能再次使用。`;
+            if (confirm(confirmText)) {
                 showToast("正在关闭后端服务，请稍候...", "info");
                 
                 // Show a beautiful premium full-screen overlay to block user interactions cleanly
@@ -1915,7 +2000,7 @@
                         <div class="border-t border-slate-800 pt-4 text-left">
                             <p class="text-xs text-slate-500 mb-2 font-semibold">🔄 如何重新启动系统？</p>
                             <p class="text-xs text-slate-400 leading-normal">
-                                如果需要重新开始研讨与录题，请再次双击执行工作空间下的 <code class="bg-slate-900 px-1.5 py-0.5 rounded text-red-300 font-mono text-xs">启动题库系统.command</code> 脚本即可。
+                                如果需要重新开始研讨与录题，请再次双击执行工作区下的 <code class="bg-slate-900 px-1.5 py-0.5 rounded text-red-300 font-mono text-xs">${QSmithSafe.escapeText(launcher)}</code> 脚本即可。
                             </p>
                         </div>
                     </div>
@@ -3466,17 +3551,38 @@
         window.applyAppUpdate = async function() {
             const btn = document.getElementById('btnApplyUpdate');
             const text = document.getElementById('btnApplyUpdateText');
-            if (!confirm('将下载并安装新版，完成后题库会自动重启。请先保存正在编辑的内容。题库数据、图片和设置不会被改动。继续吗？')) return;
+            const desktop = window.QSmithDesktop;
+            const desktopMode = Boolean(desktop && typeof desktop.isDesktop === 'function' && desktop.isDesktop());
+            if (desktopMode) {
+                const proceed = typeof desktop.prepareUpdate === 'function'
+                    ? await desktop.prepareUpdate()
+                    : confirm('将下载并安装新版，完成后题库会自动重启。请先保存正在编辑的内容。题库数据、图片和设置不会被改动。继续吗？');
+                if (!proceed) return;
+            } else if (!confirm('将下载并安装新版，完成后题库会自动重启。请先保存正在编辑的内容。题库数据、图片和设置不会被改动。继续吗？')) {
+                return;
+            }
             if (btn) btn.disabled = true;
             if (text) text.innerText = '正在下载新版...';
             try {
+                const updateHeaders = {'X-QSmith-Launch-ID': window.__serverInstanceId || ''};
+                if (desktopMode) updateHeaders['X-QSmith-Update-Source'] = 'desktop';
                 const res = await fetch('/api/version/apply-update', {
                     method: 'POST',
-                    headers: {'X-QSmith-Launch-ID': window.__serverInstanceId || ''}
+                    headers: updateHeaders
                 });
                 const data = await res.json();
                 if (!res.ok || data.status !== 'success') throw new Error(data.message || data.detail || '更新失败');
                 showToast(data.message, 'success');
+                if (data.restarting === false) {
+                    if (btn) btn.disabled = false;
+                    if (text) text.innerText = '一键更新';
+                    return;
+                }
+                if (desktopMode && typeof desktop.notifyUpdateStarted === 'function') {
+                    desktop.notifyUpdateStarted();
+                    if (text) text.innerText = '正在安装，请稍候...';
+                    return;
+                }
                 if (data.restarting) {
                     if (text) text.innerText = '正在安装，请稍候...';
                     const startedAt = Date.now();
@@ -4106,4 +4212,32 @@
             });
 
             window.addEventListener('blur', hideImmediately);
+        })();
+
+        // Desktop close/update state provider for shared API tasks.
+        // desktop.js loads immediately after api.js, so registration is deferred
+        // until DOMContentLoaded when the adapter is guaranteed to exist.
+        (() => {
+            const register = () => {
+                if (!window.QSmithDesktop || typeof window.QSmithDesktop.registerStateProvider !== 'function') return;
+                window.QSmithDesktop.registerStateProvider('api-runtime', {
+                    state() {
+                        const activeTasks = [];
+                        const task = libraryTransferTask;
+                        const taskActive = Boolean(task && !task.resolved_at && !libraryTransferTerminal.has(task.status));
+                        if (libraryTransferBusy || taskActive) {
+                            const operation = (task && task.operation) || libraryTransferBusy || 'transfer';
+                            activeTasks.push({
+                                id: task && task.task_id ? String(task.task_id) : 'library-transfer',
+                                kind: 'library-transfer-' + operation,
+                                state: task && task.status ? String(task.status) : (libraryTransferBusy ? 'running' : 'unknown'),
+                                canCancel: false
+                            });
+                        }
+                        return { dirty: false, reasons: [], activeTasks };
+                    }
+                });
+            };
+            if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', register, { once: true });
+            else register();
         })();

@@ -77,6 +77,10 @@ env/
 # 8. 忽略打包构建缓存与 Release 导出包
 .build_cache/
 Release_Output/
+*.pdb
+# 桌面宿主构建产物只在 dist/ 或发布包中生成，根目录副本不进入源码库
+/QSmith Studio.exe
+/desktop-runtime/
 media/promo/.hyperframes/
 media/promo/.thumbnails/
 media/promo/.transcode-cache/
@@ -89,7 +93,10 @@ media/promo/.waveform-cache/
 # 宣传片 README 明确交付的实际导出样例。
 !/media/promo/assets/exported-paper.pdf
 *.zip
+*.tar
 *.tar.gz
+*.tgz
+*.7z
 
 # 10. 忽略开发测试产生的临时调试图片与测试产物
 *_test.png

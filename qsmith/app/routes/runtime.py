@@ -42,7 +42,7 @@ def read_index():
         with open(index_path, 'r', encoding='utf-8') as f:
             html_content = f.read()
         html_content = html_content.replace('{{PROJECT_REPOSITORY}}', PROJECT_REPOSITORY)
-        js_files = ['api.js', 'image-resize.js', 'course.js', 'editor.js', 'ocr.js', 'import-formula-review.js', 'import.js', 'document-import-session.js', 'paper.js', 'teaching-search.js', 'dashboard.js', 'workspace.js', 'command-palette.js', 'dev-hot-reload.js']
+        js_files = ['api.js', 'desktop.js', 'image-resize.js', 'course.js', 'editor.js', 'ocr.js', 'import-formula-review.js', 'import.js', 'document-import-session.js', 'paper.js', 'teaching-search.js', 'dashboard.js', 'workspace.js', 'command-palette.js', 'dev-hot-reload.js']
         for js in js_files:
             js_path = str(_core.STATIC_JS_DIR / js)
             mtime = int(_core.os.path.getmtime(js_path)) if _core.os.path.exists(js_path) else 0
@@ -503,6 +503,7 @@ def check_version_update():
 @router.post('/api/version/apply-update')
 def apply_version_update(
     x_qsmith_launch_id: str | None = _core.Header(None, alias='X-QSmith-Launch-ID'),
+    x_qsmith_update_source: str | None = _core.Header(None, alias='X-QSmith-Update-Source'),
 ):
     """Download, verify and install the latest Windows release, then restart."""
     from qsmith import __version__
@@ -525,9 +526,18 @@ def apply_version_update(
         if _core.parse_version_tuple(latest) <= _core.parse_version_tuple(__version__):
             return {'status': 'success', 'message': '当前已是最新版本。', 'restarting': False}
         plan = self_update.prepare_update(release)
-        self_update.launch_updater(plan)
-    except Exception as exc:
+        requested_source = (x_qsmith_update_source or '').strip().lower()
+        launch_source = (
+            requested_source if requested_source in ('desktop', 'browser') else None
+        )
+        self_update.launch_updater(plan, source=launch_source)
+    except self_update.SelfUpdateError as exc:
         return _core.JSONResponse(content={'status': 'error', 'message': f'更新失败：{exc}'}, status_code=502)
+    except Exception:
+        return _core.JSONResponse(
+            content={'status': 'error', 'message': '更新失败：内部错误，请查看更新日志或稍后重试。'},
+            status_code=502,
+        )
     shutdown_server(x_qsmith_launch_id, None)
     return {'status': 'success', 'restarting': True,
             'message': f"新版 {plan['version']} 已下载并校验，题库将关闭并自动完成安装，稍后会自动重新打开。"}

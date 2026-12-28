@@ -1,9 +1,12 @@
 import hashlib
 import json
+import os
+import subprocess
 from pathlib import Path
 
 import pytest
 
+from qsmith.runtime import release_policy
 from scripts import release_overlay
 
 
@@ -16,11 +19,51 @@ def _write(root: Path, relative: str, content: bytes | str) -> Path:
     return path
 
 
+def _make_dir_link(link: Path, target: Path) -> None:
+    """Create a directory symlink, or a Windows junction without privileges."""
+    try:
+        link.symlink_to(target, target_is_directory=True)
+        return
+    except OSError as exc:
+        if os.name != "nt" or getattr(exc, "winerror", None) != 1314:
+            raise
+    target.mkdir(parents=True, exist_ok=True)
+    result = subprocess.run(
+        ["cmd.exe", "/c", "mklink", "/J", str(link), str(target)],
+        capture_output=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        pytest.skip("directory links are unavailable on this host")
+
+
+def _make_file_link_or_junction(link: Path, target: Path, target_dir: Path) -> None:
+    """Create a file symlink, or a junction to a directory on unprivileged Windows."""
+    try:
+        link.symlink_to(target)
+        return
+    except OSError as exc:
+        if os.name != "nt" or getattr(exc, "winerror", None) != 1314:
+            raise
+    _make_dir_link(link, target_dir)
+
+
 def _manifest_bytes(root: Path, platform: str, paths: list[str], version: str) -> bytes:
-    required = ["main.py", "scripts/release_overlay.py"]
+    required = [
+        "main.py",
+        "scripts/apply_update.py",
+        "scripts/desktop_service.py",
+        "scripts/local_lifecycle.py",
+        "scripts/local_launcher.py",
+        "scripts/release_overlay.py",
+        "static/index.html",
+    ]
     required.append("启动题库系统.command" if platform == "macos" else "启动题库系统.bat")
     if platform == "windows-x64":
-        required.extend(("python/python.exe", "scripts/windows_launcher.py"))
+        required.extend(
+            ("python/python.exe", "python/python310.zip", "scripts/windows_launcher.py")
+        )
+        required.extend(sorted(release_overlay.DESKTOP_REQUIRED_FILES))
     paths = list(dict.fromkeys([*paths, *required]))
     for relative in required:
         path = root.joinpath(*relative.split("/"))
@@ -154,12 +197,15 @@ def test_overlay_preserves_non_regular_replacement_of_an_old_release_file(tmp_pa
     release_overlay.apply_release_overlay(tmp_path, "macos")
 
     obsolete.unlink()
-    obsolete.symlink_to(tmp_path / "main.py")
+    target_dir = tmp_path / "link-target"
+    target_dir.mkdir()
+    (target_dir / "keep.txt").write_text("keep", encoding="utf-8")
+    _make_file_link_or_junction(obsolete, tmp_path / "main.py", target_dir)
     _write(tmp_path, "main.py", "version two")
     _install_manifest(tmp_path, "macos", ["main.py"], version="2.0.0")
     release_overlay.apply_release_overlay(tmp_path, "macos")
 
-    assert obsolete.is_symlink()
+    assert release_policy.is_link_or_junction(obsolete)
 
 
 def test_overlay_does_not_follow_a_replaced_parent_directory(tmp_path):
@@ -171,13 +217,13 @@ def test_overlay_does_not_follow_a_replaced_parent_directory(tmp_path):
     old_file.unlink()
     old_file.parent.rmdir()
     outside = _write(tmp_path, "outside/old.py", "release-owned")
-    (tmp_path / "qsmith").symlink_to(tmp_path / "outside", target_is_directory=True)
+    _make_dir_link(tmp_path / "qsmith", tmp_path / "outside")
     _write(tmp_path, "main.py", "version two")
     _install_manifest(tmp_path, "macos", ["main.py"], version="2.0.0")
 
     release_overlay.apply_release_overlay(tmp_path, "macos")
 
-    assert (tmp_path / "qsmith").is_symlink()
+    assert release_policy.is_link_or_junction(tmp_path / "qsmith")
     assert outside.read_text(encoding="utf-8") == "release-owned"
 
 
@@ -186,7 +232,7 @@ def test_manifest_file_with_linked_parent_is_rejected(tmp_path):
     scripts = tmp_path / "scripts"
     redirected = tmp_path / "redirected-scripts"
     scripts.rename(redirected)
-    scripts.symlink_to(redirected, target_is_directory=True)
+    _make_dir_link(scripts, redirected)
 
     with pytest.raises(release_overlay.ReleaseOverlayError, match="linked or unsafe parent"):
         release_overlay.apply_release_overlay(tmp_path, "macos")
@@ -244,9 +290,7 @@ def test_windows_runtime_is_reconciled_exactly(tmp_path):
 def test_windows_runtime_unlinks_directory_symlink_without_following_it(tmp_path):
     outside = _write(tmp_path, "outside-runtime/user-data.txt", "keep")
     _write(tmp_path, "python/python.exe", "runtime")
-    (tmp_path / "python" / "linked").symlink_to(
-        outside.parent, target_is_directory=True
-    )
+    _make_dir_link(tmp_path / "python" / "linked", outside.parent)
     _install_manifest(tmp_path, "windows-x64", ["python/python.exe"])
 
     result = release_overlay.apply_release_overlay(tmp_path, "windows-x64")
@@ -414,8 +458,8 @@ def test_installed_manifest_and_digest_are_saved_and_repeat_is_noop(tmp_path):
 
 def test_same_manifest_fast_path_rechecks_only_required_application_files(tmp_path):
     main = _write(tmp_path, "main.py", "current")
-    optional = _write(tmp_path, "static/index.html", "current page")
-    _install_manifest(tmp_path, "macos", ["main.py", "static/index.html"])
+    optional = _write(tmp_path, "static/app.js", "current page")
+    _install_manifest(tmp_path, "macos", ["main.py", "static/app.js"])
     release_overlay.apply_release_overlay(tmp_path, "macos")
 
     optional.write_text("locally changed page", encoding="utf-8")
@@ -430,9 +474,7 @@ def test_release_state_directory_link_is_rejected(tmp_path):
     _install_manifest(tmp_path, "macos", ["main.py"])
     outside = tmp_path / "outside-state"
     outside.mkdir()
-    (tmp_path / release_overlay.STATE_DIRECTORY).symlink_to(
-        outside, target_is_directory=True
-    )
+    _make_dir_link(tmp_path / release_overlay.STATE_DIRECTORY, outside)
 
     with pytest.raises(release_overlay.ReleaseOverlayError, match="state path"):
         release_overlay.apply_release_overlay(tmp_path, "macos")
@@ -467,7 +509,9 @@ def test_runtime_lock_symlink_is_rejected_without_touching_target(tmp_path):
     outside = _write(tmp_path, "outside-lock", "do not touch")
     state = tmp_path / release_overlay.STATE_DIRECTORY
     state.mkdir()
-    (state / "runtime.lock").symlink_to(outside)
+    _make_file_link_or_junction(
+        state / "runtime.lock", outside, tmp_path / "outside-dir"
+    )
 
     with pytest.raises(release_overlay.ReleaseOverlayError, match="not a regular file"):
         release_overlay.apply_release_overlay(tmp_path, "macos")

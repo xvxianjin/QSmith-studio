@@ -331,7 +331,9 @@ def test_confirmed_bind_race_can_prompt_again_but_generic_failure_does_not(tmp_p
     mock_startup(monkeypatch)
     monkeypatch.setattr(launcher, "port_in_use", lambda: False)
     confirmed, started = [], []
-    monkeypatch.setattr(launcher, "confirm_port_change", lambda old, new: confirmed.append((old, new)))
+    monkeypatch.setattr(
+        launcher, "confirm_port_change", lambda old, new: (confirmed.append((old, new)), True)[1]
+    )
 
     def race(_root, _python):
         started.append(launcher.PORT)

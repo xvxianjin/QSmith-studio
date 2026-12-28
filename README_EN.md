@@ -86,7 +86,7 @@ Questions, figures, and saved papers reside locally. Manual entry, search, and p
 
 ## Quick start
 
-Download portable packages for Windows x64 (bundled Python runtime, automatic desktop and Start menu shortcut creation on first launch via `启动题库系统.bat`, and in-app one-click updates) and macOS from [GitHub Releases](https://github.com/xvxianjin/QSmith-studio/releases/latest). The steps below apply to running from the current source tree:
+Download Windows x64 and macOS portable packages from [GitHub Releases](https://github.com/xvxianjin/QSmith-studio/releases/latest). The Windows package bundles Python; after extraction, double-click `QSmith Studio.exe` to open a native window (it uses the system WebView2 Runtime and does not bundle Chromium; if the Runtime is missing, follow the prompt to fall back to `启动题库系统.bat` in a browser). The first launch creates desktop and Start menu shortcuts automatically, and in-app one-click updates are supported; `启动题库系统.bat` remains the browser, diagnostics, and compatibility fallback entry. The steps below apply to running from the current source tree:
 
 Install Git and Python 3.10 or later, then run the following commands.
 
@@ -103,6 +103,8 @@ python -m uvicorn main:app --reload
 ```
 
 Open [http://127.0.0.1:8000](http://127.0.0.1:8000), choose a course, and start organizing questions.
+
+**Windows desktop window and development.** The desktop window uses an isolated profile under `.system_generated/webview2/` and does not automatically inherit localStorage drafts, selection basket entries, or import sessions from your previous system browser; save the work you need before switching. Application version **3.2.0** and desktop host version **1.0.0** are independent; host and IPC versions are recorded in `desktop/build-config.json` and the release manifest. For desktop development on Windows, run `python scripts/build_desktop_host.py --dev` once to build the development host, then run `QSmith Studio.exe --dev-url http://127.0.0.1:8000 --devtools` against an already running backend. Ordinary Python/JS/template changes do not require rebuilding the host; rebuild only after changing C#/host resources/`build-config.json`/WebView2/IPC. See [setup and dependencies](docs/user/quickstart.md) and [upgrades and backups](docs/user/upgrade.md).
 
 1. Select **手动录入题目** (manual entry) to try editing and equation previews, or configure a model and import a few pages through **导入中心** (import center).
 2. Search in **题库管理** (question bank) and add questions to the basket.

@@ -47,6 +47,13 @@ python3 -m scripts.search_questions --ids 123,456 --assets --format json
 - 填空题下划线全量升级：`python3 -m scripts.migrate_fillin`。把旧下划线规范化为 `\fillin` 宏。
 - 选择题题干空括号净化：`python3 -m scripts.migrate_choice_parentheses`。抹除题干末尾空括号，避免和 `\paren` 重叠。
 - 构建跨平台 Release：`python3 -m scripts.build_release`。只能在源码仓库用，运行前先确认 `qsmith/__init__.py` 的版本号；便携包不带这个脚本。构建器会校验固定 SHA-256 的官方运行时、Release 白名单、运行时布局和源码 smoke，生成包内 `RELEASE-MANIFEST.json` 和包外 `.zip.sha256`。
+- Windows 桌面宿主构建（仅源码仓库内部工具，便携包不带）：`python scripts/build_desktop_host.py --check` 校验配置、编译器、WebView2 SDK 缓存与产物；`python scripts/build_desktop_host.py --dev` 构建开发版到 `dist/desktop-host-dev/`，`--dev --force` 强制重建，`--clean` 清理缓存和输出。首次需要网络下载并校验固定版本的 WebView2 SDK，缓存位于 `.build_cache/desktop/`。发布构建由 `python3 -m scripts.build_release` 自动调用 `ensure_host_for_release` 复用校验通过的缓存。只有修改 `desktop/` 源码、宿主资源、`desktop/build-config.json`、WebView2 配置或 IPC 协议时才需要重建宿主。
+
+## Windows 桌面应用与日志
+
+- Windows 正式便携包优先双击 `QSmith Studio.exe`；需要系统已安装 WebView2 Runtime，缺失时按提示安装或回退 `启动题库系统.bat` 的浏览器模式。`启动题库系统.bat` 仍用于浏览器、诊断、快捷方式重建和兼容回退，也可在浏览器模式下检查更新和一键更新。
+- 排查问题时查看 `.system_generated/desktop-host.log`（桌面宿主）、`.system_generated/desktop.log`（边车）、`.system_generated/server.log`（题库服务）和 `.system_generated/updates/update.log`（更新）。日志和协议不记录 Token、密钥或题文；反馈问题时不要附带 `.env`、真实题库、上传图片或含敏感信息的日志。
+- 一键更新的事务状态保存在 `.system_generated/updates/state.json`，旧程序文件备份在 `.system_generated/updates/backups/`；更新失败会自动回滚，中断后下次启动会先恢复旧版本，恢复失败须按[覆盖升级说明.txt](../../覆盖升级说明.txt)处理。完整备份不包含 `.system_generated/webview2/` 桌面用户数据、浏览器草稿或本地 Token，这些需单独保留。
 
 ## 完整备份与恢复
 
