@@ -1,5 +1,5 @@
 """QSmith Studio shared backend support package."""
 
-__version__ = "4.0.1"
+__version__ = "4.0.2"
 PROJECT_REPOSITORY = "xvxianjin/QSmith-studio"
 GITHUB_REPO = ""

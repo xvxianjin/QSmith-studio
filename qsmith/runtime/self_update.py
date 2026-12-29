@@ -14,10 +14,12 @@ checkouts and macOS keep the manual download flow.
 """
 from __future__ import annotations
 
+from collections import deque
 import contextlib
 import datetime as _datetime
 import hashlib
 import hmac
+import inspect
 import json
 import os
 import re
@@ -44,6 +46,8 @@ DOWNLOAD_HOSTS = {
     "release-assets.githubusercontent.com",
 }
 DOWNLOAD_TIMEOUT = (10, 60)
+DOWNLOAD_CHUNK_BYTES = 64 * 1024
+PROGRESS_EMIT_INTERVAL = 0.2
 MAX_REDIRECTS = 8
 READY_TIMEOUT_SECONDS = 90
 READY_POLL_INTERVAL = 0.05
@@ -131,6 +135,26 @@ def _asset_url(release: dict, name: str) -> str:
             ):
                 return url
     raise SelfUpdateError(f"最新 Release 缺少附件 {name}，请联系发布者补传。")
+
+
+def _asset_size(release: dict, name: str) -> int:
+    if not isinstance(release, dict):
+        return 0
+    for asset in release.get("assets") or []:
+        if not isinstance(asset, dict):
+            continue
+        if asset.get("name") == name:
+            size = asset.get("size")
+            if isinstance(size, int) and not isinstance(size, bool) and size > 0:
+                return size
+    return 0
+
+
+def _emit_progress(progress_callback, payload: dict) -> None:
+    if progress_callback is None:
+        return
+    with contextlib.suppress(Exception):
+        progress_callback(dict(payload))
 
 
 # ---------------------------------------------------------------------------
@@ -240,7 +264,14 @@ def _close_response(response) -> None:
             close()
 
 
-def _download(url: str, target: Path, limit: int) -> None:
+def _download(
+    url: str,
+    target: Path,
+    limit: int,
+    *,
+    progress_callback=None,
+    expected_total: int = 0,
+) -> None:
     target = Path(target)
     target.parent.mkdir(parents=True, exist_ok=True)
     partial = target.with_name(target.name + ".part")
@@ -275,17 +306,98 @@ def _download(url: str, target: Path, limit: int) -> None:
                 final_url = getattr(response, "url", None) or current
                 _validate_download_url(str(final_url), "下载地址")
                 response.raise_for_status()
+                total_bytes = int(expected_total) if isinstance(expected_total, int) and expected_total > 0 else 0
+                response_headers = getattr(response, "headers", None)
+                if response_headers is not None:
+                    raw_len = response_headers.get("Content-Length") or response_headers.get("content-length")
+                    if raw_len is not None:
+                        try:
+                            parsed_len = int(str(raw_len).strip())
+                        except (TypeError, ValueError):
+                            parsed_len = 0
+                        if parsed_len > 0:
+                            total_bytes = parsed_len
                 written = 0
+                started_at = time.monotonic()
+                samples: deque[tuple[float, int]] = deque([(started_at, 0)])
+                last_emit = 0.0
+                _emit_progress(
+                    progress_callback,
+                    {
+                        "stage": "downloading",
+                        "stage_label": "正在下载更新包...",
+                        "downloaded_bytes": 0,
+                        "total_bytes": total_bytes,
+                        "percent": 0.0 if total_bytes > 0 else None,
+                        "speed_bps": 0.0,
+                        "eta_seconds": None,
+                    },
+                )
                 with partial.open("wb") as handle:
-                    for chunk in response.iter_content(1024 * 1024):
+                    for chunk in response.iter_content(DOWNLOAD_CHUNK_BYTES):
                         if not chunk:
                             continue
                         written += len(chunk)
                         if written > limit:
                             raise SelfUpdateError("下载文件超过大小上限。")
                         handle.write(chunk)
+                        if progress_callback is not None:
+                            now = time.monotonic()
+                            samples.append((now, written))
+                            while len(samples) > 2 and now - samples[0][0] > 2.0:
+                                samples.popleft()
+                            if now - last_emit >= PROGRESS_EMIT_INTERVAL:
+                                last_emit = now
+                                window_elapsed = now - samples[0][0]
+                                if window_elapsed >= 0.15:
+                                    speed_bps = max(0.0, (written - samples[0][1]) / window_elapsed)
+                                else:
+                                    speed_bps = max(0.0, written / max(now - started_at, 0.05))
+                                effective_total = max(total_bytes, written) if total_bytes > 0 else 0
+                                percent = (
+                                    round(min(100.0, written * 100.0 / effective_total), 1)
+                                    if effective_total > 0
+                                    else None
+                                )
+                                eta_seconds = (
+                                    int(round((effective_total - written) / speed_bps))
+                                    if effective_total > written and speed_bps >= 1024
+                                    else None
+                                )
+                                _emit_progress(
+                                    progress_callback,
+                                    {
+                                        "stage": "downloading",
+                                        "stage_label": "正在下载更新包...",
+                                        "downloaded_bytes": written,
+                                        "total_bytes": effective_total,
+                                        "percent": percent,
+                                        "speed_bps": round(speed_bps, 1),
+                                        "eta_seconds": eta_seconds,
+                                    },
+                                )
                     handle.flush()
                     os.fsync(handle.fileno())
+                if progress_callback is not None:
+                    now = time.monotonic()
+                    window_elapsed = now - samples[0][0]
+                    if window_elapsed >= 0.15:
+                        speed_bps = max(0.0, (written - samples[0][1]) / window_elapsed)
+                    else:
+                        speed_bps = max(0.0, written / max(now - started_at, 0.05))
+                    final_total = max(total_bytes, written)
+                    _emit_progress(
+                        progress_callback,
+                        {
+                            "stage": "downloading",
+                            "stage_label": "正在下载更新包...",
+                            "downloaded_bytes": written,
+                            "total_bytes": final_total,
+                            "percent": 100.0,
+                            "speed_bps": round(speed_bps, 1),
+                            "eta_seconds": 0,
+                        },
+                    )
                 os.replace(partial, target)
                 return
             finally:
@@ -675,10 +787,42 @@ def _cleanup_failed_staging(
             ready_file.unlink()
 
 
+def _call_download(
+    url: str,
+    target: Path,
+    limit: int,
+    *,
+    progress_callback=None,
+    expected_total: int = 0,
+) -> None:
+    fn = _download
+    accepts_progress = False
+    try:
+        sig = inspect.signature(fn)
+        params = list(sig.parameters.values())
+        accepts_progress = (
+            "progress_callback" in sig.parameters
+            or any(p.kind is inspect.Parameter.VAR_KEYWORD for p in params)
+        )
+    except (TypeError, ValueError):
+        accepts_progress = False
+    if accepts_progress:
+        fn(
+            url,
+            target,
+            limit,
+            progress_callback=progress_callback,
+            expected_total=expected_total,
+        )
+    else:
+        fn(url, target, limit)
+
+
 def prepare_update(
     release: dict,
     root: Path = PROJECT_ROOT,
     updates_dir: Path = UPDATES_DIR,
+    progress_callback=None,
 ) -> dict:
     """Download, verify and stage a release; return paths for ``launch_updater``."""
     if not isinstance(release, dict):
@@ -688,6 +832,7 @@ def prepare_update(
     version = _version(release.get("tag_name"))
     zip_url = _asset_url(release, WINDOWS_ASSET)
     sha_url = _asset_url(release, WINDOWS_ASSET + ".sha256")
+    expected_size = _asset_size(release, WINDOWS_ASSET)
     lock = _acquire_update_lock(updates_dir)
     staged: Path | None = None
     # The runner directory may be partially created by ``_prepare_runner``
@@ -699,6 +844,19 @@ def prepare_update(
         _remove_stale_entries(updates_dir)
         download_dir = updates_dir / "download"
         checksum = download_dir / (WINDOWS_ASSET + ".sha256")
+        _emit_progress(
+            progress_callback,
+            {
+                "stage": "fetching_checksum",
+                "stage_label": "正在下载校验文件...",
+                "version": version,
+                "downloaded_bytes": 0,
+                "total_bytes": expected_size,
+                "percent": None,
+                "speed_bps": 0.0,
+                "eta_seconds": None,
+            },
+        )
         _download(sha_url, checksum, 4096)
         try:
             expected = checksum.read_text(
@@ -708,12 +866,54 @@ def prepare_update(
             raise SelfUpdateError("无法读取更新包校验文件。") from exc
         if not expected or not re.fullmatch(r"[0-9a-fA-F]{64}", expected[0]):
             raise SelfUpdateError("校验文件格式无效。")
-        _download(zip_url, archive, MAX_DOWNLOAD_BYTES)
+
+        def _on_zip_progress(payload: dict) -> None:
+            merged = dict(payload)
+            merged["version"] = version
+            _emit_progress(progress_callback, merged)
+
+        _call_download(
+            zip_url,
+            archive,
+            MAX_DOWNLOAD_BYTES,
+            progress_callback=_on_zip_progress if progress_callback is not None else None,
+            expected_total=expected_size,
+        )
+        try:
+            final_size = archive.stat().st_size
+        except OSError:
+            final_size = expected_size
+        _emit_progress(
+            progress_callback,
+            {
+                "stage": "verifying_checksum",
+                "stage_label": "正在校验安装包 SHA-256...",
+                "version": version,
+                "downloaded_bytes": final_size,
+                "total_bytes": final_size,
+                "percent": 100.0,
+                "speed_bps": 0.0,
+                "eta_seconds": 0,
+            },
+        )
         expected_digest = expected[0].lower()
         if not _sha256_matches(archive, expected_digest):
             archive.unlink(missing_ok=True)
             raise SelfUpdateError("更新包 SHA-256 校验失败，已删除下载文件。")
 
+        _emit_progress(
+            progress_callback,
+            {
+                "stage": "extracting",
+                "stage_label": "正在解压并校验更新包...",
+                "version": version,
+                "downloaded_bytes": final_size,
+                "total_bytes": final_size,
+                "percent": 100.0,
+                "speed_bps": 0.0,
+                "eta_seconds": 0,
+            },
+        )
         staged = updates_dir / f"staged-{version}"
         if staged.exists() or staged.is_symlink():
             if staged.is_dir() and not release_policy.is_link_or_junction(staged):
@@ -724,6 +924,19 @@ def prepare_update(
         manifest = _validate_staged_release(staged, version)
         if not (staged / "scripts" / "apply_update.py").is_file():
             raise SelfUpdateError("更新包缺少 scripts/apply_update.py。")
+        _emit_progress(
+            progress_callback,
+            {
+                "stage": "preparing_updater",
+                "stage_label": "正在准备自动更新程序...",
+                "version": version,
+                "downloaded_bytes": final_size,
+                "total_bytes": final_size,
+                "percent": 100.0,
+                "speed_bps": 0.0,
+                "eta_seconds": 0,
+            },
+        )
         runner = _prepare_runner(root, staged, updates_dir)
         archive.unlink(missing_ok=True)
         plan = {

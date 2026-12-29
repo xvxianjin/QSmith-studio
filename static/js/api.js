@@ -3420,6 +3420,266 @@
         const IGNORED_UPDATE_KEY = 'qsmith_v4_ignored_update_version';
         const LAST_CHECK_TIME_KEY = 'qsmith_v4_last_update_check_time';
 
+        let updateStatusPollTimer = null;
+        let updateLastObservedStage = '';
+        let updatePollErrors = 0;
+        let updateRestartTriggered = false;
+
+        function formatUpdateBytes(bytes) {
+            const n = Number(bytes) || 0;
+            if (n < 1024) return `${n} B`;
+            if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+            if (n < 1024 * 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+            return `${(n / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+        }
+
+        function formatUpdateSpeed(bps) {
+            const n = Number(bps) || 0;
+            if (n <= 0) return '';
+            if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB/s`;
+            return `${(n / (1024 * 1024)).toFixed(2)} MB/s`;
+        }
+
+        function formatUpdateEta(seconds) {
+            if (seconds === null || seconds === undefined || Number.isNaN(Number(seconds))) return '';
+            const total = Math.max(0, Math.round(Number(seconds)));
+            if (total === 0) return '';
+            if (total < 60) return `剩余约 ${total} 秒`;
+            const mins = Math.floor(total / 60);
+            const secs = total % 60;
+            return secs > 0 ? `剩余约 ${mins} 分 ${secs} 秒` : `剩余约 ${mins} 分钟`;
+        }
+
+        function updateApplyButtonLabelForStage(stage) {
+            const text = document.getElementById('btnApplyUpdateText');
+            if (!text) return;
+            const labels = {
+                checking: '正在检查...',
+                fetching_checksum: '正在校验...',
+                downloading: '正在下载...',
+                verifying_checksum: '正在校验...',
+                extracting: '正在解压...',
+                preparing_updater: '准备安装...',
+                launching: '准备重启...',
+                restarting: '正在安装...'
+            };
+            text.innerText = labels[stage] || '正在更新...';
+        }
+
+        function stopUpdateStatusPolling() {
+            if (updateStatusPollTimer !== null) {
+                clearTimeout(updateStatusPollTimer);
+                updateStatusPollTimer = null;
+            }
+            updatePollErrors = 0;
+        }
+
+        function resetUpdateProgress() {
+            stopUpdateStatusPolling();
+            updateLastObservedStage = '';
+            updateRestartTriggered = false;
+            const panel = document.getElementById('updateProgressPanel');
+            if (panel) {
+                panel.classList.add('hidden');
+                panel.classList.remove('is-done', 'is-error');
+            }
+            const icon = document.getElementById('updateProgressIcon');
+            if (icon) icon.className = 'fa-solid fa-spinner fa-spin';
+            const stageEl = document.getElementById('updateProgressStage');
+            if (stageEl) stageEl.innerText = '正在准备更新...';
+            const percentEl = document.getElementById('updateProgressPercent');
+            if (percentEl) percentEl.innerText = '--';
+            const bar = document.getElementById('updateProgressBar');
+            if (bar) {
+                bar.classList.add('is-indeterminate');
+                bar.style.width = '';
+            }
+            const track = document.getElementById('updateProgressTrack');
+            if (track) track.setAttribute('aria-valuenow', '0');
+            const bytesEl = document.getElementById('updateProgressBytes');
+            if (bytesEl) bytesEl.innerText = '正在连接下载服务器...';
+            const speedEl = document.getElementById('updateProgressSpeed');
+            if (speedEl) speedEl.innerText = '';
+        }
+
+        function renderUpdateProgress(state) {
+            if (!state || typeof state !== 'object') return;
+            const panel = document.getElementById('updateProgressPanel');
+            if (!panel) return;
+            panel.classList.remove('hidden', 'is-done', 'is-error');
+
+            const stage = String(state.stage || 'checking');
+            updateLastObservedStage = stage;
+            const isError = state.status === 'error' || stage === 'error';
+            const isDone = state.status === 'restarting' || stage === 'restarting' || state.status === 'up_to_date';
+            if (isError) panel.classList.add('is-error');
+            else if (isDone) panel.classList.add('is-done');
+
+            const icon = document.getElementById('updateProgressIcon');
+            if (icon) {
+                if (isError) icon.className = 'fa-solid fa-circle-exclamation';
+                else if (isDone) icon.className = 'fa-solid fa-circle-check';
+                else if (stage === 'downloading') icon.className = 'fa-solid fa-download';
+                else if (stage === 'verifying_checksum') icon.className = 'fa-solid fa-shield-halved';
+                else icon.className = 'fa-solid fa-spinner fa-spin';
+            }
+
+            const stageEl = document.getElementById('updateProgressStage');
+            if (stageEl) {
+                stageEl.innerText = state.stage_label || (isError ? '更新失败' : '正在准备更新...');
+            }
+
+            const percentVal = (typeof state.percent === 'number' && !Number.isNaN(state.percent))
+                ? Math.max(0, Math.min(100, state.percent))
+                : null;
+            const percentEl = document.getElementById('updateProgressPercent');
+            const bar = document.getElementById('updateProgressBar');
+            const track = document.getElementById('updateProgressTrack');
+            if (percentVal !== null) {
+                if (percentEl) percentEl.innerText = `${percentVal.toFixed(percentVal >= 100 || Number.isInteger(percentVal) ? 0 : 1)}%`;
+                if (bar) {
+                    bar.classList.remove('is-indeterminate');
+                    bar.style.width = `${percentVal}%`;
+                }
+                if (track) track.setAttribute('aria-valuenow', String(Math.round(percentVal)));
+            } else {
+                if (percentEl) percentEl.innerText = isError ? '!' : '--';
+                if (bar) {
+                    bar.classList.toggle('is-indeterminate', !isError);
+                    bar.style.width = isError ? '100%' : '';
+                }
+                if (track) track.setAttribute('aria-valuenow', '0');
+            }
+
+            const downloaded = Number(state.downloaded_bytes) || 0;
+            const total = Number(state.total_bytes) || 0;
+            const bytesEl = document.getElementById('updateProgressBytes');
+            if (bytesEl) {
+                if (isError) {
+                    bytesEl.innerText = state.message || '请检查网络连接后重试。';
+                } else if (stage === 'downloading') {
+                    bytesEl.innerText = total > 0
+                        ? `${formatUpdateBytes(downloaded)} / ${formatUpdateBytes(total)}`
+                        : (downloaded > 0 ? `已下载 ${formatUpdateBytes(downloaded)}` : '正在建立下载连接...');
+                } else if (isDone) {
+                    bytesEl.innerText = state.message || '即将自动重启并完成安装...';
+                } else if (stage === 'verifying_checksum' || stage === 'extracting' || stage === 'preparing_updater' || stage === 'launching') {
+                    bytesEl.innerText = total > 0
+                        ? `安装包 ${formatUpdateBytes(total)} • 请勿关闭窗口`
+                        : '请勿关闭窗口，正在处理更新包...';
+                } else {
+                    bytesEl.innerText = total > 0
+                        ? `待下载大小 ${formatUpdateBytes(total)}`
+                        : '正在连接下载服务器...';
+                }
+            }
+
+            const speedEl = document.getElementById('updateProgressSpeed');
+            if (speedEl) {
+                if (stage === 'downloading' && !isError && !isDone) {
+                    const parts = [];
+                    const speedText = formatUpdateSpeed(state.speed_bps);
+                    if (speedText) parts.push(speedText);
+                    const etaText = formatUpdateEta(state.eta_seconds);
+                    if (etaText) parts.push(etaText);
+                    speedEl.innerText = parts.join(' • ');
+                } else {
+                    speedEl.innerText = '';
+                }
+            }
+        }
+
+        function triggerUpdateRestartFlow(desktopMode) {
+            if (updateRestartTriggered) return;
+            updateRestartTriggered = true;
+            const desktop = window.QSmithDesktop;
+            const btn = document.getElementById('btnApplyUpdate');
+            const text = document.getElementById('btnApplyUpdateText');
+            if (btn) btn.disabled = true;
+            if (text) text.innerText = '正在安装，请稍候...';
+            if (desktopMode && desktop && typeof desktop.notifyUpdateStarted === 'function') {
+                desktop.notifyUpdateStarted();
+                return;
+            }
+            const startedAt = Date.now();
+            const waitForRestart = async () => {
+                try {
+                    const info = await (await fetch('/api/version', {cache: 'no-store'})).json();
+                    if (info.server_instance_id && info.server_instance_id !== window.__serverInstanceId) {
+                        window.location.reload();
+                        return;
+                    }
+                } catch (err) { /* service restarting */ }
+                if (Date.now() - startedAt < 5 * 60 * 1000) setTimeout(waitForRestart, 3000);
+            };
+            setTimeout(waitForRestart, 5000);
+        }
+
+        function startUpdateStatusPolling(desktopMode) {
+            stopUpdateStatusPolling();
+            const pollOnce = async () => {
+                const btn = document.getElementById('btnApplyUpdate');
+                const text = document.getElementById('btnApplyUpdateText');
+                try {
+                    const res = await fetch('/api/version/update-status', {cache: 'no-store'});
+                    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                    const state = await res.json();
+                    updatePollErrors = 0;
+                    renderUpdateProgress(state);
+
+                    if (state.status === 'running') {
+                        if (btn) btn.disabled = true;
+                        updateApplyButtonLabelForStage(state.stage);
+                        updateStatusPollTimer = setTimeout(pollOnce, 350);
+                        return;
+                    }
+                    if (state.status === 'restarting') {
+                        stopUpdateStatusPolling();
+                        showToast(state.message || '新版已下载并校验，正在重启安装...', 'success');
+                        triggerUpdateRestartFlow(desktopMode);
+                        return;
+                    }
+                    if (state.status === 'up_to_date') {
+                        stopUpdateStatusPolling();
+                        showToast(state.message || '当前已是最新版本。', 'info');
+                        if (btn) btn.disabled = false;
+                        if (text) text.innerText = '一键更新';
+                        return;
+                    }
+                    if (state.status === 'error') {
+                        stopUpdateStatusPolling();
+                        showToast(state.message || '更新失败', 'error');
+                        if (btn) btn.disabled = false;
+                        if (text) text.innerText = '重试更新';
+                        return;
+                    }
+                    stopUpdateStatusPolling();
+                    if (btn) btn.disabled = false;
+                    if (text) text.innerText = '一键更新';
+                } catch (err) {
+                    if (
+                        updateLastObservedStage === 'preparing_updater'
+                        || updateLastObservedStage === 'launching'
+                        || updateLastObservedStage === 'restarting'
+                    ) {
+                        stopUpdateStatusPolling();
+                        triggerUpdateRestartFlow(desktopMode);
+                        return;
+                    }
+                    updatePollErrors += 1;
+                    if (updatePollErrors >= 5) {
+                        stopUpdateStatusPolling();
+                        showToast('读取更新进度失败，请稍后重试。', 'warning');
+                        if (btn) btn.disabled = false;
+                        if (text) text.innerText = '重试更新';
+                        return;
+                    }
+                    updateStatusPollTimer = setTimeout(pollOnce, 600);
+                }
+            };
+            updateStatusPollTimer = setTimeout(pollOnce, 350);
+        }
+
         // Check if user is on Mac or Windows
         function getClientOS() {
             const ua = navigator.userAgent || '';
@@ -3544,7 +3804,23 @@
                 const canApply = !!(releaseData.has_update && releaseData.self_update && releaseData.self_update.supported);
                 btnApply.classList.toggle('hidden', !canApply);
                 btnApply.disabled = false;
+                const applyText = document.getElementById('btnApplyUpdateText');
+                if (applyText) applyText.innerText = '一键更新';
             }
+
+            if (typeof resetUpdateProgress === 'function') resetUpdateProgress();
+            const modalDesktop = window.QSmithDesktop;
+            const modalDesktopMode = Boolean(modalDesktop && typeof modalDesktop.isDesktop === 'function' && modalDesktop.isDesktop());
+            fetch('/api/version/update-status', {cache: 'no-store'})
+                .then(r => r.ok ? r.json() : null)
+                .then(statusData => {
+                    if (statusData && statusData.active === true) {
+                        if (typeof renderUpdateProgress === 'function') renderUpdateProgress(statusData);
+                        if (btnApply) btnApply.disabled = true;
+                        if (typeof startUpdateStatusPolling === 'function') startUpdateStatusPolling(modalDesktopMode);
+                    }
+                })
+                .catch(() => { /* ignore background probe failure */ });
 
             // Show modal
             modal.classList.remove('hidden');
@@ -3557,6 +3833,7 @@
         };
 
         window.closeUpdateModal = function() {
+            if (typeof stopUpdateStatusPolling === 'function') stopUpdateStatusPolling();
             const modal = document.getElementById('updateModal');
             if (!modal) return;
             window.QSmithModal.close(modal);
@@ -3583,21 +3860,53 @@
                 return;
             }
             if (btn) btn.disabled = true;
-            if (text) text.innerText = '正在下载新版...';
+            if (text) text.innerText = '正在连接...';
+            if (typeof renderUpdateProgress === 'function') {
+                renderUpdateProgress({
+                    active: true,
+                    status: 'running',
+                    stage: 'checking',
+                    stage_label: '正在连接更新服务...',
+                    downloaded_bytes: 0,
+                    total_bytes: 0,
+                    percent: null,
+                    speed_bps: 0,
+                    eta_seconds: null
+                });
+            }
             try {
-                const updateHeaders = {'X-QSmith-Launch-ID': window.__serverInstanceId || ''};
+                const updateHeaders = {
+                    'X-QSmith-Launch-ID': window.__serverInstanceId || '',
+                    'X-QSmith-Update-Async': '1'
+                };
                 if (desktopMode) updateHeaders['X-QSmith-Update-Source'] = 'desktop';
                 const res = await fetch('/api/version/apply-update', {
                     method: 'POST',
                     headers: updateHeaders
                 });
                 const data = await res.json();
+                if (res.status === 202 && (data.status === 'started' || data.status === 'running')) {
+                    if (data.progress && typeof renderUpdateProgress === 'function') renderUpdateProgress(data.progress);
+                    if (typeof startUpdateStatusPolling === 'function') startUpdateStatusPolling(desktopMode);
+                    return;
+                }
                 if (!res.ok || data.status !== 'success') throw new Error(data.message || data.detail || '更新失败');
                 showToast(data.message, 'success');
                 if (data.restarting === false) {
+                    if (typeof resetUpdateProgress === 'function') resetUpdateProgress();
                     if (btn) btn.disabled = false;
                     if (text) text.innerText = '一键更新';
                     return;
+                }
+                if (typeof renderUpdateProgress === 'function') {
+                    renderUpdateProgress({
+                        active: false,
+                        status: 'restarting',
+                        stage: 'restarting',
+                        stage_label: '更新包已就绪，正在重启安装...',
+                        percent: 100,
+                        message: data.message || ''
+                    });
                 }
                 if (desktopMode && typeof desktop.notifyUpdateStarted === 'function') {
                     desktop.notifyUpdateStarted();
@@ -3623,9 +3932,18 @@
                     if (text) text.innerText = '一键更新';
                 }
             } catch (err) {
+                if (typeof renderUpdateProgress === 'function') {
+                    renderUpdateProgress({
+                        active: false,
+                        status: 'error',
+                        stage: 'error',
+                        stage_label: '更新失败',
+                        message: err.message
+                    });
+                }
                 showToast(err.message, 'error');
                 if (btn) btn.disabled = false;
-                if (text) text.innerText = '一键更新';
+                if (text) text.innerText = '重试更新';
             }
         };
 

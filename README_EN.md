@@ -25,7 +25,7 @@
 <p align="center">
   <img src="docs/images/hero-showcase.png" alt="QSmith Studio A4 exam builder overview" width="100%">
 </p>
-<p align="center"><sub>Captured from the current UI (application v4.0.1 / Windows desktop host v1.0.0). Demo questions and vector diagrams are original examples; source and downloads never ship with a question bank.</sub></p>
+<p align="center"><sub>Captured from the current UI (application v4.0.2 / Windows desktop host v1.0.0). Demo questions and vector diagrams are original examples; source and downloads never ship with a question bank.</sub></p>
 
 ---
 

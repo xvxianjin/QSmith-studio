@@ -25,7 +25,7 @@
 <p align="center">
   <img src="docs/images/hero-showcase.png" alt="QSmith Studio A4 智能组卷工作台总览" width="100%">
 </p>
-<p align="center"><sub>当前界面实拍（应用版本 4.0.1 / Windows 桌面宿主 1.0.0）。图中题目与示意图均为原创示例，源码与下载包不附带题库数据。</sub></p>
+<p align="center"><sub>当前界面实拍（应用版本 4.0.2 / Windows 桌面宿主 1.0.0）。图中题目与示意图均为原创示例，源码与下载包不附带题库数据。</sub></p>
 
 ---
 

@@ -979,3 +979,190 @@ def test_launch_updater_early_exit_and_spawn_failure_clean_up(tmp_path, monkeypa
     probe = self_update._UpdateLock(plan["updates_dir"] / "update.lock")
     assert probe.acquire()
     probe.release()
+
+
+def test_prepare_update_emits_download_and_stage_progress(tmp_path, monkeypatch):
+    source = _release_tree(tmp_path / "src", "9.0.0", "new")
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as bundle:
+        for path in source.rglob("*"):
+            if path.is_file():
+                bundle.write(path, path.relative_to(source).as_posix())
+    payload = buffer.getvalue()
+    sha_bytes = (hashlib.sha256(payload).hexdigest() + "  x.zip\n").encode()
+    mid = max(1, len(payload) // 2)
+
+    def fake_get(url, **kwargs):
+        if url.endswith(".sha256"):
+            return _FakeResponse(
+                200,
+                url=url,
+                headers={"Content-Length": str(len(sha_bytes))},
+                chunks=[sha_bytes],
+            )
+        return _FakeResponse(
+            200,
+            url=url,
+            headers={"Content-Length": str(len(payload))},
+            chunks=[payload[:mid], payload[mid:]],
+        )
+
+    _install_fake_get(monkeypatch, fake_get)
+    install = tmp_path / "install"
+    (install / "python").mkdir(parents=True)
+    (install / "python" / "python.exe").write_text("old")
+    release = {
+        "tag_name": "v9.0.0",
+        "assets": [
+            {
+                "name": self_update.WINDOWS_ASSET,
+                "size": len(payload),
+                "browser_download_url": f"https://github.com/x/y/{self_update.WINDOWS_ASSET}",
+            },
+            {
+                "name": self_update.WINDOWS_ASSET + ".sha256",
+                "size": len(sha_bytes),
+                "browser_download_url": f"https://github.com/x/y/{self_update.WINDOWS_ASSET}.sha256",
+            },
+        ],
+    }
+    events = []
+    plan = self_update.prepare_update(
+        release,
+        install,
+        tmp_path / "updates",
+        progress_callback=events.append,
+    )
+    self_update.abort_update(plan, install)
+
+    stages = [e["stage"] for e in events]
+    assert stages[0] == "fetching_checksum"
+    assert "downloading" in stages
+    assert "verifying_checksum" in stages
+    assert "extracting" in stages
+    assert stages[-1] == "preparing_updater"
+    assert (
+        stages.index("fetching_checksum")
+        < stages.index("downloading")
+        < stages.index("verifying_checksum")
+        < stages.index("extracting")
+        < stages.index("preparing_updater")
+    )
+    dl_events = [e for e in events if e["stage"] == "downloading"]
+    assert dl_events[0]["downloaded_bytes"] == 0
+    assert dl_events[0]["total_bytes"] == len(payload)
+    assert dl_events[-1]["downloaded_bytes"] == len(payload)
+    assert dl_events[-1]["total_bytes"] == len(payload)
+    assert dl_events[-1]["percent"] == 100.0
+    assert "speed_bps" in dl_events[-1]
+    assert all(e["version"] == "9.0.0" for e in events)
+
+
+def test_apply_update_async_reports_progress_status_and_errors(monkeypatch):
+    import threading
+    import time
+    from qsmith.app.routes import runtime as runtime_routes
+    from qsmith.runtime import update_source
+
+    class FakeResponse:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"tag_name": "v9.9.9"}
+
+    monkeypatch.setattr(runtime_routes, "robust_request_get", lambda *a, **k: FakeResponse())
+    monkeypatch.setattr(
+        update_source,
+        "get_update_source",
+        lambda **k: {"enabled": True, "api_url": "https://example.invalid/releases/latest"},
+    )
+    monkeypatch.setattr(self_update, "update_capability", lambda: {"supported": True, "reason": ""})
+    monkeypatch.setattr(runtime_routes._core, "SERVER_INSTANCE_ID", "inst-async")
+    monkeypatch.setattr(runtime_routes._core.time, "sleep", lambda _s: None)
+    shutdowns = []
+    monkeypatch.setattr(
+        runtime_routes,
+        "shutdown_server",
+        lambda launch_id: shutdowns.append(launch_id),
+    )
+    monkeypatch.setattr(self_update, "launch_updater", lambda plan, **kw: None)
+
+    entered = threading.Event()
+    proceed = threading.Event()
+
+    def fake_prepare_success(release, progress_callback=None):
+        assert progress_callback is not None
+        progress_callback(
+            {
+                "stage": "downloading",
+                "stage_label": "正在下载更新包...",
+                "version": "9.9.9",
+                "downloaded_bytes": 50,
+                "total_bytes": 100,
+                "percent": 50.0,
+                "speed_bps": 2048.0,
+                "eta_seconds": 1,
+            }
+        )
+        entered.set()
+        assert proceed.wait(timeout=5)
+        return {"version": "9.9.9", "staged": "x"}
+
+    try:
+        runtime_routes._set_update_progress(**runtime_routes._default_update_progress())
+        monkeypatch.setattr(self_update, "prepare_update", fake_prepare_success)
+
+        resp = runtime_routes.apply_version_update("inst-async", "desktop", "1")
+        assert resp.status_code == 202
+        body = json.loads(resp.body.decode("utf-8"))
+        assert body["status"] == "started"
+        assert body["active"] is True
+
+        assert entered.wait(timeout=5)
+        mid = runtime_routes.get_update_status()
+        assert mid["active"] is True
+        assert mid["status"] == "running"
+        assert mid["stage"] == "downloading"
+        assert mid["percent"] == 50.0
+        assert mid["speed_bps"] == 2048.0
+        assert mid["downloaded_bytes"] == 50
+        assert mid["total_bytes"] == 100
+        serialized = json.dumps(mid, ensure_ascii=False).lower()
+        assert "http://" not in serialized and "https://" not in serialized
+        assert "c:\\" not in serialized and "d:\\" not in serialized
+
+        proceed.set()
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            cur = runtime_routes.get_update_status()
+            if cur["status"] == "restarting":
+                break
+            time.sleep(0.02)
+        done = runtime_routes.get_update_status()
+        assert done["active"] is False
+        assert done["status"] == "restarting"
+        assert done["percent"] == 100.0
+        assert done["restarting"] is True
+        assert shutdowns == ["inst-async"]
+
+        # Error path surfaces sanitized SelfUpdateError message
+        def fake_prepare_fail(release, progress_callback=None):
+            raise self_update.SelfUpdateError("模拟下载失败")
+
+        runtime_routes._set_update_progress(**runtime_routes._default_update_progress())
+        monkeypatch.setattr(self_update, "prepare_update", fake_prepare_fail)
+        err_resp = runtime_routes.apply_version_update("inst-async", "desktop", "1")
+        assert err_resp.status_code == 202
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            cur = runtime_routes.get_update_status()
+            if cur["status"] == "error":
+                break
+            time.sleep(0.02)
+        failed = runtime_routes.get_update_status()
+        assert failed["active"] is False
+        assert failed["status"] == "error"
+        assert "模拟下载失败" in failed["message"]
+    finally:
+        runtime_routes._set_update_progress(**runtime_routes._default_update_progress())

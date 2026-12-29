@@ -3,7 +3,9 @@
 B10 split: route definitions live here; shared startup/settings/helpers remain
 in :mod:`qsmith.app`.  Importing this module never imports ``main``.
 """
+import inspect
 import sys
+import threading
 
 from fastapi import APIRouter
 
@@ -13,7 +15,60 @@ _core = sys.modules["qsmith.app"]
 
 
 router = APIRouter()
-__all__ = ['external_storage_status', 'api_heartbeat', 'healthz', 'read_index', 'read_favicon', 'read_favicon_svg', 'read_apple_touch_icon', 'get_settings', 'get_provider_models', 'post_provider_models', 'save_settings', 'get_version_info', 'check_version_update', 'shutdown_server']
+__all__ = ['external_storage_status', 'api_heartbeat', 'healthz', 'read_index', 'read_favicon', 'read_favicon_svg', 'read_apple_touch_icon', 'get_settings', 'get_provider_models', 'post_provider_models', 'save_settings', 'get_version_info', 'check_version_update', 'get_update_status', 'apply_version_update', 'shutdown_server']
+
+_UPDATE_PROGRESS_LOCK = threading.Lock()
+
+
+def _default_update_progress() -> dict:
+    return {
+        'active': False,
+        'status': 'idle',
+        'stage': 'idle',
+        'stage_label': '',
+        'version': '',
+        'downloaded_bytes': 0,
+        'total_bytes': 0,
+        'percent': None,
+        'speed_bps': 0.0,
+        'eta_seconds': None,
+        'message': '',
+        'restarting': False,
+        'updated_at': 0.0,
+    }
+
+
+_UPDATE_PROGRESS = _default_update_progress()
+
+
+def _set_update_progress(**fields) -> None:
+    with _UPDATE_PROGRESS_LOCK:
+        _UPDATE_PROGRESS.update(fields)
+        _UPDATE_PROGRESS['updated_at'] = _core.time.time()
+
+
+def _snapshot_update_progress() -> dict:
+    with _UPDATE_PROGRESS_LOCK:
+        snapshot = dict(_UPDATE_PROGRESS)
+    snapshot['server_instance_id'] = _core.SERVER_INSTANCE_ID
+    return snapshot
+
+
+def _call_prepare_update(self_update_mod, release: dict, progress_callback):
+    fn = self_update_mod.prepare_update
+    accepts_callback = False
+    try:
+        sig = inspect.signature(fn)
+        params = list(sig.parameters.values())
+        accepts_callback = (
+            'progress_callback' in sig.parameters
+            or any(p.kind is inspect.Parameter.VAR_KEYWORD for p in params)
+        )
+    except (TypeError, ValueError):
+        accepts_callback = False
+    if accepts_callback:
+        return fn(release, progress_callback=progress_callback)
+    return fn(release)
 
 @router.get('/api/storage/status')
 def external_storage_status():
@@ -503,13 +558,145 @@ def check_version_update():
         result['message'] = f'检查更新超时或失败: {str(e)}'
     return result
 
+def _execute_update_flow(
+    x_qsmith_launch_id: str,
+    source: dict,
+    launch_source: str | None,
+    *,
+    async_shutdown_delay: float = 0.0,
+) -> tuple[int, dict]:
+    from qsmith import __version__
+    from qsmith.runtime import self_update
+
+    def _on_progress(payload: dict) -> None:
+        if not isinstance(payload, dict):
+            return
+        fields = {
+            'active': True,
+            'status': 'running',
+            'message': '',
+            'restarting': False,
+        }
+        for key in (
+            'stage',
+            'stage_label',
+            'version',
+            'downloaded_bytes',
+            'total_bytes',
+            'percent',
+            'speed_bps',
+            'eta_seconds',
+        ):
+            if key in payload:
+                fields[key] = payload[key]
+        _set_update_progress(**fields)
+
+    try:
+        _set_update_progress(
+            active=True,
+            status='running',
+            stage='checking',
+            stage_label='正在获取最新版本信息...',
+            downloaded_bytes=0,
+            total_bytes=0,
+            percent=None,
+            speed_bps=0.0,
+            eta_seconds=None,
+            message='',
+            restarting=False,
+        )
+        headers = {'Accept': 'application/vnd.github.v3+json', 'User-Agent': 'QSmith-Studio-App'}
+        resp = robust_request_get(source['api_url'], headers=headers, timeout=10)
+        resp.raise_for_status()
+        release = resp.json()
+        latest = str(release.get('tag_name', '')).lstrip('vV')
+        if _core.parse_version_tuple(latest) <= _core.parse_version_tuple(__version__):
+            message = '当前已是最新版本。'
+            _set_update_progress(
+                active=False,
+                status='up_to_date',
+                stage='up_to_date',
+                stage_label='当前已是最新版本',
+                version=latest or __version__,
+                percent=100.0,
+                speed_bps=0.0,
+                eta_seconds=0,
+                message=message,
+                restarting=False,
+            )
+            return 200, {'status': 'success', 'message': message, 'restarting': False}
+        plan = _call_prepare_update(self_update, release, _on_progress)
+        _set_update_progress(
+            active=True,
+            status='running',
+            stage='launching',
+            stage_label='正在启动更新程序...',
+            version=plan['version'],
+            percent=100.0,
+            speed_bps=0.0,
+            eta_seconds=0,
+            message='',
+            restarting=False,
+        )
+        self_update.launch_updater(plan, source=launch_source)
+    except self_update.SelfUpdateError as exc:
+        message = f'更新失败：{exc}'
+        _set_update_progress(
+            active=False,
+            status='error',
+            stage='error',
+            stage_label='更新失败',
+            speed_bps=0.0,
+            eta_seconds=None,
+            message=message,
+            restarting=False,
+        )
+        return 502, {'status': 'error', 'message': message}
+    except Exception:
+        message = '更新失败：内部错误，请查看更新日志或稍后重试。'
+        _set_update_progress(
+            active=False,
+            status='error',
+            stage='error',
+            stage_label='更新失败',
+            speed_bps=0.0,
+            eta_seconds=None,
+            message=message,
+            restarting=False,
+        )
+        return 502, {'status': 'error', 'message': message}
+    message = f"新版 {plan['version']} 已下载并校验，QSmith Studio 将关闭并自动完成安装，稍后会自动重新打开。"
+    _set_update_progress(
+        active=False,
+        status='restarting',
+        stage='restarting',
+        stage_label='更新包已就绪，正在重启安装...',
+        version=plan['version'],
+        percent=100.0,
+        speed_bps=0.0,
+        eta_seconds=0,
+        message=message,
+        restarting=True,
+    )
+    if async_shutdown_delay > 0:
+        _core.time.sleep(async_shutdown_delay)
+    shutdown_server(x_qsmith_launch_id)
+    return 200, {'status': 'success', 'restarting': True, 'message': message}
+
+
+@router.get('/api/version/update-status')
+def get_update_status():
+    """Return sanitized in-memory progress for the active or latest update attempt."""
+    return _snapshot_update_progress()
+
+
 @router.post('/api/version/apply-update')
 def apply_version_update(
     x_qsmith_launch_id: str | None = _core.Header(None, alias='X-QSmith-Launch-ID'),
     x_qsmith_update_source: str | None = _core.Header(None, alias='X-QSmith-Update-Source'),
+    x_qsmith_update_async: str | None = _core.Header(None, alias='X-QSmith-Update-Async'),
 ):
     """Download, verify and install the latest Windows release, then restart."""
-    from qsmith import __version__
     from qsmith.runtime import self_update
     from qsmith.runtime.update_source import get_update_source
     if not x_qsmith_launch_id or not _core.secrets.compare_digest(x_qsmith_launch_id, _core.SERVER_INSTANCE_ID):
@@ -520,30 +707,102 @@ def apply_version_update(
     source = get_update_source(default_repo=self_update.default_update_repo())
     if not source['enabled']:
         return _core.JSONResponse(content={'status': 'error', 'message': source['reason']}, status_code=400)
+    requested_source = (x_qsmith_update_source or '').strip().lower()
+    launch_source = (
+        requested_source if requested_source in ('desktop', 'browser') else None
+    )
+    async_mode = isinstance(x_qsmith_update_async, str) and x_qsmith_update_async.strip().lower() in ('1', 'true', 'yes')
+    if not async_mode:
+        status_code, payload = _execute_update_flow(
+            x_qsmith_launch_id,
+            source,
+            launch_source,
+            async_shutdown_delay=0.0,
+        )
+        if status_code != 200:
+            return _core.JSONResponse(content=payload, status_code=status_code)
+        return payload
+
+    with _UPDATE_PROGRESS_LOCK:
+        if _UPDATE_PROGRESS.get('active'):
+            snapshot = dict(_UPDATE_PROGRESS)
+            snapshot['server_instance_id'] = _core.SERVER_INSTANCE_ID
+            return _core.JSONResponse(
+                status_code=202,
+                content={'status': 'running', 'active': True, 'progress': snapshot},
+            )
+        _UPDATE_PROGRESS.update({
+            'active': True,
+            'status': 'running',
+            'stage': 'checking',
+            'stage_label': '正在获取最新版本信息...',
+            'version': '',
+            'downloaded_bytes': 0,
+            'total_bytes': 0,
+            'percent': None,
+            'speed_bps': 0.0,
+            'eta_seconds': None,
+            'message': '',
+            'restarting': False,
+            'updated_at': _core.time.time(),
+        })
+        initial_snapshot = dict(_UPDATE_PROGRESS)
+        initial_snapshot['server_instance_id'] = _core.SERVER_INSTANCE_ID
+
+    def _run_update_worker() -> None:
+        try:
+            _execute_update_flow(
+                x_qsmith_launch_id,
+                source,
+                launch_source,
+                async_shutdown_delay=0.9,
+            )
+        except Exception:
+            _set_update_progress(
+                active=False,
+                status='error',
+                stage='error',
+                stage_label='更新失败',
+                speed_bps=0.0,
+                eta_seconds=None,
+                message='更新失败：内部错误，请查看更新日志或稍后重试。',
+                restarting=False,
+            )
+        finally:
+            with _UPDATE_PROGRESS_LOCK:
+                if _UPDATE_PROGRESS.get('status') == 'running':
+                    _UPDATE_PROGRESS['active'] = False
+                    _UPDATE_PROGRESS['status'] = 'error'
+                    _UPDATE_PROGRESS['stage'] = 'error'
+                    _UPDATE_PROGRESS['stage_label'] = '更新失败'
+                    _UPDATE_PROGRESS['updated_at'] = _core.time.time()
+
+    worker = _core.threading.Thread(
+        target=_run_update_worker,
+        name='qsmith-self-update',
+        daemon=True,
+    )
     try:
-        headers = {'Accept': 'application/vnd.github.v3+json', 'User-Agent': 'QSmith-Studio-App'}
-        resp = robust_request_get(source['api_url'], headers=headers, timeout=10)
-        resp.raise_for_status()
-        release = resp.json()
-        latest = str(release.get('tag_name', '')).lstrip('vV')
-        if _core.parse_version_tuple(latest) <= _core.parse_version_tuple(__version__):
-            return {'status': 'success', 'message': '当前已是最新版本。', 'restarting': False}
-        plan = self_update.prepare_update(release)
-        requested_source = (x_qsmith_update_source or '').strip().lower()
-        launch_source = (
-            requested_source if requested_source in ('desktop', 'browser') else None
-        )
-        self_update.launch_updater(plan, source=launch_source)
-    except self_update.SelfUpdateError as exc:
-        return _core.JSONResponse(content={'status': 'error', 'message': f'更新失败：{exc}'}, status_code=502)
+        worker.start()
     except Exception:
-        return _core.JSONResponse(
-            content={'status': 'error', 'message': '更新失败：内部错误，请查看更新日志或稍后重试。'},
-            status_code=502,
+        _set_update_progress(
+            active=False,
+            status='error',
+            stage='error',
+            stage_label='更新失败',
+            speed_bps=0.0,
+            eta_seconds=None,
+            message='无法启动后台更新任务，请稍后重试。',
+            restarting=False,
         )
-    shutdown_server(x_qsmith_launch_id)
-    return {'status': 'success', 'restarting': True,
-            'message': f"新版 {plan['version']} 已下载并校验，QSmith Studio 将关闭并自动完成安装，稍后会自动重新打开。"}
+        return _core.JSONResponse(
+            status_code=500,
+            content={'status': 'error', 'message': '无法启动后台更新任务，请稍后重试。'},
+        )
+    return _core.JSONResponse(
+        status_code=202,
+        content={'status': 'started', 'active': True, 'progress': initial_snapshot},
+    )
 
 @router.post('/api/shutdown')
 def shutdown_server(

@@ -3371,3 +3371,26 @@ def test_select_focus_preserves_single_chevron_background():
     block = dark_chevron.group(1)
     assert "width='12'" in block and "height='8'" in block
     assert "background-repeat: no-repeat;" in block
+
+
+def test_update_modal_progress_panel_and_status_polling():
+    index_source = _read(INDEX_PATH)
+    api_source = _read(STATIC_JS_DIR / "api.js")
+    ink_css = _read(PROJECT_ROOT / "static" / "css" / "ink.css")
+
+    for dom_id in (
+        "updateProgressPanel",
+        "updateProgressBar",
+        "updateProgressPercent",
+        "updateProgressBytes",
+        "updateProgressSpeed",
+        "updateProgressTrack",
+    ):
+        assert f'id="{dom_id}"' in index_source
+
+    assert "X-QSmith-Update-Async" in api_source
+    assert "/api/version/update-status" in api_source
+    assert "function formatUpdateSpeed(" in api_source
+    assert "function formatUpdateEta(" in api_source
+    assert ".update-progress-panel" in ink_css
+    assert ".update-progress-fill.is-indeterminate" in ink_css
