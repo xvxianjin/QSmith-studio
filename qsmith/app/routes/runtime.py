@@ -48,7 +48,7 @@ def read_index():
             mtime = int(_core.os.path.getmtime(js_path)) if _core.os.path.exists(js_path) else 0
             html_content = html_content.replace(f'/static/js/{js}?v=1.0.1', f'/static/js/{js}?v={mtime}')
             html_content = html_content.replace(f'src="/static/js/{js}"', f'src="/static/js/{js}?v={mtime}"')
-        for css in ('tailwind.css', 'app.css', 'teaching-search.css'):
+        for css in ('tailwind.css', 'app.css', 'teaching-search.css', 'ink.css'):
             css_path = str(_core.STATIC_CSS_DIR / css)
             css_mtime = int(_core.os.path.getmtime(css_path)) if _core.os.path.exists(css_path) else 0
             html_content = html_content.replace(f'/static/css/{css}', f'/static/css/{css}?v={css_mtime}')
@@ -483,13 +483,16 @@ def check_version_update():
             has_update = latest_tuple > current_tuple
             assets_map = {}
             for asset in data.get('assets', []):
-                name = asset.get('name', '')
+                name = str(asset.get('name', '') or '')
+                lower_name = name.lower()
+                if not lower_name.endswith('.zip'):
+                    continue
                 download_url = asset.get('browser_download_url', '')
                 size_mb = round(asset.get('size', 0) / (1024 * 1024), 1)
                 download_count = asset.get('download_count', 0)
-                if 'macOS' in name or 'mac' in name.lower() or 'darwin' in name.lower():
+                if 'macOS' in name or 'mac' in lower_name or 'darwin' in lower_name:
                     assets_map['macOS'] = {'name': name, 'url': download_url, 'size_mb': size_mb, 'downloads': download_count}
-                elif 'Windows' in name or 'win' in name.lower():
+                elif 'Windows' in name or 'win' in lower_name:
                     assets_map['Windows'] = {'name': name, 'url': download_url, 'size_mb': size_mb, 'downloads': download_count}
             result.update({'latest_version': latest_tag, 'has_update': has_update, 'release_title': data.get('name', '') or latest_tag, 'release_body': data.get('body', ''), 'release_url': data.get('html_url', result['release_url']), 'published_at': data.get('published_at', ''), 'assets': assets_map})
         else:

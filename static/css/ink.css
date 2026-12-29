@@ -1145,3 +1145,797 @@ body .ui-modal .ui-modal-title { font: 650 19px/1.4 var(--studio-display); }
         animation-duration: .01ms !important;
     }
 }
+
+/* ==========================================================================
+   QSmith UI Refinement: Help Tips, Settings Modal & Import Center
+   ========================================================================== */
+
+.ui-help-tip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border: 1px solid var(--ui-line-strong);
+    border-radius: 50%;
+    background: transparent;
+    color: var(--ui-tx3);
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1;
+    cursor: help;
+    transition: color .15s ease, border-color .15s ease, background-color .15s ease;
+}
+.ui-help-tip:hover,
+.ui-help-tip:focus-visible {
+    color: var(--ui-ac-tx);
+    border-color: var(--ui-ac-border);
+    background-color: var(--ui-ac-soft);
+}
+
+/* Settings Modal: airy single-column grouped layout (Linear / macOS inspired) */
+#settingsModal > .glass-modal {
+    max-width: 980px;
+    width: calc(100% - 32px);
+}
+#settingsModal #settingsModalTitle {
+    font-size: 18px;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+}
+#settingsModal #settingsScrollableBody {
+    padding: 24px 28px;
+}
+#settingsModal .settings-api-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    width: 100%;
+}
+#settingsModal .settings-section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+#settingsModal .settings-section-head {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+}
+#settingsModal .settings-section-head h4 {
+    margin: 0;
+    color: var(--ui-tx);
+    font-size: 15px;
+    font-weight: 650;
+    line-height: 1.4;
+}
+#settingsModal .settings-group {
+    border: 1px solid var(--ui-line);
+    border-radius: 12px;
+    background: var(--ui-sub);
+    overflow: hidden;
+}
+#settingsModal .settings-row,
+#settingsModal .settings-model-row {
+    padding: 10px 14px;
+    transition: background-color .14s ease;
+}
+#settingsModal .settings-row + .settings-row,
+#settingsModal .settings-model-row + .settings-model-row {
+    border-top: 1px solid var(--ui-line-soft);
+}
+#settingsModal .settings-row:not(.settings-row-stacked),
+#settingsModal .settings-row-main {
+    display: grid;
+    grid-template-columns: 156px minmax(0, 1fr);
+    align-items: center;
+    gap: 14px;
+}
+#settingsModal .settings-model-row:not(.settings-row-stacked),
+#settingsModal .settings-model-row > .settings-row-main {
+    display: grid;
+    grid-template-columns: 88px minmax(0, 1fr);
+    align-items: center;
+    gap: 14px;
+}
+#settingsModal .settings-row-stacked {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+#settingsModal .settings-row-label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+#settingsModal .settings-row-label label,
+#settingsModal .settings-model-label {
+    margin: 0;
+    color: var(--ui-tx);
+    font-size: 14px;
+    font-weight: 550;
+    line-height: 1.35;
+    white-space: nowrap;
+}
+#settingsModal .settings-status-dot {
+    flex: none;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--ui-line-strong);
+    transition: background-color .18s ease, box-shadow .18s ease;
+}
+#settingsModal .settings-status-dot.is-configured {
+    background: var(--ui-ac);
+    box-shadow: 0 0 0 3px var(--ui-ac-soft);
+}
+#settingsModal .settings-row-tag,
+#importWorkspaceSection .settings-row-tag {
+    display: inline-flex;
+    align-items: center;
+    flex: none;
+    padding: 1px 6px;
+    border-radius: 5px;
+    background: var(--ui-hover);
+    color: var(--ui-tx3);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.45;
+    white-space: nowrap;
+}
+#settingsModal .settings-row-control {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+#settingsModal .settings-row-pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    min-width: 0;
+}
+#settingsModal .settings-ext-link {
+    flex: none;
+    color: var(--ui-tx3);
+    font-size: 13px;
+    font-weight: 500;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: color .14s ease;
+}
+#settingsModal .settings-ext-link:hover {
+    color: var(--ui-ac-tx);
+    text-decoration: underline;
+}
+#settingsModal .settings-subrow {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px 10px;
+    padding-left: 170px;
+}
+#settingsModal .settings-subrow-model {
+    padding-left: 102px;
+}
+#settingsModal .settings-subrow-label {
+    color: var(--ui-tx2);
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;
+}
+#settingsModal .settings-quality-select {
+    width: auto;
+    min-width: 156px;
+    height: 34px;
+    min-height: 34px;
+}
+#settingsModal .settings-inline-check,
+#importWorkspaceSection .import-inline-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--ui-tx2);
+    font-size: 13.5px;
+    font-weight: 500;
+    cursor: pointer;
+    user-select: none;
+}
+#settingsModal .settings-inline-check input[type="checkbox"],
+#importWorkspaceSection .import-inline-check input[type="checkbox"] {
+    width: 15px;
+    height: 15px;
+    accent-color: var(--ui-ac);
+    color-scheme: light;
+    cursor: pointer;
+    margin: 0;
+    flex: none;
+}
+.dark #settingsModal .settings-inline-check input[type="checkbox"],
+.dark #importWorkspaceSection .import-inline-check input[type="checkbox"],
+[data-theme="dark"] #settingsModal .settings-inline-check input[type="checkbox"],
+[data-theme="dark"] #importWorkspaceSection .import-inline-check input[type="checkbox"] {
+    color-scheme: dark;
+}
+#settingsModal .settings-model-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+#settingsModal #settings-tab-api select[id$="ModelProvider"] {
+    width: 124px;
+    flex: 0 0 124px;
+}
+#settingsModal #settings-tab-api div[id$="ModelValueContainer"] {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+#settingsModal .settings-reasoning-select,
+#settingsModal select[id$="_reasoning_select"] {
+    width: 104px;
+    flex: 0 0 104px;
+}
+#settingsModal .settings-model-refresh-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 var(--ui-ctrl-h);
+    width: var(--ui-ctrl-h);
+    height: var(--ui-ctrl-h);
+    border: 1px solid var(--ui-line);
+    border-radius: var(--ui-r-sm);
+    background-color: var(--ui-panel);
+    color: var(--ui-tx2);
+    font-size: 13px;
+    cursor: pointer;
+    transition: color .14s ease, border-color .14s ease, background-color .14s ease;
+}
+#settingsModal .settings-model-refresh-btn:hover {
+    color: var(--ui-ac-tx);
+    border-color: var(--ui-ac-border);
+    background-color: var(--ui-ac-soft);
+}
+#settingsModal input.glass-input,
+#settingsModal .glass-select {
+    height: 38px;
+    min-height: 38px;
+    font-size: 14px;
+    background-color: var(--ui-panel);
+    border-color: var(--ui-line);
+    color: var(--ui-tx);
+}
+#settingsModal .settings-disclosure,
+#importWorkspaceSection .settings-disclosure {
+    border: 1px solid var(--ui-line);
+    border-radius: 12px;
+    background: var(--ui-sub);
+    overflow: hidden;
+}
+#settingsModal .settings-disclosure > summary,
+#importWorkspaceSection .settings-disclosure > summary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 42px;
+    padding: 0 14px;
+    list-style: none;
+    cursor: pointer;
+    color: var(--ui-tx);
+    font-size: 14px;
+    font-weight: 550;
+    user-select: none;
+    transition: background-color .14s ease;
+}
+#settingsModal .settings-disclosure > summary::-webkit-details-marker,
+#importWorkspaceSection .settings-disclosure > summary::-webkit-details-marker {
+    display: none;
+}
+#settingsModal .settings-disclosure > summary::before,
+#importWorkspaceSection .settings-disclosure > summary::before {
+    content: "";
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-right: 1.7px solid var(--ui-tx3);
+    border-bottom: 1.7px solid var(--ui-tx3);
+    transform: rotate(-45deg);
+    transition: transform .16s ease, border-color .16s ease;
+    margin-right: 2px;
+}
+#settingsModal .settings-disclosure[open] > summary::before,
+#importWorkspaceSection .settings-disclosure[open] > summary::before {
+    transform: rotate(45deg);
+    border-color: var(--ui-tx);
+}
+#settingsModal .settings-disclosure > summary:hover,
+#importWorkspaceSection .settings-disclosure > summary:hover {
+    background-color: var(--ui-hover);
+}
+#settingsModal .settings-disclosure-title,
+#importWorkspaceSection .settings-disclosure-title {
+    color: var(--ui-tx);
+    font-size: 14px;
+    font-weight: 550;
+}
+#settingsModal .settings-disclosure > summary > .settings-row-tag,
+#importWorkspaceSection .settings-disclosure > summary > .settings-row-tag {
+    margin-left: auto;
+}
+#settingsModal .settings-disclosure-body,
+#importWorkspaceSection .settings-disclosure-body {
+    padding: 12px 14px 14px;
+    border-top: 1px solid var(--ui-line-soft);
+    background: var(--ui-panel);
+}
+#settingsModal .settings-disclosure-body > .settings-group {
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+}
+#settingsModal .settings-disclosure-body > .settings-group > .settings-row {
+    padding-inline: 2px;
+}
+#settingsModal .settings-limit-label {
+    display: block;
+    color: var(--ui-tx2);
+    font-size: 13px;
+    font-weight: 500;
+}
+#settingsModal .settings-limit-unit {
+    color: var(--ui-tx3);
+    font-size: 13px;
+}
+#settingsModal .settings-advanced-divider {
+    border-top: 1px solid var(--ui-line-soft);
+    padding-top: 14px;
+}
+#settingsModal .settings-subheading {
+    margin: 0;
+    color: var(--ui-tx);
+    font-size: 14px;
+    font-weight: 600;
+}
+#settingsModal .settings-doc-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    color: var(--ui-tx2);
+    font-size: 13px;
+    line-height: 1.65;
+}
+#settingsModal .settings-doc-list code {
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: var(--ui-sub);
+    border: 1px solid var(--ui-line-soft);
+    color: var(--ui-tx);
+    font-size: 12.5px;
+}
+#settingsModal .settings-modal-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 24px;
+    background: var(--ui-panel);
+    border-top: 1px solid var(--ui-line);
+}
+#settingsModal .settings-footer-note {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--ui-tx3);
+    font-size: 13px;
+}
+#settingsModal .settings-footer-note code {
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: var(--ui-sub);
+    color: var(--ui-tx2);
+    font-size: 12.5px;
+}
+#settingsModal #settings-tab-about p,
+#settingsModal #settings-tab-transfer .mb-transfer-import-help {
+    font-size: 14px;
+    line-height: 1.6;
+}
+#settingsModal #settings-tab-transfer .mb-transfer-import-note {
+    font-size: 13px;
+    color: var(--ui-tx3);
+}
+
+/* Import Center: calm single-line stepper + clean progressive left pane */
+@media (min-width: 769px) {
+    #importWorkspaceSection #importWorkspaceSteps li {
+        min-height: 36px;
+        padding: 4px 12px;
+        gap: 8px;
+    }
+    #importWorkspaceSection #importWorkspaceSteps li small {
+        display: none;
+    }
+    #importWorkspaceSection #importWorkspaceSteps li > span {
+        width: 22px;
+        height: 22px;
+        font-size: 12px;
+        font-weight: 600;
+    }
+    #importWorkspaceSection #importWorkspaceSteps li strong {
+        font-size: 14px;
+        font-weight: 550;
+    }
+    #importWorkspaceSection #importWorkspaceSteps li.is-current strong {
+        font-weight: 650;
+    }
+    #importWorkspaceSection #importInputPane.import-source-pane {
+        width: 40%;
+        min-width: 340px;
+        max-width: 456px;
+        gap: 16px;
+    }
+    #importWorkspaceSection #importReviewPane.import-result-pane {
+        flex: 1 1 auto;
+        width: auto;
+        min-width: 0;
+    }
+}
+#importWorkspaceSection .import-primary-dropzone {
+    min-height: 124px;
+    padding: 20px 16px;
+    border: 1.5px dashed var(--ui-ac-border);
+    border-radius: 12px;
+    background: var(--ui-ac-soft);
+    color: var(--ui-tx);
+    gap: 8px;
+    text-align: center;
+}
+#importWorkspaceSection .import-primary-dropzone:hover {
+    border-color: var(--ui-ac);
+    box-shadow: inset 0 0 0 1px var(--ui-ac-border);
+}
+#importWorkspaceSection .import-primary-dropzone #texFileIcon {
+    color: var(--ui-ac);
+    font-size: 24px;
+}
+#importWorkspaceSection .import-dropzone-title {
+    color: var(--ui-tx);
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.4;
+    word-break: break-word;
+}
+#importWorkspaceSection .import-format-chips {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+    margin-top: 2px;
+}
+#importWorkspaceSection .import-format-chips span {
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--ui-panel);
+    border: 1px solid var(--ui-line);
+    color: var(--ui-tx2);
+    font-size: 12px;
+    font-weight: 500;
+}
+#importWorkspaceSection .import-secondary-dropzone {
+    padding: 14px;
+    border: 1.5px dashed var(--ui-line-strong);
+    border-radius: 11px;
+    background: var(--ui-sub);
+    color: var(--ui-tx2);
+    text-align: center;
+}
+#importWorkspaceSection .import-secondary-dropzone:hover {
+    border-color: var(--ui-ac);
+    background: var(--ui-ac-soft);
+}
+#importWorkspaceSection .import-images-hint {
+    color: var(--ui-tx3);
+    font-size: 12.5px;
+    margin-top: 3px;
+}
+#importWorkspaceSection .import-field-label {
+    color: var(--ui-tx);
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.4;
+    margin: 0;
+}
+#importWorkspaceSection .import-inline-label {
+    color: var(--ui-tx2);
+    font-size: 13.5px;
+    font-weight: 500;
+    white-space: nowrap;
+}
+#importWorkspaceSection .import-page-range-input {
+    width: 112px;
+    height: 34px;
+    min-height: 34px;
+    padding-inline: 8px;
+    background-color: var(--ui-panel);
+}
+#importWorkspaceSection #pdfPageRangeContainer.import-pdf-panel {
+    padding: 14px;
+    border: 1px solid var(--ui-line);
+    border-radius: 12px;
+    background: var(--ui-sub);
+}
+#importWorkspaceSection .import-strategy-segmented {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+    padding: 4px;
+    border-radius: 10px;
+    background: var(--ui-bg);
+    border: 1px solid var(--ui-line);
+}
+#importWorkspaceSection .import-strategy-pill {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    min-height: 36px;
+    padding: 0 8px;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    color: var(--ui-tx2);
+    font-size: 13.5px;
+    font-weight: 500;
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+    transition: background-color .15s ease, color .15s ease, border-color .15s ease, box-shadow .15s ease;
+}
+#importWorkspaceSection .import-strategy-pill input[type="radio"] {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+    pointer-events: none;
+}
+#importWorkspaceSection .import-strategy-pill:hover {
+    color: var(--ui-tx);
+}
+#importWorkspaceSection .import-strategy-pill:has(input:checked) {
+    background: var(--ui-panel);
+    border-color: var(--ui-line-strong);
+    color: var(--ui-tx);
+    font-weight: 650;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.14);
+}
+#importWorkspaceSection .import-strategy-pill:has(input:focus-visible) {
+    outline: 2px solid var(--ui-ac);
+    outline-offset: 1px;
+}
+#importWorkspaceSection .import-rec-badge {
+    font-style: normal;
+    padding: 0 5px;
+    border-radius: 4px;
+    background: var(--ui-ac-soft);
+    color: var(--ui-ac-tx);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.5;
+}
+#importWorkspaceSection .import-strategy-brief {
+    margin: 0;
+    color: var(--ui-tx2);
+    font-size: 13px;
+    line-height: 1.5;
+}
+#importWorkspaceSection .import-advanced-details {
+    border: 1px solid var(--ui-line);
+    border-radius: 10px;
+    background: var(--ui-panel);
+    padding: 0;
+}
+#importWorkspaceSection .import-advanced-summary {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px;
+    min-height: 38px;
+    padding: 0 12px;
+    list-style: none;
+    cursor: pointer;
+    font-size: 13.5px;
+    color: var(--ui-tx);
+    user-select: none;
+}
+#importWorkspaceSection .import-advanced-summary::before {
+    content: "";
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-right: 1.7px solid var(--ui-tx3);
+    border-bottom: 1.7px solid var(--ui-tx3);
+    transform: rotate(-45deg);
+    transition: transform .16s ease, border-color .16s ease;
+    margin-right: 2px;
+}
+#importWorkspaceSection .import-advanced-details[open] > .import-advanced-summary::before {
+    transform: rotate(45deg);
+    border-color: var(--ui-tx);
+}
+#importWorkspaceSection .import-advanced-summary::-webkit-details-marker {
+    display: none;
+}
+#importWorkspaceSection .import-advanced-summary-title {
+    font-weight: 600;
+    color: var(--ui-tx);
+    white-space: nowrap;
+}
+#importWorkspaceSection .import-advanced-summary-hint {
+    margin-left: auto;
+    color: var(--ui-tx3);
+    font-size: 12px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+#importWorkspaceSection #importPlaceholder .ui-state-description {
+    max-width: none;
+    white-space: nowrap;
+}
+#importWorkspaceSection .import-advanced-body {
+    padding: 0 12px 12px;
+    border-top: 1px solid var(--ui-line-soft);
+}
+#importWorkspaceSection .import-advanced-body .glass-select {
+    height: 36px;
+    min-height: 36px;
+    background-color: var(--ui-panel);
+    color: var(--ui-tx);
+}
+#importWorkspaceSection .import-toggle-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+#importWorkspaceSection .import-toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: 44px;
+    padding: 8px 12px;
+    border: 1px solid var(--ui-line);
+    border-radius: 11px;
+    background: var(--ui-sub);
+}
+#importWorkspaceSection .import-toggle-row.hidden {
+    display: none;
+}
+#importWorkspaceSection .import-secondary-tools {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-top: 4px;
+}
+#importWorkspaceSection .import-answer-section {
+    margin-top: 8px;
+    padding: 12px;
+    border: 1px solid var(--ui-line);
+    border-radius: 11px;
+    background: var(--ui-sub);
+}
+#importWorkspaceSection .import-answer-title {
+    color: var(--ui-tx);
+    font-size: 13.5px;
+    font-weight: 600;
+}
+#importWorkspaceSection .import-answer-dropzone {
+    margin-top: 8px;
+    border-color: var(--ui-line-strong);
+    background: var(--ui-panel);
+}
+#importWorkspaceSection .import-answer-dropzone-copy strong {
+    font-size: 13.5px;
+    font-weight: 500;
+    color: var(--ui-tx);
+}
+#importWorkspaceSection .import-answer-status {
+    font-size: 12.5px;
+    color: var(--ui-tx3);
+}
+#importWorkspaceSection #importInputPane .import-primary-actions {
+    margin: 0 -20px -20px;
+    padding: 12px 20px 14px;
+    background: var(--ui-panel);
+    border-top: 1px solid var(--ui-line);
+}
+#importWorkspaceSection #importReviewPane .cr-actions {
+    font-size: 13.5px;
+}
+#importWorkspaceSection #importReviewPane .cr-actions #selectedCountBadge {
+    background: var(--ui-sub);
+    color: var(--ui-tx2);
+}
+#importWorkspaceSection #importReviewPane .cr-more > div > :is(a, button, label) {
+    background: var(--ui-panel);
+    border-color: var(--ui-line);
+    color: var(--ui-tx2);
+}
+#importWorkspaceSection #importReviewPane #classifyAllParsedBtn {
+    background: var(--ui-ac-soft);
+    border-color: var(--ui-ac-border);
+    color: var(--ui-ac-tx);
+}
+#importWorkspaceSection #importReviewPane #saveAllParsedBtn {
+    background: var(--ui-ac);
+    border-color: var(--ui-ac);
+    color: var(--ui-ac-fg);
+}
+#importWorkspaceSection #importLogsConsole {
+    background: var(--ui-sub);
+    border-color: var(--ui-line);
+    color: var(--ui-tx2);
+}
+
+@media (max-width: 768px) {
+    #settingsModal #settingsScrollableBody {
+        padding: 16px;
+    }
+    #settingsModal .settings-row:not(.settings-row-stacked),
+    #settingsModal .settings-row-main,
+    #settingsModal .settings-model-row:not(.settings-row-stacked),
+    #settingsModal .settings-model-row > .settings-row-main {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 8px;
+    }
+    #settingsModal .settings-subrow,
+    #settingsModal .settings-subrow-model {
+        padding-left: 0;
+    }
+    #settingsModal .settings-row-pair {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    #settingsModal .settings-model-controls {
+        flex-wrap: wrap;
+    }
+    #settingsModal #settings-tab-api select[id$="ModelProvider"] {
+        width: 100%;
+        flex: 1 1 100%;
+    }
+    #settingsModal #settings-tab-api div[id$="ModelValueContainer"] {
+        flex: 1 1 100%;
+    }
+    #settingsModal .settings-reasoning-select,
+    #settingsModal select[id$="_reasoning_select"] {
+        width: 100px;
+        flex: 0 0 100px;
+    }
+    #settingsModal .settings-modal-footer {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
+        padding: 12px 16px;
+    }
+    #settingsModal .settings-modal-footer > div {
+        display: flex;
+        justify-content: flex-end;
+    }
+    #settingsModal input.glass-input,
+    #settingsModal .glass-select {
+        height: 44px;
+        min-height: 44px;
+        font-size: 16px;
+    }
+    #importWorkspaceSection .import-strategy-pill {
+        min-height: 40px;
+        font-size: 13px;
+        padding-inline: 4px;
+    }
+    #importWorkspaceSection #importInputPane .import-primary-actions {
+        margin: 0 -12px -12px;
+        padding: 10px 12px 12px;
+    }
+}

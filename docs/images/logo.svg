@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80" viewBox="0 0 40 40" role="img" aria-label="QSmith Studio">
+  <rect width="40" height="40" rx="10" fill="#103932"/>
+  <g transform="translate(5 5) scale(0.75)">
+    <path fill="#94efd0" d="M19 2a17 17 0 1 0 0 34h18L22 21h-8l9 9A11.6 11.6 0 1 1 30 21l5 5A17 17 0 0 0 19 2Z"/>
+    <path fill="#ffffff" d="M14 21h9l14 15h-9Z"/>
+  </g>
+</svg>

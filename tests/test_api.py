@@ -1269,6 +1269,71 @@ def test_version_and_update_check_api(client, monkeypatch):
         assert request.call_args.args[0] == "https://api.github.com/repos/example/physics-bank/releases/latest"
 
 
+def test_check_update_ignores_sha256_sidecar_assets(client, monkeypatch):
+    monkeypatch.setenv("QSMITH_UPDATE_REPO", "example/physics-bank")
+    mock_resp = MagicMock()
+    mock_resp.status_code = 200
+    mock_resp.json.return_value = {
+        "tag_name": "v4.0.0",
+        "name": "QSmith Studio v4.0.0",
+        "body": "Release notes",
+        "html_url": "https://github.com/example/physics-bank/releases/tag/v4.0.0",
+        "published_at": "2026-12-29T01:33:33Z",
+        "assets": [
+            {
+                "name": "QSmith-Studio-macOS.zip",
+                "size": 4220125,
+                "download_count": 10,
+                "browser_download_url": "https://example.com/QSmith-Studio-macOS.zip",
+            },
+            {
+                "name": "QSmith-Studio-macOS.zip.sha256",
+                "size": 90,
+                "download_count": 1,
+                "browser_download_url": "https://example.com/QSmith-Studio-macOS.zip.sha256",
+            },
+            {
+                "name": "QSmith-Studio-Windows-x64.zip",
+                "size": 57089355,
+                "download_count": 20,
+                "browser_download_url": "https://example.com/QSmith-Studio-Windows-x64.zip",
+            },
+            {
+                "name": "QSmith-Studio-Windows-x64.zip.sha256",
+                "size": 96,
+                "download_count": 1,
+                "browser_download_url": "https://example.com/QSmith-Studio-Windows-x64.zip.sha256",
+            },
+        ],
+    }
+
+    with patch("qsmith.ai.ai_http.requests.get", return_value=mock_resp):
+        res = client.get("/api/version/check-update")
+    assert res.status_code == 200
+    data = res.json()
+    assert data["assets"]["macOS"]["name"] == "QSmith-Studio-macOS.zip"
+    assert data["assets"]["macOS"]["url"] == "https://example.com/QSmith-Studio-macOS.zip"
+    assert data["assets"]["macOS"]["size_mb"] == 4.0
+    assert data["assets"]["Windows"]["name"] == "QSmith-Studio-Windows-x64.zip"
+    assert data["assets"]["Windows"]["url"] == "https://example.com/QSmith-Studio-Windows-x64.zip"
+    assert data["assets"]["Windows"]["size_mb"] == 54.4
+
+
+def test_dark_disabled_primary_button_keeps_readable_color():
+    from qsmith.paths import PROJECT_ROOT
+
+    css = (PROJECT_ROOT / "static" / "css" / "app.css").read_text(encoding="utf-8")
+    base_rule = '.dark .glass-btn-primary,[data-theme="dark"] .glass-btn-primary { color:var(--ui-ac-fg); }'
+    disabled_selector = ".dark .glass-btn-primary:disabled"
+    base_pos = css.find(base_rule)
+    disabled_pos = css.find(disabled_selector)
+    assert base_pos != -1
+    assert disabled_pos > base_pos
+    rule_end = css.find("}", disabled_pos)
+    assert rule_end != -1
+    assert "color:var(--ui-tx3);" in css[disabled_pos:rule_end]
+
+
 @pytest.mark.parametrize("configured", [None, "", "https://invalid.example/private?token=secret"])
 def test_unconfigured_fork_update_never_calls_network(client, monkeypatch, configured):
     if configured is None:

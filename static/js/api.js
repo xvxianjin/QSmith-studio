@@ -1550,6 +1550,19 @@
                 || provider === 'zhongzhan_claude' || provider === 'magpie';
         }
 
+        function syncSettingsProviderChrome() {
+            if (typeof document.querySelectorAll !== 'function') return;
+            const configured = new Set(configuredProviderCodes());
+            const mineruInput = document.getElementById('settingsMineruToken');
+            if (mineruInput && String(mineruInput.value || '').trim()) {
+                configured.add('mineru');
+            }
+            document.querySelectorAll('[data-provider-dot]').forEach(dot => {
+                const code = dot.getAttribute('data-provider-dot');
+                dot.classList.toggle('is-configured', Boolean(code && configured.has(code)));
+            });
+        }
+
         function applyProviderCredentialSettings(settings) {
             const values = {
                 settingsDeepseekKey: settings.deepseek_key,
@@ -1565,6 +1578,18 @@
                 const input = document.getElementById(inputId);
                 if (input) input.value = value || '';
             });
+            const gateways = document.getElementById('settingsCustomGateways');
+            if (gateways) {
+                const hasCustom = [
+                    'settingsZhongzhanGptKey',
+                    'settingsZhongzhanGptBaseUrl',
+                    'settingsZhongzhanClaudeKey',
+                    'settingsZhongzhanClaudeBaseUrl',
+                    'settingsMagpieBaseUrl'
+                ].some(id => String(values[id] || '').trim() !== '');
+                gateways.open = hasCustom;
+            }
+            syncSettingsProviderChrome();
         }
 
         // 辅助解析解析 "PROVIDER/model" 前缀
@@ -1590,7 +1615,7 @@
             const selectId = `settings_${typeKey}_model_select`;
             if (!provider) {
                 container.innerHTML = `
-                    <select id="${selectId}" class="glass-select settings-select w-full px-2.5 py-1.5 rounded-lg text-xs" disabled>
+                    <select id="${selectId}" class="glass-select ui-select settings-select w-full text-sm" disabled>
                         <option value="">请先填写 API Key 或 Base URL</option>
                     </select>
                 `;
@@ -1628,7 +1653,7 @@
                 }).join('')
                 : '<option value="" selected>暂无可选模型</option>';
             const reasoningHtml = modelUsesReasoningEffort(provider) ? `
-                <select id="settings_${typeKey}_reasoning_select" class="glass-select settings-select w-[82px] shrink-0 px-2 py-1.5 rounded-lg text-xs" aria-label="选择推理强度" title="选择模型的推理强度">
+                <select id="settings_${typeKey}_reasoning_select" class="glass-select ui-select settings-select settings-reasoning-select shrink-0 text-sm" aria-label="选择推理强度" title="选择模型的推理强度">
                     <option value="default" ${reasoningEffort === 'default' ? 'selected' : ''}>默认强度</option>
                     <option value="low" ${reasoningEffort === 'low' ? 'selected' : ''}>low</option>
                     <option value="medium" ${reasoningEffort === 'medium' ? 'selected' : ''}>medium</option>
@@ -1641,13 +1666,13 @@
 
             container.innerHTML = `
                 <div class="flex items-center gap-1.5 min-w-0">
-                    <select id="${selectId}" class="glass-select settings-select flex-1 px-2.5 py-1.5 rounded-lg text-xs min-w-0" aria-label="${QSmithSafe.escapeAttribute(providerLabel + ' 模型')}" ${models.length ? '' : 'disabled'}>
+                    <select id="${selectId}" class="glass-select ui-select settings-select flex-1 min-w-0 text-sm" aria-label="${QSmithSafe.escapeAttribute(providerLabel + ' 模型')}" ${models.length ? '' : 'disabled'}>
                         ${optionsHtml}
                     </select>
                     ${reasoningHtml}
                     <button type="button" onclick="refreshProviderModels('${typeKey}', '${provider}')"
-                            class="h-7 w-7 rounded-lg border border-slate-200 hover:border-brand-500 hover:text-brand-600 flex items-center justify-center text-xs transition-colors shrink-0 bg-white" title="重新读取模型列表" aria-label="重新读取模型列表">
-                        <i class="fa-solid fa-rotate-right"></i>
+                            class="settings-model-refresh-btn shrink-0" title="重新读取模型列表" aria-label="重新读取模型列表">
+                        <i class="fa-solid fa-rotate-right" aria-hidden="true"></i>
                     </button>
                 </div>
             `;
@@ -1784,8 +1809,12 @@
                     const input = document.getElementById(inputId);
                     if (!input || input.dataset.providerSyncBound === 'true') return;
                     input.dataset.providerSyncBound = 'true';
-                    input.addEventListener('input', scheduleProviderOptionsRefresh);
+                    input.addEventListener('input', () => {
+                        syncSettingsProviderChrome();
+                        scheduleProviderOptionsRefresh();
+                    });
                     input.addEventListener('change', () => {
+                        syncSettingsProviderChrome();
                         invalidateProviderModels(provider);
                         SETTINGS_MODEL_TASKS.forEach(typeKey => {
                             const providerSelect = document.getElementById(`${typeKey}ModelProvider`);
@@ -1796,6 +1825,12 @@
                     });
                 });
             });
+            const mineruInput = document.getElementById('settingsMineruToken');
+            if (mineruInput && mineruInput.dataset.providerSyncBound !== 'true') {
+                mineruInput.dataset.providerSyncBound = 'true';
+                mineruInput.addEventListener('input', syncSettingsProviderChrome);
+                mineruInput.addEventListener('change', syncSettingsProviderChrome);
+            }
         }
 
         window.onModelProviderChange = function(typeKey) {
@@ -1866,6 +1901,7 @@
                     applyProviderCredentialSettings(settings);
                     const mineruToken = document.getElementById('settingsMineruToken');
                     if (mineruToken) mineruToken.value = settings.mineru_api_token || '';
+                    syncSettingsProviderChrome();
                     const mineruFigures = document.getElementById('settingsMineruPdfFigures');
                     if (mineruFigures) mineruFigures.checked = settings.mineru_pdf_figures === true;
                     renderEditableLimits(settings.editable_limits);
@@ -2224,13 +2260,13 @@
                 const wrap = document.createElement('label');
                 wrap.className = 'space-y-1';
                 const title = document.createElement('span');
-                title.className = 'block text-xs font-semibold text-slate-500';
+                title.className = 'settings-limit-label';
                 title.textContent = labels[option.field] || option.field;
                 const row = document.createElement('div');
-                row.className = 'flex items-center gap-1';
+                row.className = 'flex items-center gap-1.5';
                 const input = document.createElement('input');
                 input.type = 'number';
-                input.className = 'glass-input w-full px-2 py-1.5 rounded-lg text-xs';
+                input.className = 'glass-input ui-input settings-limit-input w-full px-2.5 text-sm';
                 input.min = option.minimum;
                 input.max = option.maximum;
                 input.step = option.step || 1;
@@ -2242,7 +2278,7 @@
                 row.appendChild(input);
                 if (option.unit) {
                     const unit = document.createElement('span');
-                    unit.className = 'text-xs text-slate-400 shrink-0';
+                    unit.className = 'settings-limit-unit shrink-0';
                     unit.textContent = option.unit;
                     row.appendChild(unit);
                 }

@@ -4,7 +4,7 @@
 
 ## 版本与更新检查
 
-应用当前版本是 **4.0.0**；Windows 正式包中的桌面宿主版本是 **1.0.0**，两者独立演进，宿主与 IPC 协议版本记录在 `desktop/build-config.json` 和包内 `RELEASE-MANIFEST.json`。正式便携包与校验文件发布在 [GitHub Releases](https://github.com/xvxianjin/QSmith-studio/releases/latest)。
+应用当前版本是 **4.0.1**；Windows 正式包中的桌面宿主版本是 **1.0.0**，两者独立演进，宿主与 IPC 协议版本记录在 `desktop/build-config.json` 和包内 `RELEASE-MANIFEST.json`。正式便携包与校验文件发布在 [GitHub Releases](https://github.com/xvxianjin/QSmith-studio/releases/latest)。
 
 4.0.0 是破坏性命名升级：数据库改为 `qsmith.db`，备份改为 `qsmith-backup-*.zip`，环境变量、内容锁、LaTeX/KaTeX 宏、前端事件和启动器统一为 QSmith 命名，浏览器 localStorage 使用新的 `qsmith_v4_*` 命名空间。新版不读取也不自动迁移旧数据库、旧备份、旧分享包、旧 localStorage 草稿/选题篮/导入会话/主题/模型偏好和旧环境变量；旧版本中的题目不会迁入新库。请先完整备份旧目录与旧库并离线保留用于回滚，再把 4.0.0 安装到新目录，旧目录保持原样，不要删除或覆盖。3.x 旧版界面的“一键更新”会被新版更新器拒绝且不改动旧目录，请改用完整包新目录安装。
 

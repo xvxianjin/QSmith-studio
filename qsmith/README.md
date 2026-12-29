@@ -2,7 +2,7 @@
 
 `qsmith/` 是后端领域能力的唯一实现目录；`main.py` 只保留 `uvicorn main:app` 启动入口，不重新承载业务实现。
 
-当前应用版本为 `4.0.0`（`qsmith.__version__`），桌面宿主版本独立维护（当前 `1.0.0`）。产品标识统一使用 QSmith；改名前的旧数据库、旧备份、旧分享包、旧浏览器 localStorage 与旧环境变量不自动读取或迁移，详见 [contract.md](contract.md#命名与数据断代)。
+当前应用版本为 `4.0.1`（`qsmith.__version__`），桌面宿主版本独立维护（当前 `1.0.0`）。产品标识统一使用 QSmith；改名前的旧数据库、旧备份、旧分享包、旧浏览器 localStorage 与旧环境变量不自动读取或迁移，详见 [contract.md](contract.md#命名与数据断代)。
 
 ## 职责
 

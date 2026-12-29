@@ -6,7 +6,7 @@
 
 - 产品标识统一使用 QSmith：数据库为 `qsmith.db`（含 `-wal`/`-shm`），完整备份为 `qsmith-backup-*.zip`，分享包格式为 `qsmith-library-transfer`，内容锁 ID 以 `QSMITH_` 开头，环境变量为 `QSMITH_*`；浏览器 localStorage 持久化键统一使用 4.0.0 新命名空间 `qsmith_v4_*`（包括令牌缓存、主题与 OCR 偏好、自定义模型、草稿、选题篮、导入会话、项目任务、更新记录和分类面板偏好）。Cookie 与服务端令牌文件仍使用 `local_token`，不属于 localStorage。
 - 改名前的旧数据库、旧备份、旧分享包、旧浏览器 localStorage（包括 3.x 已使用过的 `qsmith_*` 键及主题/模型/OCR 偏好键）与旧环境变量不自动读取、写入或迁移，也不作为回退来源；升级前须先完整备份原目录和原数据库。
-- 当前应用版本为 `4.0.0`，由 `qsmith.__version__` 提供；桌面宿主版本独立维护（`desktop/build-config.json`，当前 `1.0.0`）。
+- 当前应用版本为 `4.0.1`，由 `qsmith.__version__` 提供；桌面宿主版本独立维护（`desktop/build-config.json`，当前 `1.0.0`）。
 
 ## 包边界
 

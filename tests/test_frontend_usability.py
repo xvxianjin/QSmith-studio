@@ -3355,3 +3355,19 @@ def test_workbench_tokens_and_command_palette_wiring():
     assert 'id="shellBreadcrumb"' in index_source
     assert index_source.index("/static/js/command-palette.js") > index_source.index("/static/js/workspace.js")
     assert "'command-palette.js'" in runtime_source
+
+
+def test_select_focus_preserves_single_chevron_background():
+    css_source = _read(CSS_PATH)
+
+    focus_blocks = re.findall(r"\.glass-select:focus\s*\{([^}]*)\}", css_source)
+    assert focus_blocks
+    for block in focus_blocks:
+        assert not re.search(r"(?<![-\w])background\s*:", block)
+        assert "background-color:" in block
+
+    dark_chevron = re.search(r"\.dark\s+\.glass-select\.settings-select\s*\{([^}]*)\}", css_source)
+    assert dark_chevron is not None
+    block = dark_chevron.group(1)
+    assert "width='12'" in block and "height='8'" in block
+    assert "background-repeat: no-repeat;" in block

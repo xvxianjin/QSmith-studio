@@ -4257,11 +4257,21 @@
         function updatePdfVerificationOption() {
             const checkbox = document.getElementById('pdfVerifySuspicions');
             const note = document.getElementById('pdfVerifySuspicionsNote');
-            const enabled = selectedPdfStrategy() === 'layout_aware';
+            const brief = document.getElementById('pdfStrategyBrief');
+            const strategy = selectedPdfStrategy();
+            const enabled = strategy === 'layout_aware';
             if (checkbox) checkbox.disabled = !enabled;
             document.getElementById('pdfVisualOptions')?.classList.toggle('hidden', !enabled);
             const figureChoice = document.getElementById('pdfMineruFigures');
             if (figureChoice) figureChoice.disabled = !enabled || document.getElementById('pdfOcrEngine')?.value === 'mineru';
+            if (brief) {
+                const briefs = {
+                    layout_aware: '提取文字、公式与配图，并自动核对图片归属',
+                    native_preferred: '优先提取原生文字与公式，配图可按需手动补充',
+                    force_ocr: '对所选页面逐页识图提取文字与公式，配图可按需手动补充'
+                };
+                brief.textContent = briefs[strategy] || briefs.layout_aware;
+            }
             if (note) note.textContent = enabled
                 ? '对照原页核对疑点，保留待核对说明；题文可在本地校对后入库。'
                 : '仅智能图文提取模式可用；当前模式不额外调用模型核验疑点。';
