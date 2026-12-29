@@ -13,7 +13,7 @@ from qsmith.questions.content_locks import lock_visible_math, reconcile_visible_
 from qsmith.ingestion.pdf.pdf_full_context_split import full_context_pdf_split_eligibility
 
 
-_PAGE_MARKER = re.compile(r"<!--\s*MATHBANK_PDF_PAGE:(\d+)\s*-->")
+_PAGE_MARKER = re.compile(r"<!--\s*QSMITH_PDF_PAGE:(\d+)\s*-->")
 _SEPARATOR = re.compile(r"^[\s\-—_=*·•.。~～]+$")
 _PAGE_NUMBER_LINE = re.compile(r"^[-\s]*\d{1,4}[-\s]*$")
 _QUESTION_NUMBER_LINE = re.compile(r"^\s*\d{1,4}[.．、]")

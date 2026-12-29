@@ -72,6 +72,6 @@ for (const input of [String.raw`\ang{}`, String.raw`\ang{a}`, String.raw`\ang{30
     assert.throws(() => katex.renderToString(input), /ang/);
 }
 assert.equal(normalizeNakedMathForPreview('Rate 5‰ and temperature 20℃.'), String.raw`Rate 5\(‰\) and temperature 20\(℃\).`);
-const locked = String.raw`![‰℃](/static/uploads/‰℃.png) [[MBM_1]]` + ' `\\wideparen{AB} \\ang{30;15;20} ‰ ℃`';
+const locked = String.raw`![‰℃](/static/uploads/‰℃.png) [[QSMITH_1]]` + ' `\\wideparen{AB} \\ang{30;15;20} ‰ ℃`';
 assert.equal(normalizeNakedMathForPreview(locked), locked);
 ''')

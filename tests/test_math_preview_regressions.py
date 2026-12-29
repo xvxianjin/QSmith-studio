@@ -71,7 +71,7 @@ assert.deepEqual(parsedFormulas(preprocessFormulaForKaTeX('The price is $5')), [
 assert.deepEqual(parsedFormulas(preprocessFormulaForKaTeX('Costs $5, $10, and $15.')), Array(3).fill(String.raw`\text{\$}`));
 assert.deepEqual(parsedFormulas(preprocessFormulaForKaTeX('Price $5 total\n$\n\n' + String.raw`\begin{choices}\item $x+1$\end{choices}`)), [String.raw`\text{\$}`, String.raw`\text{\$}`, 'x+1']);
 assert.deepEqual(parsedFormulas(preprocessFormulaForKaTeX(String.raw`$-\textdollar 1.06$`)), [String.raw`-\textdollar 1.06`]);
-const protectedText = String.raw`\begin{tikzpicture}\node {$5};\end{tikzpicture} ![](/static/uploads/$5.png) [[MBM_1]]`;
+const protectedText = String.raw`\begin{tikzpicture}\node {$5};\end{tikzpicture} ![](/static/uploads/$5.png) [[QSMITH_1]]`;
 assert.equal(normalizePreviewDollarSigns(protectedText), protectedText);
 ''')
 
@@ -110,7 +110,7 @@ def test_formula_review_tokens_do_not_merge_prose_into_naked_math():
 
 
 def test_dynamic_markdown_storage_fences_keep_examples_inert_in_preview():
-    from qsmith.rendering.markdown_helper import prepare_markdown_question_for_storage
+    from qsmith.rendering.markdown_exam_import import prepare_markdown_question_for_storage
 
     literal_path = "/static/uploads/tmp/literal-fence.png"
     visible_path = "/static/uploads/tmp/visible-fence.png"
@@ -197,8 +197,8 @@ const protectedExamples = [
     tick + '\\fillin' + tick, tick.repeat(3) + 'tex\n\\fillin\n' + tick.repeat(3),
     '\\verb|\\fillin|', '\\detokenize{\\fillin}',
     '\\begin{tikzpicture}\\node{\\fillin};\\end{tikzpicture}',
-    '![](/static/uploads/fillin.png)', '[[MBM_scope_0001]]',
-    '<mathbank-math id="MBM_scope_0001">\\fillin</mathbank-math>',
+    '![](/static/uploads/fillin.png)', '[[QSMITH_scope_0001]]',
+    '<qsmith-math id="QSMITH_scope_0001">\\fillin</qsmith-math>',
     '\\\\fillin',
 ];
 for (const literal of protectedExamples) assert.equal(transformFillinMacro(literal), literal);
@@ -269,14 +269,14 @@ for (const source of [
     '`$2 xy+3$ and $5`', '```text\n$5 and $10\n```',
     String.raw`\begin{tikzpicture}\node {$5 and $10};\end{tikzpicture}`,
     '![](/static/uploads/$5.png)', '[price](https://example.test/$5)',
-    'https://example.test/$5?total=10', '[[MBM_scope-1_0001]]',
-    '<mathbank-math id="MBM_scope_0001">$5 and $10</mathbank-math>',
+    'https://example.test/$5?total=10', '[[QSMITH_scope-1_0001]]',
+    '<qsmith-math id="QSMITH_scope_0001">$5 and $10</qsmith-math>',
     String.raw`\($2 xy+3$\)`, String.raw`\[$5 and $10\]`, '$$2 xy+3$$',
 ]) assert.equal(normalizePreviewDollarSigns(source), source, source);
 for (const literal of [
     '`$5 and $10`', '```text\n$5 and $10\n```',
     '![](/static/uploads/$5.png)', '[price](/help/$5)',
-    'https://example.test/$5?total=10', 'HTTPS://example.test/$5?total=10', '[[MBM_scope-1_0001]]',
+    'https://example.test/$5?total=10', 'HTTPS://example.test/$5?total=10', '[[QSMITH_scope-1_0001]]',
 ]) {
     const separator = literal.startsWith('```') || literal.startsWith('~~~') ? '\n' : ' ';
     const source = literal + separator + '计算 $2 xy+3$。';
@@ -435,7 +435,7 @@ const raw = String.raw`在 ▱ABCD 中；在 \parallelogram EFGH 中；▱$IJKL$
 const preview = preprocessFormulaForKaTeX(raw);
 assert.deepEqual(parsedFormulas(preview), ['▱', String.raw`\parallelogram EFGH`, '▱', 'IJKL']);
 assert.equal(normalizeNakedMathForPreview(normalizeNakedMathForPreview(raw)), normalizeNakedMathForPreview(raw));
-const protectedSource = '代码 `▱`，图片 ![▱](/static/uploads/▱.png)，锁 [[MBM_math_1]]。';
+const protectedSource = '代码 `▱`，图片 ![▱](/static/uploads/▱.png)，锁 [[QSMITH_math_1]]。';
 assert.equal(normalizeNakedMathForPreview(protectedSource), protectedSource);
 assert.equal(normalizeNakedMathForPreview('Let ▱ABCD be a parallelogram.'), String.raw`Let \(▱\)ABCD be a parallelogram.`);
 for (const bold of [String.raw`\textbf{▱ABCD}`, String.raw`\textbf{\parallelogram ABCD}`]) {

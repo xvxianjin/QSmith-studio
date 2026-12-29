@@ -49,7 +49,7 @@ def test_classification_profiles_and_explicit_mode_validation():
     with pytest.raises(ValueError, match='quick'):
         resolve_classification_policy({}, mode='PRIVATE_TOKEN_OR_PATH')
     with pytest.warns(RuntimeWarning) as captured:
-        assert resolve_classification_policy({'MATHBANK_CLASSIFY_MODE':'PRIVATE_TOKEN_OR_PATH'}).mode == 'quick'
+        assert resolve_classification_policy({'QSMITH_CLASSIFY_MODE':'PRIVATE_TOKEN_OR_PATH'}).mode == 'quick'
     assert 'PRIVATE_TOKEN_OR_PATH' not in str(captured[0].message)
 
 
@@ -94,8 +94,8 @@ def test_limit_override_updates_round_trip_without_warnings():
         assert getattr(resolved, field) == raw_value * unit
 
 
-@pytest.mark.parametrize('mode,name,default', [('quick','MATHBANK_CLASSIFY_QUICK_MAX_TOKENS',4096),
-                                            ('precise','MATHBANK_CLASSIFY_PRECISE_MAX_TOKENS',8192)])
+@pytest.mark.parametrize('mode,name,default', [('quick','QSMITH_CLASSIFY_QUICK_MAX_TOKENS',4096),
+                                            ('precise','QSMITH_CLASSIFY_PRECISE_MAX_TOKENS',8192)])
 def test_profile_output_budget_is_bounded(mode, name, default):
     assert resolve_classification_policy({name:'2048'},mode=mode).output_tokens == 2048
     with pytest.warns(RuntimeWarning):

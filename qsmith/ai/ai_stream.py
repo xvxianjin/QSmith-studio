@@ -244,7 +244,7 @@ def receive_completion(provider, payload, *, post, permit, timeout_seconds,
 
     permit.transferred = True
     try:
-        threading.Thread(target=reader, name="mathbank-pdf-sse", daemon=True).start()
+        threading.Thread(target=reader, name="qsmith-pdf-sse", daemon=True).start()
     except BaseException:
         permit.release()
         raise

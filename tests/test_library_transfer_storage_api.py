@@ -14,7 +14,7 @@ import uuid
 import pytest
 
 from qsmith.storage import backup
-from qsmith.exchange import sync_helper
+from qsmith.exchange import question_file_export
 from qsmith.storage.storage_access import StorageAccessError
 from test_library_transfer_api import transfer_api, _export, _seed, _question_count  # noqa: F401
 from test_library_transfer_tasks_api import tasks_api, _start_import, _wait  # noqa: F401
@@ -112,7 +112,7 @@ def test_derived_export_permission_failure_cannot_reverse_committed_import(tasks
         raise StorageAccessError(path, label=kwargs["label"], stage="create",
                                  cause=PermissionError(errno.EACCES, "private derived output path"))
 
-    monkeypatch.setattr(sync_helper, "check_directory_access", deny_derived)
+    monkeypatch.setattr(question_file_export, "check_directory_access", deny_derived)
     task_id = str(uuid.uuid4())
     response = _start_import(api, archive, task_id)
     assert response.status_code == 202

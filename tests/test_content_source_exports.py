@@ -15,9 +15,9 @@ from fastapi import HTTPException
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
-from qsmith.exchange import content_sources, sync_helper as sync
+from qsmith.exchange import content_sources, question_file_export as sync
 
-from qsmith.rendering import paper_helper as paper, word_export_helper as word
+from qsmith.rendering import paper_latex_export as paper, word_export_helper as word
 from qsmith.storage.database import Base, Question
 from qsmith.paths import PROJECT_ROOT
 
@@ -113,7 +113,7 @@ def test_sync_keeps_top_level_array_with_once_only_sibling_notices(export_sessio
     assert markdown.count(content_sources.content_sources_notice()) == 1
     assert markdown.count("教师自编 $x=1$。") == 1
     assert export_session.connection().exec_driver_sql("SELECT * FROM questions").all() == before
-    assert not list(tmp_path.glob(".mathbank-export-*"))
+    assert not list(tmp_path.glob(".qsmith-export-*"))
 
 
 def test_failed_sidecar_preparation_keeps_all_last_good_exports(export_session, tmp_path, monkeypatch):
@@ -129,7 +129,7 @@ def test_failed_sidecar_preparation_keeps_all_last_good_exports(export_session, 
     with pytest.raises(RuntimeError, match="source-notice output failure"):
         sync.export_database_to_files(export_session, quiet=True)
     assert all((tmp_path / name).read_text() == "last-good:" + name for name in names)
-    assert not list(tmp_path.glob(".mathbank-export-*"))
+    assert not list(tmp_path.glob(".qsmith-export-*"))
 
 
 def sample_pdf():

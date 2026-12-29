@@ -18,7 +18,7 @@ from qsmith.ingestion.pdf.pdf_local_structure import PdfLocalStructureError, pre
 from qsmith.runtime.task_manager import TaskCancelled
 
 
-SCHEMA = "mathbank.document-project-local-structure.v2"
+SCHEMA = "qsmith.document-project-local-structure.v2"
 PLAN_STAGE = "pdf_local_structure_plan"
 RESULT_STAGE = "pdf_local_structure_result"
 

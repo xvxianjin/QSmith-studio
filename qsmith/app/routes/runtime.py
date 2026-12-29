@@ -357,7 +357,7 @@ def save_settings(deepseek_key: str=_core.Form(''), siliconflow_key: str=_core.F
             elif line_strip.startswith('PREFER_CLASSIFY_MODEL=') or line_strip.startswith('DEEPSEEK_CLASSIFY_MODEL='):
                 new_lines.append(f'PREFER_CLASSIFY_MODEL={prefer_classify_model}\n')
                 keys_replaced['PREFER_CLASSIFY_MODEL'] = True
-            elif line_strip.startswith('QSMITH_CLASSIFY_MODE=') or line_strip.startswith('MATHBANK_CLASSIFY_MODE='):
+            elif line_strip.startswith('QSMITH_CLASSIFY_MODE='):
                 new_lines.append(f'QSMITH_CLASSIFY_MODE={selected_quality}\n')
                 keys_replaced['QSMITH_CLASSIFY_MODE'] = True
             elif line_strip.startswith('PREFER_DRAW_MODEL='):
@@ -538,17 +538,15 @@ def apply_version_update(
             content={'status': 'error', 'message': '更新失败：内部错误，请查看更新日志或稍后重试。'},
             status_code=502,
         )
-    shutdown_server(x_qsmith_launch_id, None)
+    shutdown_server(x_qsmith_launch_id)
     return {'status': 'success', 'restarting': True,
-            'message': f"新版 {plan['version']} 已下载并校验，题库将关闭并自动完成安装，稍后会自动重新打开。"}
+            'message': f"新版 {plan['version']} 已下载并校验，QSmith Studio 将关闭并自动完成安装，稍后会自动重新打开。"}
 
 @router.post('/api/shutdown')
 def shutdown_server(
     x_qsmith_launch_id: str | None = _core.Header(None, alias='X-QSmith-Launch-ID'),
-    legacy_launch_id: str | None = _core.Header(None, alias='X-MathBank-Launch-ID'),
 ):
-    launch_id = x_qsmith_launch_id if x_qsmith_launch_id is not None else legacy_launch_id
-    if not launch_id or not _core.secrets.compare_digest(launch_id, _core.SERVER_INSTANCE_ID):
+    if not x_qsmith_launch_id or not _core.secrets.compare_digest(x_qsmith_launch_id, _core.SERVER_INSTANCE_ID):
         raise _core.HTTPException(status_code=409, detail='Server instance changed')
 
     def stop_server():
@@ -560,7 +558,7 @@ def shutdown_server(
             print(f'[shutdown] Failed to raise cooperative SIGINT: {exc}')
     with _core._SHUTDOWN_SCHEDULE_LOCK:
         if _core._SHUTDOWN_SCHEDULED.is_set():
-            return {'status': 'already_stopping', 'message': '题库系统已在关闭中...'}
+            return {'status': 'already_stopping', 'message': 'QSmith Studio 已在关闭中...'}
         _core._SHUTDOWN_SCHEDULED.set()
         worker = _core.threading.Thread(target=stop_server, daemon=True)
         try:
@@ -568,4 +566,4 @@ def shutdown_server(
         except Exception:
             _core._SHUTDOWN_SCHEDULED.clear()
             raise
-    return {'status': 'success', 'message': '题库系统正在关闭中...'}
+    return {'status': 'success', 'message': 'QSmith Studio 正在关闭中...'}

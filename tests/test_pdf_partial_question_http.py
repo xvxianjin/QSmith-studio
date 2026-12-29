@@ -26,10 +26,10 @@ import qsmith.app as main
 
 root = Path.cwd().resolve()
 assert Path(main.PROJECT_ROOT).resolve() == root
-assert Path(engine.url.database).resolve() == root / 'math_question_bank.db'
+assert Path(engine.url.database).resolve() == root / 'qsmith.db'
 assert not (root / '.env').exists()
 assert main.PDF_CLOUD_ONLY is True
-strategy = os.environ['MATHBANK_ISOLATED_PDF_STRATEGY']
+strategy = os.environ['QSMITH_ISOLATED_PDF_STRATEGY']
 main.METADATA_CACHE = {'curriculum_version': 'A', 'curriculum': {'必修一': {'函数': ['函数值']}}}
 main.schedule_database_export = lambda *_a, **_k: None
 provider = resolve_text_provider('deepseek-flash', {'DEEPSEEK_API_KEY': 'fake-offline-only'})
@@ -128,7 +128,7 @@ def test_pdf_upload_retains_valid_cards_and_reports_rejected_entries(tmp_path, s
     (workspace / "static").mkdir()
     runner = workspace / "isolated_partial_question.py"
     runner.write_text(SCENARIO, encoding="utf-8")
-    environment = dict(os.environ, PYTHONPATH=str(workspace), MATHBANK_ISOLATED_PDF_STRATEGY=strategy)
+    environment = dict(os.environ, PYTHONPATH=str(workspace), QSMITH_ISOLATED_PDF_STRATEGY=strategy)
     result = subprocess.run([sys.executable, str(runner)], cwd=workspace, env=environment,
                             capture_output=True, text=True, timeout=60)
     assert result.returncode == 0, result.stdout[-7000:] + "\n" + result.stderr[-7000:]

@@ -63,8 +63,8 @@ def test_desktop_script_loading_order_and_token_accessor_boundaries():
                 if "'X-Local-Token'" in line:
                     assert "window.QSmithAuth?.getToken?.() || ''" in line, f"{path.name}: {line.strip()}"
 
-    assert "启动题库系统.command" not in api_source
-    assert "启动题库系统.command" in _read(STATIC_JS / "desktop.js")
+    assert "启动QSmith Studio.command" not in api_source
+    assert "启动QSmith Studio.command" in _read(STATIC_JS / "desktop.js")
 
 
 def test_desktop_bridge_messages_state_sanitization_and_flush_contract():
@@ -95,13 +95,13 @@ function load(desktop, navigatorLike) {
     v: 1, dirty: false, reasons: [], activeTasks: [], canFlush: false
   });
   assert.deepEqual(await browser.window.__qsmithFlushBeforeClose(), { ok: true, remaining: [], errors: [] });
-  assert.equal(adapter.launcherLabel(), '启动题库系统.bat');
-  assert.ok(adapter.shutdownConfirmMessage().includes('启动题库系统.bat'));
+  assert.equal(adapter.launcherLabel(), '启动QSmith Studio.bat');
+  assert.ok(adapter.shutdownConfirmMessage().includes('启动QSmith Studio.bat'));
   assert.ok(!adapter.shutdownConfirmMessage().includes('.command'));
 
   const mac = load(false, { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)', platform: 'MacIntel' });
-  assert.equal(mac.window.QSmithDesktop.launcherLabel(), '启动题库系统.command');
-  assert.ok(mac.window.QSmithDesktop.shutdownConfirmMessage().includes('启动题库系统.command'));
+  assert.equal(mac.window.QSmithDesktop.launcherLabel(), '启动QSmith Studio.command');
+  assert.ok(mac.window.QSmithDesktop.shutdownConfirmMessage().includes('启动QSmith Studio.command'));
 
   const desktop = load(true);
   const host = desktop.window.QSmithDesktop;
@@ -225,7 +225,7 @@ function create(options = {}) {
   const events = [];
   const toasts = [];
   const storage = new Map();
-  if (options.stored !== undefined && options.stored !== null) storage.set('local_token', options.stored);
+  if (options.stored !== undefined && options.stored !== null) storage.set('qsmith_v4_local_token', options.stored);
   const localStorage = {
     getItem(key) { if (options.storageThrows) throw new Error('storage blocked'); return storage.has(key) ? storage.get(key) : null; },
     setItem(key, value) { if (options.storageThrows) throw new Error('storage blocked'); storage.set(key, String(value)); }
@@ -259,16 +259,19 @@ function create(options = {}) {
   const priority = create({ windowToken: 'global-token', cookie: 'local_token=cookie%2Dtoken', stored: 'stored-token' });
   assert.equal(priority.window.QSmithAuth.getToken(), 'global-token');
   assert.equal(priority.window.getLocalToken(), 'global-token');
-  assert.equal(priority.storage.get('local_token'), 'global-token');
+  assert.equal(priority.storage.get('qsmith_v4_local_token'), 'global-token');
   delete priority.window.__localToken;
   assert.equal(priority.window.QSmithAuth.getToken(), 'cookie-token');
-  assert.equal(priority.storage.get('local_token'), 'cookie-token');
+  assert.equal(priority.storage.get('qsmith_v4_local_token'), 'cookie-token');
   priority.document.cookie = '';
   assert.equal(priority.window.QSmithAuth.getToken(), 'cookie-token');
   priority.storage.clear();
   assert.equal(priority.window.QSmithAuth.getToken(), '');
   const storedOnly = create({ stored: 'stored-only' });
   assert.equal(storedOnly.window.QSmithAuth.getToken(), 'stored-only');
+  const oldStorageOnly = create({});
+  oldStorageOnly.storage.set('local_token', 'old-storage-token');
+  assert.equal(oldStorageOnly.window.QSmithAuth.getToken(), '');
 
   const write = create({ windowToken: 'token-a', stored: 'stored-old' });
   await write.window.fetch('/api/questions/1', {
@@ -279,7 +282,7 @@ function create(options = {}) {
   assert.equal(write.calls[0].headers['x-local-token'], 'token-a');
   assert.equal(write.calls[0].headers['x-custom'], '1');
   await write.window.fetch('/api/questions', { method: 'POST', body: '{}' });
-  assert.ok(write.events.includes('mathbank-question-mutated'));
+  assert.ok(write.events.includes('qsmith-question-mutated'));
 
   await write.window.fetch('/api/questions/1', { method: 'GET', headers: { 'X-Local-Token': 'stale-token' } });
   assert.equal(write.calls.at(-1).headers['x-local-token'], 'stale-token');
@@ -343,7 +346,7 @@ def test_shutdown_and_update_use_desktop_adapter_without_hardcoded_launcher():
         "if (!response.ok)", "overlay.remove()", "desktop.sendCloseApp()"
     ):
         assert marker in shutdown_source, marker
-    assert "启动题库系统.command" not in shutdown_source
+    assert "启动QSmith Studio.command" not in shutdown_source
 
     update_start = api_source.index("window.applyAppUpdate = async function()")
     update_end = api_source.index("// Ignore current version update", update_start)
@@ -431,7 +434,7 @@ function makeOverlayDocument() {
       __serverInstanceId: 'launch-123',
       QSmithDesktop: {
         isDesktop: () => false,
-        launcherLabel: () => '启动题库系统.bat',
+        launcherLabel: () => '启动QSmith Studio.bat',
         shutdownConfirmMessage: () => 'browser confirm text'
       }
     },
@@ -450,8 +453,7 @@ function makeOverlayDocument() {
   assert.equal(fetchArgs.url, '/api/shutdown');
   assert.equal(fetchArgs.options.method, 'POST');
   assert.equal(fetchArgs.options.headers['X-QSmith-Launch-ID'], 'launch-123');
-  assert.equal(fetchArgs.options.headers['X-MathBank-Launch-ID'], 'launch-123');
-  assert.ok(browser.created[0].innerHTML.includes('启动题库系统.bat'));
+  assert.ok(browser.created[0].innerHTML.includes('启动QSmith Studio.bat'));
   assert.ok(!browser.created[0].innerHTML.includes('.command'));
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(browser.created.removed, 0);
@@ -613,8 +615,8 @@ function loadSession(options = {}) {
   assert.ok(dirtyState.reasons.some(reason => reason.code === 'import-project-unsaved'));
   const savedResult = await persistent.provider.flush();
   assert.deepEqual(savedResult, { remaining: [], errors: [] });
-  assert.ok(persistent.written.includes('qsmith_document_import_session_v1'));
-  const stored = JSON.parse(persistent.storage.get('qsmith_document_import_session_v1'));
+  assert.ok(persistent.written.includes('qsmith_v4_document_import_session_v1'));
+  const stored = JSON.parse(persistent.storage.get('qsmith_v4_document_import_session_v1'));
   assert.equal(stored.version, 1);
   assert.ok(typeof stored.updatedAt === 'number');
   assert.equal(persistent.calls[0].url, '/api/document-projects/project-1/draft');
@@ -667,8 +669,8 @@ const assert = require('assert');
   assert.ok(start >= 0 && end > start);
   const slice = source.slice(start, end);
   const prelude = `
-    const STORAGE_KEY_CART = 'qsmith_paper_cart';
-    const STORAGE_KEY_META = 'qsmith_paper_meta';
+    const STORAGE_KEY_CART = 'qsmith_v4_paper_cart';
+    const STORAGE_KEY_META = 'qsmith_v4_paper_meta';
     let paperAgentAbortController = null;
     let bankQuestionsAbortController = null;
     let cartQuestionsLoadPromise = null;

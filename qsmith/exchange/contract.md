@@ -2,7 +2,7 @@
 
 ## 导出
 
-本包公开的模块是 `background_export`、`content_sources`、`library_transfer`、`library_transfer_tasks`、`library_transfer_upload` 和 `sync_helper`。包 `__init__.py` 不集中重导出这些模块，调用方使用完整模块路径，避免把 SQLAlchemy、FastAPI、图像或数据库依赖带进每次 import。
+本包公开的模块是 `background_export`、`content_sources`、`library_transfer`、`library_transfer_tasks`、`library_transfer_upload` 和 `question_file_export`。包 `__init__.py` 不集中重导出这些模块，调用方使用完整模块路径，避免把 SQLAlchemy、FastAPI、图像或数据库依赖带进每次 import。
 
 ## 声明快照边界
 
@@ -13,75 +13,39 @@
 
 ## 交换与包边界
 
-- `sync_helper` 的 JSON 顶层数组、字段集合、课程归属、引用与知识点证据、图片布局和声明旁置文件保持既有格式；Markdown 只作为 AI 可读导出，不是灾难恢复备份。写 JSON、Markdown 和声明文件继续使用临时文件、fsync 与原子替换。
-- 分享包继续使用 `mathbank-library-transfer` 格式和 v1 清单；`manifest.json`、`questions.json`、`assets/` 的成员上限、路径规范化、逐项字节数与 SHA-256、总大小、JSON 大小、题数与课程范围校验不得放宽或改名。`assets/` 只包含包内实际引用的光栅图片，不包含密钥、Token、系统设置或已保存试卷；分享包不是完整恢复包。
-- 备份包、完整恢复包和分享包的清单哈希与 JSON 交换字段由既有测试锁定。修改时须保留哈希算法、成员顺序语义、旧包可读性或导入失败时的回执语义。
+- `question_file_export` 的 JSON 顶层数组、字段集合、课程归属、引用与知识点证据、图片布局和声明旁置文件保持既有格式；Markdown 只作为 AI 可读导出，不是灾难恢复备份。写 JSON、Markdown 和声明文件继续使用临时文件、fsync 与原子替换。
+- 分享包继续使用 `qsmith-library-transfer` 格式和 v1 清单；`manifest.json`、`questions.json`、`assets/` 的成员上限、路径规范化、逐项字节数与 SHA-256、总大小、JSON 大小、题数与课程范围校验不得放宽或改名。`assets/` 只包含包内实际引用的光栅图片，不包含密钥、Token、系统设置或已保存试卷；分享包不是完整恢复包。
+- 备份包、完整恢复包和分享包的清单哈希与 JSON 交换字段由既有测试锁定。修改时须保留哈希算法、成员顺序语义与导入失败时的回执语义；改名前的旧分享包不自动读取或迁移。
 - `library_transfer.import_library_zip` 使用调用方 Session 与事务；提交结果不确定时继续抛出 `LibraryImportCommitUncertain`，不得把未知提交伪装成可安全重试。`prepare_library_import` 的预检、暂存、摘要和一次性消费边界保持原样。
 - `library_transfer_tasks` 的 UUID 规范化、重复上传回放、冲突、队列上限、错误分类与回执字段保持原样；import 时不启动后台 worker。
 - `library_transfer_upload` 只在专用路由内执行接收门，鉴权仍由应用中间件先行；文件上限 512 MiB、multipart 开销上限 1 MiB、最多 3 个上传槽，解析拒绝、断连、取消和磁盘失败先关闭全部 spool 再清理私有目录。
 - `background_export.DatabaseExportQueue` 的最多一个工作线程、一个待处理快照、正常关闭等待待处理导出完成的语义不变；导出函数仍由应用层注入。
 
-## 导入与兼容
+## 导入边界
 
 - 生产代码、`main.py`、`scripts/` 和 `tests/` 使用 `qsmith.exchange.<module>`。
 - 本包模块不得在 import 时导入 `main`、启动 uvicorn、创建正式数据库、执行迁移、播种资源或读取当前工作目录。
 
-## 契约
+## 接口与运行行为
 
-<!-- S5 id=126 source=AGENTS.md L173 owner=exchange action=迁 type=契约 -->
-### L173 · 契约
 
   - **紧凑筛选与勾选导出**：网页默认不选题，常驻来源与关键词，册次／章节／单值小节和独立考查知识点置于“更多筛选”；两种知识点条件以 AND 组合，独立点默认匹配全部已有主要考查点，支持任意／全部。推荐点必须核对当前教材版本，切换位置不清空已选点；分享选择使用独立状态，不能改动编辑器、题库筛选或组卷。`POST /api/library-transfer/preview` 接受 `filters` 或互斥的 `question_ids`、`page`、`page_size`（最多20），在同一真实读快照返回分页题干、轻量分类／点名称、全库动态序号及明确 `missing_ids`，不加载答案、评析或知识点证据；空结果显示正常空态。`POST /api/library-transfer/select-ids` 使用同一筛选构建器，只返回匹配稳定 ID 与总数，不加载全部题干。关键词按字面匹配题干、解析、评析、来源和标签，来源关键词按字面 OR 匹配；教材筛选不 OR 历史细分关系。
 
-<!-- S5 id=129 source=AGENTS.md L176 owner=exchange action=迁 type=契约 -->
-### L176 · 契约
 
   - 导入按新增处理每一道题，跳过逐题查重。整包重复提醒由导入入口处理，确认继续后再次新增。题目 ID、变式组和图片文件名均独立生成，禁止覆盖接收端已有记录或图片；图片保留已验证的原始字节，正文、答案、评析、TikZ 资产与独立图片布局同步重映射。包内引用映射到本次新 ID，包外引用保持未解决，不能连到接收端同名题。保留各教材镜像，接收端活跃版本在包内没有镜像时建立空定位，不把其他教材分类冒充为当前版本。使用次数从零开始，原创建时间保留。
 
-<!-- S5 id=134 source=AGENTS.md L181 owner=exchange action=迁 type=契约 -->
-### L181 · 契约
 
-  - **分享 ZIP 重复提醒**：同步及后台入口复用接收 ZIP 时计算的 SHA-256。schema v16 先备份后新增 `library_import_receipts`，成功记录与本次新增题目同一事务提交，并随完整备份恢复。旧后台任务回执作为本机历史提醒，旧同步导入没有可供追溯的 ZIP 摘要。同 UUID 继续查询原任务；不同 UUID 遇进行中的同包接管原任务，遇成功记录或旧提交结果未知返回 `repeat_import`。网页收到 `staged_task_id` 时可查询 `awaiting_confirmation`。ZIP 留在服务端私有暂存目录 10 分钟，默认最多三份。勾选发送无文件体的 `POST /api/library-transfer/tasks/{task_id}/confirm-import`，同 UUID 重放返回原任务。取消或换文件用同路径 DELETE，关停、重启和到期均清理未确认文件；暂存阶段不建任务回执、不备份或写库。同步兼容入口继续以 `confirm_repeat_sha256` 绑定本次 ZIP，并在导入期间占用同包摘要。写入前复查，失败回滚不留下成功记录。改名仍可识别，重新压缩后按新的 ZIP 处理。
-
-<!-- S5 id=145 source=AGENTS.md L192 owner=exchange action=迁 type=契约 -->
-### L192 · 契约
-
-- **恢复安全边界**：实际恢复必须完全关闭服务并显式运行 `python3 -m scripts.restore <备份.zip> --apply --yes`。服务在首次访问数据库前持有跨平台运行锁，恢复 API/CLI 必须持有同一把锁；锁被占用时必须停止，不得用 PID 信号探测替代。恢复前先创建已验证安全备份；若当前数据库已损坏或缺失而无法生成标准快照，则保留原数据库、WAL/SHM、上传和元数据的原始灾难恢复包，再原子替换并在失败时回滚。默认不带 `--apply` 只检查，不能修改现有数据。
-
-<!-- S5 id=146 source=AGENTS.md L193 owner=exchange action=迁 type=契约 -->
-### L193 · 契约
+  - **分享 ZIP 重复提醒**：同步及后台入口复用接收 ZIP 时计算的 SHA-256。schema v16 先备份后新增 `library_import_receipts`，成功记录与本次新增题目同一事务提交，并随完整备份恢复。后台任务回执保存在本地数据库；同步导入没有可供追溯的 ZIP 摘要。同 UUID 继续查询原任务；不同 UUID 遇进行中的同包接管原任务，遇成功记录或旧提交结果未知返回 `repeat_import`。网页收到 `staged_task_id` 时可查询 `awaiting_confirmation`。ZIP 留在服务端私有暂存目录 10 分钟，默认最多三份。勾选发送无文件体的 `POST /api/library-transfer/tasks/{task_id}/confirm-import`，同 UUID 重放返回原任务。取消或换文件用同路径 DELETE，关停、重启和到期均清理未确认文件；暂存阶段不建任务回执、不备份或写库。同步兼容入口继续以 `confirm_repeat_sha256` 绑定本次 ZIP，并在导入期间占用同包摘要。写入前复查，失败回滚不留下成功记录。改名仍可识别，重新压缩后按新的 ZIP 处理。
 
 - **AI 专属只读题库 (`data_backup/questions_library.md`)**：只输出学段、章节、知识点和题干，过滤答案与点评，清洗 `\item`、`\\` 等排版命令，完全保留 `$` 公式。
 
-<!-- S5 id=147 source=AGENTS.md L194 owner=exchange action=迁 type=契约 -->
-### L194 · 契约
 
 - **终端检索工具 (`scripts/search_questions.py`)**：提供 CLI 工具支持模糊匹配与结构化题目拉取（运行 `python3 -m scripts.search_questions -q <关键词>`）。
 
-<!-- S5 id=148 source=AGENTS.md L195 owner=exchange action=迁 type=契约 -->
-### L195 · 契约
-
 - **填空题下划线迁移工具 (`scripts/migrate_fillin.py`)**：批量规范化旧下划线格式为 `\fillin` 并刷新备份。
 
-<!-- S5 id=384 source=AGENTS.md L448 owner=exchange action=迁 type=契约 -->
-### L448 · 契约
+## 分享接口与鉴权
 
-- **模型配置**：
-
-<!-- S5 id=387 source=AGENTS.md L451 owner=exchange action=迁 type=契约 -->
-### L451 · 契约
-
-  - OCR 可选 DeepSeek Flash `deepseek-flash`，以及阿里百炼 `qwen3.7-flash` 或硅基流动 `Qwen/Qwen3-VL-8B-Instruct`（中转站推荐 `gpt-5.6-luna`）。
-
-<!-- S5 id=393 source=AGENTS.md L457 owner=exchange action=迁 type=契约 -->
-### L457 · 契约
-
-  - 解答 (`PREFER_SOLVE_MODEL`)、拆卷 (`PREFER_PARSE_MODEL`)、分类 (`PREFER_CLASSIFY_MODEL`) 与绘图 (`PREFER_DRAW_MODEL`) 可单独配置。
-
-## 模块维护约束
-
-- **设置中的题库 ZIP 分享**：正式产品模块 `qsmith.exchange.library_transfer` 独立于忽略的本机 JSON 交换工具。设置的“题库分享”页提供 `POST /api/library-transfer/export`（JSON `source_keywords` 数组，空数组导出全库，多个字面来源关键词以 OR 匹配）与 `POST /api/library-transfer/import`（multipart `file`）。ZIP v1 采用 `mathbank-library-transfer` 格式标识，包含 `manifest.json`、`questions.json` 及只含所需光栅图片的 `assets/`，逐项记录大小与 SHA-256；题干、答案、评析、隐藏来源注释、全部教材镜像与历史细分、知识点及其依据、TikZ 源与参考图、图片排版及包内题间关联随包保留，不含密钥、Token、系统设置或已保存试卷。分享包不是完整恢复包。
+- **设置中的题库 ZIP 分享**：`qsmith.exchange.library_transfer` 在设置的“题库分享”页提供 `POST /api/library-transfer/export`（JSON `source_keywords` 数组，空数组导出全库，多个字面来源关键词以 OR 匹配）与 `POST /api/library-transfer/import`（multipart `file`）。ZIP v1 采用 `qsmith-library-transfer` 格式标识，包含 `manifest.json`、`questions.json` 及只含所需光栅图片的 `assets/`，逐项记录大小与 SHA-256；题干、答案、评析、隐藏来源注释、全部教材镜像与历史细分、知识点及其依据、TikZ 源与参考图、图片排版及包内题间关联随包保留，不含密钥、Token、系统设置或已保存试卷。分享包不是完整恢复包。
 
 - **密钥与鉴权**：读取 `.env` 密钥，修改类接口必须携带 `X-Local-Token` 头部。
-
-- **私有配置提交边界**：`.env`、`.env.*`（包括 `.env.bak`、`.env.production` 等副本）与 `.system_generated/` 必须由 Git 忽略，环境模板同样不入库；用户配置通过网页设置写入本地 `.env`。控制令牌泄露后须在服务停止时更换本地文件，再启动服务、刷新页面；添加忽略规则不能撤回历史提交中的凭据。

@@ -45,7 +45,7 @@ class Browser:
     def evaluate(self, source):
         # Retain async results until CDP finishes awaiting them, including drags
         # that replace their source DOM nodes before their promise resolves.
-        retained_source = "window.__mathbankTestEvaluation = (0, eval)(" + json.dumps(source) + ")"
+        retained_source = "window.__qsmithTestEvaluation = (0, eval)(" + json.dumps(source) + ")"
         data = self.command("eval", "--stdin", source=retained_source)
         return data.get("result") if isinstance(data, dict) and "result" in data else data
 
@@ -75,7 +75,7 @@ def complete_import_fixture_categories(browser, index):
 def browser(tmp_path_factory):
     executable = shutil.which("agent-browser")
     assert executable, "Install the optional agent-browser CLI to run this test"
-    root = tmp_path_factory.mktemp("mathbank-browser")
+    root = tmp_path_factory.mktemp("qsmith-browser")
     shutil.copy2(ROOT / "main.py", root / "main.py")
     for directory in ("qsmith", "templates", "static"):
         shutil.copytree(
@@ -86,9 +86,9 @@ def browser(tmp_path_factory):
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     url = f"http://127.0.0.1:{port}"
-    env = dict(os.environ, MATHBANK_LAUNCH_ID=uuid.uuid4().hex)
+    env = dict(os.environ, QSMITH_LAUNCH_ID=uuid.uuid4().hex)
     env.pop("PYTHONPATH", None)
-    browser = Browser(executable, "mathbank-test-" + uuid.uuid4().hex[:12])
+    browser = Browser(executable, "qsmith-test-" + uuid.uuid4().hex[:12])
     browser.root = root  # Disposable app root for opt-in local fixture assets.
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     with (root / "server.log").open("w") as log:
@@ -794,20 +794,20 @@ def test_content_area_and_three_level_bank_filter(browser):
     browser.command('wait', '--fn', f"!document.getElementById('questionsList').hasAttribute('aria-busy') && document.querySelectorAll('#questionsList .question-card').length === 1 && document.querySelector('#questionsList .question-card').dataset.id === '{sample['ids'][0]}'")
     browser.command('select', '#filterKnowledge', sample['knowledge'][1])
     browser.command('wait', '--fn', f"!document.getElementById('questionsList').hasAttribute('aria-busy') && document.querySelector('#questionsList .question-card')?.dataset.id === '{sample['ids'][1]}'")
-    saved_drafts = browser.evaluate("localStorage.getItem('mathbank_local_drafts')")
+    saved_drafts = browser.evaluate("localStorage.getItem('qsmith_v4_local_drafts')")
     drafts = [{"id": "section-draft-" + str(i), "isDraft": True, "content": "小节过滤回归草稿 " + str(i),
                "question_type": "detailed_answer", "difficulty": "normal", "category_compulsory": sample['phase'],
                "category_chapter": sample['chapters'][0], "category_knowledge": sample['knowledge'][i],
                "updated_at": "2026-09-18T00:00:00Z"} for i in (0, 1)]
-    browser.evaluate("localStorage.setItem('mathbank_local_drafts', %s); true" % json.dumps(json.dumps(drafts)))
+    browser.evaluate("localStorage.setItem('qsmith_v4_local_drafts', %s); true" % json.dumps(json.dumps(drafts)))
     browser.command('click', '#sidebarTab-drafts')
     assert browser.evaluate("document.getElementById('questionsList').innerText.includes('小节过滤回归草稿 1') && !document.getElementById('questionsList').innerText.includes('小节过滤回归草稿 0')")
     browser.command('select', '#filterKnowledge', sample['knowledge'][0])
     assert browser.evaluate("document.getElementById('questionsList').innerText.includes('小节过滤回归草稿 0') && !document.getElementById('questionsList').innerText.includes('小节过滤回归草稿 1')")
     if saved_drafts is None:
-        browser.evaluate("localStorage.removeItem('mathbank_local_drafts'); true")
+        browser.evaluate("localStorage.removeItem('qsmith_v4_local_drafts'); true")
     else:
-        browser.evaluate("localStorage.setItem('mathbank_local_drafts', %s); true" % json.dumps(saved_drafts))
+        browser.evaluate("localStorage.setItem('qsmith_v4_local_drafts', %s); true" % json.dumps(saved_drafts))
     browser.command('click', '#sidebarTab-bank')
     browser.command('select', '#filterChapter', sample['chapters'][1])
     assert browser.evaluate("document.getElementById('filterKnowledge').value") == ''
@@ -836,7 +836,7 @@ def test_reload_returns_home_without_losing_cart_metadata_or_drafts(browser):
         addToCart(question.id, 8);
         updatePaperMeta('title','刷新保留的演示卷');
         const draft = [{id:'reload-draft',content:'刷新保留的草稿',isDraft:true}];
-        localStorage.setItem('mathbank_local_drafts',JSON.stringify(draft));
+        localStorage.setItem('qsmith_v4_local_drafts',JSON.stringify(draft));
         selectWorkspace('paper','智能组卷');
         return {id:question.id, draft:JSON.stringify(draft)};
     })()
@@ -862,7 +862,7 @@ def test_reload_returns_home_without_losing_cart_metadata_or_drafts(browser):
     assert browser.evaluate("!document.getElementById('dashboardWorkspaceSection').classList.contains('hidden')")
     assert browser.evaluate("PaperStore.cart.map(q=>q.id)") == [saved['id']]
     assert browser.evaluate("PaperStore.meta.title") == '刷新保留的演示卷'
-    assert browser.evaluate("localStorage.getItem('mathbank_local_drafts')") == saved['draft']
+    assert browser.evaluate("localStorage.getItem('qsmith_v4_local_drafts')") == saved['draft']
 
 
 def test_paper_reload_recovers_missing_selection_from_preview_button(browser):
@@ -887,9 +887,9 @@ def test_paper_reload_recovers_missing_selection_from_preview_button(browser):
         PaperStore.cart = questions.map((q, i) => ({id:q.id,score:i+3,solution_space:'0'}));
         questions.forEach(q => { PaperStore.questionsMap[q.id] = q; });
         PaperStore.filters.tab = 'all';
-        localStorage.setItem('mathbank_paper_cart', JSON.stringify(PaperStore.cart));
+        localStorage.setItem('qsmith_v4_paper_cart', JSON.stringify(PaperStore.cart));
         const draft = JSON.stringify([{id:'reload-recovery-draft',content:'保留未保存草稿'}]);
-        localStorage.setItem('mathbank_local_drafts', draft);
+        localStorage.setItem('qsmith_v4_local_drafts', draft);
         await renderPaperWorkspace();
         window.__reloadOriginalConfirm = window.confirm;
         window.__reloadConfirmCalls = 0;
@@ -907,8 +907,8 @@ def test_paper_reload_recovers_missing_selection_from_preview_button(browser):
         browser.command('wait', '--fn', "!PaperStore.cartQuestionLoad.loading && PaperStore.cart.length === 5")
         browser.settle()
         assert browser.evaluate("PaperStore.cart") == fixture['cart']
-        assert browser.evaluate("JSON.parse(localStorage.getItem('mathbank_paper_cart'))") == fixture['cart']
-        assert browser.evaluate("localStorage.getItem('mathbank_local_drafts')") == fixture['draft']
+        assert browser.evaluate("JSON.parse(localStorage.getItem('qsmith_v4_paper_cart'))") == fixture['cart']
+        assert browser.evaluate("localStorage.getItem('qsmith_v4_local_drafts')") == fixture['draft']
         assert browser.evaluate("window.__reloadConfirmCalls") == 0
         assert browser.evaluate("PaperStore.cartQuestionLoad.error") == ''
         assert browser.evaluate("!document.getElementById('paperCanvasSection').textContent.includes('卷面题目尚未完整加载')")
@@ -1090,7 +1090,7 @@ def test_settings_offer_deepseek_flash_ocr_and_upgrade_official_aliases(browser)
     browser.command('wait', '--fn', "typeof onModelProviderChange === 'function'")
     browser.evaluate(r"""
     (async () => {
-        localStorage.setItem('custom_models_deepseek', JSON.stringify(['deepseek-v4-flash', 'deepseek-v4-flash-vision-exp']));
+        localStorage.setItem('qsmith_v4_custom_models_deepseek', JSON.stringify(['deepseek-v4-flash', 'deepseek-v4-flash-vision-exp']));
         const form = new FormData();
         Object.entries({
             deepseek_key:'test-deepseek-key', prefer_engine:'siliconflow',

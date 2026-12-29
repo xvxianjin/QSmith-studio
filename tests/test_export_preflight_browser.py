@@ -26,8 +26,7 @@ def test_missing_image_blocks_bundle_without_preflight_history_panel(browser, tm
         PaperStore.cart=[{id:q.id,score:5,solution_space:0}];
         PaperStore.questionsMap[q.id]=q;
         Object.assign(PaperStore.meta,{paper_type:'exam',show_secret:false,show_notice:false});
-        localStorage.removeItem('qsmith_paper_export_preflights');
-        localStorage.removeItem('mathbank_paper_export_preflights');
+        localStorage.removeItem('qsmith_v4_paper_export_preflights');
         window.__preflightTestToasts=[];
         window.showToast=(message,kind)=>window.__preflightTestToasts.push({message,kind});
         renderPaperCanvas();
@@ -37,14 +36,12 @@ def test_missing_image_blocks_bundle_without_preflight_history_panel(browser, tm
     browser.evaluate('exportPaperBundle().then(()=>true)')
     result = browser.evaluate("""(() => ({
         panel: Boolean(document.getElementById('paperExportPreflightStatus')),
-        history: localStorage.getItem('qsmith_paper_export_preflights'),
-        legacyHistory: localStorage.getItem('mathbank_paper_export_preflights'),
+        history: localStorage.getItem('qsmith_v4_paper_export_preflights'),
         cart: PaperStore.cart.map(q=>q.id),
         toasts: window.__preflightTestToasts
     }))()""")
     assert result['panel'] is False
     assert result['history'] is None
-    assert result['legacyHistory'] is None
     assert result['cart'] == [question['id']]
     assert any(item['kind'] == 'error' for item in result['toasts'])
     assert not any('.pdf' in str(p) for p in browser.root.glob('*.pdf'))

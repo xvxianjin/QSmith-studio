@@ -52,7 +52,7 @@ def install_common_mocks(monkeypatch, tmp_path, ocr_texts, layout_calls):
     )
 
     def ocr(image_path, *, page_index=None, **kwargs):
-        return f"<!-- MATHBANK_PDF_PAGE:{page_index + 1} -->\n{ocr_texts[page_index]}"
+        return f"<!-- QSMITH_PDF_PAGE:{page_index + 1} -->\n{ocr_texts[page_index]}"
 
     monkeypatch.setattr(main, "ocr_pdf_page_image", ocr)
 
@@ -86,7 +86,7 @@ def install_common_mocks(monkeypatch, tmp_path, ocr_texts, layout_calls):
     def split(text, *args, **kwargs):
         return [
             {"content": part.strip(), "answer_markdown": ""}
-            for part in re.split(r"<!-- MATHBANK_PDF_PAGE:\d+ -->", text)
+            for part in re.split(r"<!-- QSMITH_PDF_PAGE:\d+ -->", text)
             if part.strip()
         ]
 

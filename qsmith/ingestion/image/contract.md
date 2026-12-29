@@ -14,7 +14,7 @@
 ## 栅格证据
 
 - `ocr_raster_layout` 只计算有界栅格证据：尺寸/边界增长上限、相对/小边修正上限、墨迹像素与 run 上限。返回值不是被接受的图框，调用方必须再走自己的裁图/复核路径。
-- `bounded_bbox_change`、`source_pixel_bbox`、`normalized_bbox`、`context_bbox`、`raster_ink_components`、`compatible_ink_hint` 的边界、容差和失败语义保持迁移前行为。
+- `bounded_bbox_change`、`source_pixel_bbox`、`normalized_bbox`、`context_bbox`、`raster_ink_components`、`compatible_ink_hint` 的边界、容差和失败语义保持既有行为。
 
 ## 视觉复核
 

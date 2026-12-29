@@ -9,8 +9,8 @@ from qsmith.ingestion.pdf.pdf_figure_pipeline import bind_figure_review_question
 def bundle():
     stem = '16. 题干前文[插图待补: 图1]题干后文'
     answer = '16. 解：第一步。\n[插图待补: 图1]\n第二步和最后结论。'
-    pages = [{'page_number':3,'markdown':'<!-- MATHBANK_PDF_PAGE:3 -->\n'+stem},
-             {'page_number':7,'markdown':'<!-- MATHBANK_PDF_PAGE:7 -->\n'+answer}]
+    pages = [{'page_number':3,'markdown':'<!-- QSMITH_PDF_PAGE:3 -->\n'+stem},
+             {'page_number':7,'markdown':'<!-- QSMITH_PDF_PAGE:7 -->\n'+answer}]
     # Main merges strip()'d pages and then removes page markers.
     source = '\n'+stem+'\n\n\n'+answer
     qs = [{'source_number':16,'content':stem[4:], 'answer_markdown':answer[4:]}]

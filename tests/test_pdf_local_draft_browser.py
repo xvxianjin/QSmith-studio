@@ -26,7 +26,7 @@ def test_first_ocr_local_cards_edit_metadata_failure_and_safe_metadata_adoption(
        title:'首次识图本地题稿',last_used_at:now,expires_at:now+7*86400,total_bytes:2048,
        draft:{questions:[],baselineQuestions:[],paperTitle:'首次识图本地题稿'},
        source_pages:Array.from({length:9},(_,i)=>({page_number:i+1,markdown:'首次识图第'+(i+1)+'页原文 $x+1$。'}))};
-      localStorage.setItem('mathbank_project_browser_server',JSON.stringify({[id]:project}));window.__localDraftId=id;
+      localStorage.setItem('qsmith_v4_project_browser_server',JSON.stringify({[id]:project}));window.__localDraftId=id;
       window.__localDraftReport={pdf_local_draft:{status:'ready',source_basis:'first_pass_transcription',source_preserved:true,
        question_count:19,unresolved_ranges:[],page_issues:[]},pdf_draft_metadata:{status:'preparing',calls:0,new_calls:0}};
       window.__localDraftCards=Array.from({length:19},(_,i)=>({project_card_id:'local-card-'+(i+1),source_number:i+1,
@@ -55,7 +55,7 @@ def test_first_ocr_local_cards_edit_metadata_failure_and_safe_metadata_adoption(
     assert not browser.evaluate("window.__projectBrowserActions.some(row=>row.method==='PUT')")
     browser.command('fill', '#parsed-card-0 .card-content-textarea', '教师微调后的原题 $x^2+1$。')
     browser.command('fill', '#parsed-card-0 .card-answer-textarea', '教师微调后的原版答案 $3$。')
-    browser.command('wait', '--fn', "JSON.parse(localStorage.getItem('mathbank_project_browser_server'))[window.__localDraftId].draft.questions[0].answer_markdown==='教师微调后的原版答案 $3$。'")
+    browser.command('wait', '--fn', "JSON.parse(localStorage.getItem('qsmith_v4_project_browser_server'))[window.__localDraftId].draft.questions[0].answer_markdown==='教师微调后的原版答案 $3$。'")
     browser.evaluate(r"""(()=>{
       const session=window.QSmithDocumentImportSession;
       const report={...window.__localDraftReport,pdf_draft_metadata:{status:'classification_pending',calls:1,new_calls:1,metadata_failed:true}};
@@ -125,7 +125,7 @@ def test_fresh_upload_zero_cards_saved_ocr_reopen_and_page_edit_conflict(browser
        has_draft:false,has_baseline:false,stage_count:14,draft:null,can_resume:false,task_id:'fresh-zero-task',
        title:'新上传首次识图稿',last_used_at:now,expires_at:now+7*86400,total_bytes:2048,diagnostics,
        source_pages:Array.from({length:9},(_,i)=>({page_number:i+1,markdown:'新上传第'+(i+1)+'页已保存原文'}))};
-      localStorage.setItem('mathbank_project_browser_server',JSON.stringify({[id]:project}));
+      localStorage.setItem('qsmith_v4_project_browser_server',JSON.stringify({[id]:project}));
       window.__freshZeroId=id;window.__freshZeroProject=project;
       window.__freshZeroTask={task_id:'fresh-zero-task',project_id:id,project_revision:0,status:'completed',
        partial:true,document_type:'pdf',source_available:true,can_resume:false,diagnostics,data:[],progress:100};
@@ -165,8 +165,8 @@ def test_fresh_upload_zero_cards_saved_ocr_reopen_and_page_edit_conflict(browser
     assert browser.evaluate("document.querySelector('.document-project-manual-reasons').textContent.includes('第 7 页')")
     assert browser.evaluate("document.querySelector('.document-project-manual-reasons').textContent.includes('原版答案分区不唯一')")
     assert not browser.evaluate("window.__projectBrowserActions.some(row=>row.method==='PUT')")
-    assert browser.evaluate("JSON.parse(localStorage.getItem('mathbank_project_browser_server'))[window.__freshZeroId].revision") == 0
-    assert browser.evaluate("JSON.parse(localStorage.getItem('mathbank_project_browser_server'))[window.__freshZeroId].draft") is None
+    assert browser.evaluate("JSON.parse(localStorage.getItem('qsmith_v4_project_browser_server'))[window.__freshZeroId].revision") == 0
+    assert browser.evaluate("JSON.parse(localStorage.getItem('qsmith_v4_project_browser_server'))[window.__freshZeroId].draft") is None
     browser.evaluate('window.QSmithDocumentImportSession.refreshProjects()')
     assert browser.evaluate("document.querySelector('#documentProjectsList [data-project-id=\"'+window.__freshZeroId+'\"]').textContent.includes('题卡尚未整理')")
     assert not browser.evaluate("document.querySelector('#documentProjectsList [data-project-id=\"'+window.__freshZeroId+'\"] p:nth-child(2)').textContent.includes('可继续校对')")
@@ -178,9 +178,9 @@ def test_fresh_upload_zero_cards_saved_ocr_reopen_and_page_edit_conflict(browser
     assert not browser.evaluate("window.__projectBrowserActions.some(row=>row.method==='PUT')")
     browser.evaluate("document.getElementById('documentProjectPageEditor').open=true;true")
     browser.command('fill', '#documentProjectPageEditor textarea[data-page-number="7"]', '第7页人工修正，原公式 $x+1$ 保留。')
-    browser.command('wait', '--fn', "JSON.parse(localStorage.getItem('mathbank_project_browser_server'))[window.__freshZeroId].draft?.page_edits?.[6]?.markdown==='第7页人工修正，原公式 $x+1$ 保留。'")
-    assert browser.evaluate("JSON.parse(localStorage.getItem('mathbank_project_browser_server'))[window.__freshZeroId].revision") == 1
-    browser.evaluate("(()=>{const store=JSON.parse(localStorage.getItem('mathbank_project_browser_server'));store[window.__freshZeroId].revision++;localStorage.setItem('mathbank_project_browser_server',JSON.stringify(store));return true})()")
+    browser.command('wait', '--fn', "JSON.parse(localStorage.getItem('qsmith_v4_project_browser_server'))[window.__freshZeroId].draft?.page_edits?.[6]?.markdown==='第7页人工修正，原公式 $x+1$ 保留。'")
+    assert browser.evaluate("JSON.parse(localStorage.getItem('qsmith_v4_project_browser_server'))[window.__freshZeroId].revision") == 1
+    browser.evaluate("(()=>{const store=JSON.parse(localStorage.getItem('qsmith_v4_project_browser_server'));store[window.__freshZeroId].revision++;localStorage.setItem('qsmith_v4_project_browser_server',JSON.stringify(store));return true})()")
     browser.command('fill', '#documentProjectPageEditor textarea[data-page-number="7"]', '冲突时仍保留的本机第7页人工稿。')
     browser.command('wait', '--fn', "document.querySelector('.document-project-save-status')?.textContent.includes('保存冲突')")
     assert not browser.evaluate("document.querySelector('.document-project-save-status').textContent.includes('已保存到本地服务')")
@@ -231,7 +231,7 @@ def test_rule_rebuilt_machine_source_replaces_swallowed_card_and_preserves_teach
         diagnostics:report(19),latest_result:rebuilt,latest_result_id:'rebuilt-machine-v3'};
       store[id+'-manual']={...common,project_id:id+'-manual',title:'已有人工修改的机器基线恢复',
         draft:structuredClone(baseline),diagnostics:report(13)};
-      localStorage.setItem('mathbank_project_browser_server',JSON.stringify(store));
+      localStorage.setItem('qsmith_v4_project_browser_server',JSON.stringify(store));
       window.__rebuiltId=id;window.__rebuiltCards=rebuilt;window.__rebuiltReport=report(19);return true;
     })()""")
     browser.evaluate(MOCK)
@@ -245,7 +245,7 @@ def test_rule_rebuilt_machine_source_replaces_swallowed_card_and_preserves_teach
     assert browser.evaluate("document.querySelector('#parsed-card-12 .card-source-review-reasons').textContent.includes('PDF 第2页：配图位置需要核对')")
     assert browser.evaluate("document.querySelector('#parsed-card-12 .card-source-review-reasons').textContent.includes('PDF 第6页：图片裁剪范围需要核对')")
     assert not browser.evaluate("document.getElementById('documentImportRecoveryPanel').textContent.includes('题卡尚未整理')")
-    browser.command('wait', '--fn', "JSON.parse(localStorage.getItem('mathbank_project_browser_server'))[window.__rebuiltId].draft.questions.length===19")
+    browser.command('wait', '--fn', "JSON.parse(localStorage.getItem('qsmith_v4_project_browser_server'))[window.__rebuiltId].draft.questions.length===19")
 
     assert browser.evaluate("window.QSmithDocumentImportSession.openProject(window.__rebuiltId+'-manual')")
     assert browser.evaluate('parsedQuestionsData.length') == 13

@@ -7,9 +7,9 @@ def test_studio_layout_respects_existing_preferences(browser):
     page.set_viewport_size({'width': 1440, 'height': 900})
     page.wait_for_function('window.QSmithCourse?.active?.courseId')
     page.evaluate("""() => {
-        localStorage.setItem('theme-color', 'obsidian');
-        localStorage.setItem('dark-mode', 'true');
-        localStorage.setItem('qsmith_active_course', 'ap_physics_c_mechanics');
+        localStorage.setItem('qsmith_v4_theme_color', 'obsidian');
+        localStorage.setItem('qsmith_v4_dark_mode', 'true');
+        localStorage.setItem('qsmith_v4_active_course', 'ap_physics_c_mechanics');
     }""")
     question_requests = []
     page.on('request', lambda request: question_requests.append(request.url)
@@ -55,8 +55,8 @@ def test_studio_layout_respects_existing_preferences(browser):
         page.locator('#appNav' + target).click()
         page.wait_for_selector(f'body[data-workspace="{target.lower()}"]')
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), target
-    assert page.evaluate("localStorage.getItem('theme-color')") == 'obsidian'
-    assert page.evaluate("localStorage.getItem('qsmith_active_course')") == 'ap_physics_c_mechanics'
+    assert page.evaluate("localStorage.getItem('qsmith_v4_theme_color')") == 'obsidian'
+    assert page.evaluate("localStorage.getItem('qsmith_v4_active_course')") == 'ap_physics_c_mechanics'
 
 
 def test_slow_category_response_cannot_replace_new_course(browser):

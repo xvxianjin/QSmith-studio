@@ -48,7 +48,7 @@ def _build_release(
         ).read_text(encoding="utf-8"),
         "scripts/windows_launcher.py": "# launcher\n",
         "QSmith Studio.exe": "fake desktop host",
-        "启动题库系统.bat": "@echo off\r\n",
+        "启动QSmith Studio.bat": "@echo off\r\n",
         "python/python.exe": "fake",
         "python/python310.zip": "fake stdlib archive",
     }
@@ -112,7 +112,7 @@ def _build_release(
                 "static",
                 "python",
                 "qsmith",
-                "启动题库系统.bat",
+                "启动QSmith Studio.bat",
                 "QSmith Studio.exe",
                 "desktop-runtime",
             ],
@@ -207,7 +207,7 @@ def test_apply_replaces_files_backs_up_and_records_stages(tmp_path):
     _seed_overlay_state(install)
     # User data and untracked runtime files must survive (unless runtime-owned).
     _write(install / ".env", "KEY=secret\n")
-    _write(install / "math_question_bank.db", b"db")
+    _write(install / "qsmith.db", b"db")
     _write(install / "static/uploads/picture.png", b"upload")
     _write(install / "python/user-extra.txt", "runtime extra\n")
     _write(install / ".system_generated/local_token", "token-12345678")
@@ -236,7 +236,7 @@ def test_apply_replaces_files_backs_up_and_records_stages(tmp_path):
     assert not (install / "qsmith/legacy.py").exists()
     assert not (install / "python/user-extra.txt").exists()
     assert (install / ".env").read_text(encoding="utf-8") == "KEY=secret\n"
-    assert (install / "math_question_bank.db").read_bytes() == b"db"
+    assert (install / "qsmith.db").read_bytes() == b"db"
     assert (install / "static/uploads/picture.png").read_bytes() == b"upload"
     assert (install / ".system_generated/local_token").read_text(
         encoding="utf-8"
@@ -767,7 +767,7 @@ def test_apply_backup_directories_are_unique_and_old_ones_pruned(tmp_path):
 def test_restart_entry_resolution_prefers_and_falls_back(tmp_path):
     root = tmp_path / "app"
     exe = _write(root / "QSmith Studio.exe", "exe")
-    bat = _write(root / "启动题库系统.bat", "bat")
+    bat = _write(root / "启动QSmith Studio.bat", "bat")
     desktop = apply_update.resolve_restart_entry(root, "desktop")
     assert desktop.path == exe and desktop.kind == "exe"
     browser = apply_update.resolve_restart_entry(root, "browser")
@@ -778,7 +778,7 @@ def test_restart_entry_resolution_prefers_and_falls_back(tmp_path):
     desktop_old = apply_update.resolve_restart_entry(root, "desktop")
     assert desktop_old.path == bat and desktop_old.kind == "bat"
     assert desktop_old.fallback_used is True
-    (root / "启动题库系统.bat").unlink()
+    (root / "启动QSmith Studio.bat").unlink()
     with pytest.raises(apply_update.UpdateError, match="找不到可启动"):
         apply_update.resolve_restart_entry(root, "desktop")
     # The lifecycle adapter returning exists=False must also fail closed.
@@ -794,7 +794,7 @@ def test_restart_entry_resolution_prefers_and_falls_back(tmp_path):
 def test_launch_entry_uses_hidden_flags_and_no_pause(tmp_path, monkeypatch):
     root = tmp_path / "app"
     exe = _write(root / "QSmith Studio.exe", "exe")
-    bat = _write(root / "启动题库系统.bat", "bat")
+    bat = _write(root / "启动QSmith Studio.bat", "bat")
     calls = []
 
     class FakeProcess:
@@ -999,6 +999,60 @@ def test_apply_isolated_from_old_install_helper_modules(tmp_path, monkeypatch):
     ) != poison
 
 
+def _tree_snapshot(root: Path) -> dict[str, bytes]:
+    return {
+        path.relative_to(root).as_posix(): path.read_bytes()
+        for path in sorted(root.rglob("*"))
+        if path.is_file()
+    }
+
+
+@pytest.mark.parametrize(
+    ("installed_version", "legacy_extra"),
+    [
+        ("3.2.1", {}),
+        (
+            "1.0.0",
+            {
+                "legacy-library.sqlite": "legacy database",
+            },
+        ),
+    ],
+)
+def test_pre_4_installation_blocks_in_place_update_without_touching_files(
+    tmp_path, capsys, installed_version, legacy_extra
+):
+    install = _build_release(
+        tmp_path / "install", installed_version, "old", extra=legacy_extra
+    )
+    staged = _build_release(tmp_path / "staged", "4.0.0", "new")
+    before = _tree_snapshot(install)
+    messages: list[str] = []
+
+    with pytest.raises(apply_update.LegacyUpdateBlocked, match="全新的空目录"):
+        apply_update.apply(install, staged, messages.append)
+
+    assert messages == []
+    assert _tree_snapshot(install) == before
+    assert not (install / ".system_generated").exists()
+
+    assert (
+        apply_update.main(
+            [
+                "--root",
+                str(install),
+                "--staged",
+                str(staged),
+                "--no-dialog",
+            ]
+        )
+        == 1
+    )
+    assert "全新的空目录" in capsys.readouterr().err
+    assert _tree_snapshot(install) == before
+    assert not (install / ".system_generated").exists()
+
+
 def test_self_check_works_in_repository_layout(capsys):
     assert apply_update._self_check() == 0
     payload = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
@@ -1048,7 +1102,7 @@ def _minimal_windows_release(root: Path, *, desktop=None, include_entries=()):
         "scripts/local_launcher.py": "# launcher\n",
         "scripts/local_lifecycle.py": "# lifecycle\n",
         "scripts/windows_launcher.py": "# launcher\n",
-        "启动题库系统.bat": "@echo off\r\n",
+        "启动QSmith Studio.bat": "@echo off\r\n",
         "python/python.exe": "fake",
         "python/python310.zip": "fake stdlib archive",
     }
@@ -1070,7 +1124,7 @@ def _minimal_windows_release(root: Path, *, desktop=None, include_entries=()):
         "overlay": {
             "schema_version": 1,
             "managed_roots": [
-                "main.py", "scripts", "static", "python", "启动题库系统.bat",
+                "main.py", "scripts", "static", "python", "启动QSmith Studio.bat",
                 "QSmith Studio.exe", "desktop-runtime",
             ],
             "protected_paths": PROTECTED,

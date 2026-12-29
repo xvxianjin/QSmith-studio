@@ -258,7 +258,7 @@ def restore_project_pdf_transcription_witnesses(
                     success = _successful_original_joint(joint, index)
                     normalized = transcript_normalizer(joint["markdown"])
                     if (not isinstance(normalized, str)
-                            or page["markdown"] != f"<!-- MATHBANK_PDF_PAGE:{number} -->\n" + normalized.strip()):
+                            or page["markdown"] != f"<!-- QSMITH_PDF_PAGE:{number} -->\n" + normalized.strip()):
                         raise _SkipPage("original_page_text_changed")
                     image, image_sha, details = _original_inputs(state, joint, index, original_asset, check_cancelled)
                     ticket = begin_pdf_transcription_witness(image, {"page_index": index},

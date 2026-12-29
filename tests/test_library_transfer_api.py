@@ -20,7 +20,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 from qsmith.storage import database
-from qsmith.exchange import sync_helper
+from qsmith.exchange import question_file_export
 from qsmith.storage.backup import verify_full_backup
 from qsmith.storage.database import (
     Base, KnowledgePoint, Paper, Question, QuestionCurriculum,
@@ -39,7 +39,7 @@ def _png_bytes():
 def transfer_api(tmp_path, monkeypatch):
     import qsmith.app as main
 
-    database_path = tmp_path / "math_question_bank.db"
+    database_path = tmp_path / "qsmith.db"
     uploads = tmp_path / "uploads"
     backups = tmp_path / "data_backup"
     generated = tmp_path / ".system_generated"
@@ -61,7 +61,7 @@ def transfer_api(tmp_path, monkeypatch):
     sessions = sessionmaker(autocommit=False, autoflush=False, bind=file_engine)
     for module in (database, main):
         monkeypatch.setattr(module, "engine", file_engine)
-    for module in (database, sync_helper):
+    for module in (database, question_file_export):
         monkeypatch.setattr(module, "SessionLocal", sessions)
     monkeypatch.setattr(main, "DATABASE_PATH", database_path)
     monkeypatch.setattr(main, "DATA_BACKUP_DIR", backups)
@@ -69,9 +69,9 @@ def transfer_api(tmp_path, monkeypatch):
     monkeypatch.setattr(main, "UPLOAD_DIR", str(uploads))
     monkeypatch.setattr(main, "UPLOAD_DIR_REL", "static/uploads")
     monkeypatch.setattr(main, "get_active_version_code", lambda: "A")
-    monkeypatch.setattr(sync_helper, "BACKUP_DIR", str(backups))
-    monkeypatch.setattr(sync_helper, "JSON_BACKUP_PATH", str(backups / "questions.json"))
-    monkeypatch.setattr(sync_helper, "MD_BACKUP_PATH", str(backups / "questions.md"))
+    monkeypatch.setattr(question_file_export, "BACKUP_DIR", str(backups))
+    monkeypatch.setattr(question_file_export, "JSON_BACKUP_PATH", str(backups / "questions.json"))
+    monkeypatch.setattr(question_file_export, "MD_BACKUP_PATH", str(backups / "questions.md"))
 
     def independent_session():
         with sessions() as session:
@@ -349,7 +349,7 @@ def test_export_filters_literal_sources_and_includes_only_referenced_assets(tran
     with zipfile.ZipFile(io.BytesIO(archive)) as package:
         manifest = json.loads(package.read("manifest.json"))
         records = json.loads(package.read("questions.json"))
-        assert manifest["format"] == "mathbank-library-transfer"
+        assert manifest["format"] == "qsmith-library-transfer"
         assert manifest["question_count"] == len(selected)
         assert {record["id"] for record in records} == {ids[index] for index in selected}
         names = set(package.namelist())

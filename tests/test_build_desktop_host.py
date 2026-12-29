@@ -935,7 +935,7 @@ def test_ensure_host_for_release_copies_only_host_files_and_reuses_cache(
     (staging / "main.py").write_text("# app\n", encoding="utf-8")
     (staging / "qsmith").mkdir()
     (staging / "qsmith" / "app.py").write_text("# pkg\n", encoding="utf-8")
-    (staging / "启动题库系统.bat").write_bytes(b"@echo off\r\n")
+    (staging / "启动QSmith Studio.bat").write_bytes(b"@echo off\r\n")
 
     result = bh.ensure_host_for_release(
         staging, root=project, config_path=config_path, cache_dir=cache
@@ -953,7 +953,7 @@ def test_ensure_host_for_release_copies_only_host_files_and_reuses_cache(
     assert not (staging / "build-manifest.json").exists()
     assert (staging / "main.py").read_text(encoding="utf-8") == "# app\n"
     assert (staging / "qsmith" / "app.py").read_text(encoding="utf-8") == "# pkg\n"
-    assert (staging / "启动题库系统.bat").read_bytes() == b"@echo off\r\n"
+    assert (staging / "启动QSmith Studio.bat").read_bytes() == b"@echo off\r\n"
 
     # Reuses the cached build on a second release call.
     again = bh.ensure_host_for_release(

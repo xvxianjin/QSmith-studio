@@ -10,7 +10,7 @@ from qsmith.storage.backup import RuntimeLockError, backup_asset_warnings, resto
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="验证或恢复 QSmith Studio 完整备份")
-    parser.add_argument("archive", type=Path, help="mathbank-backup-*.zip 路径")
+    parser.add_argument("archive", type=Path, help="qsmith-backup-*.zip 路径")
     parser.add_argument("--apply", action="store_true", help="实际恢复；默认仅验证")
     parser.add_argument("--yes", action="store_true", help="确认已关闭题库服务并允许覆盖")
     args = parser.parse_args()

@@ -5,7 +5,7 @@ import shutil
 
 import pytest
 
-from qsmith.rendering.paper_helper import build_latex_document, compile_tex_to_pdf
+from qsmith.rendering.paper_latex_export import build_latex_document, compile_tex_to_pdf
 
 
 TRIANGLE = r"""\begin{tikzpicture}
@@ -69,7 +69,7 @@ def test_between_stem_and_choices_uses_source(paper_type, q_type, include_answer
     assert tex.count(TRIANGLE) == 1
     assert "tikz_triangle.png" not in tex
     assert "private_reference" not in tex
-    assert "MATHBANKTIKZ" not in tex
+    assert "QSMITHTIKZ" not in tex
 
 
 def test_plain_letter_choices_do_not_parse_drawing_source_as_prose():

@@ -1680,7 +1680,7 @@ namespace QSmithStudio.DesktopHost
                 HostLog.Write("protocol", "ipc_incompatible", "sidecar=" + ipc.ToString(CultureInfo.InvariantCulture));
                 NativeDialogs.ShowMessage(this, "版本不兼容",
                     "后台服务与桌面宿主的通信协议版本不兼容（宿主 v" + HostBuildInfo.IpcProtocolVersion.ToString(CultureInfo.InvariantCulture)
-                    + "，后台服务 v" + ipc.ToString(CultureInfo.InvariantCulture) + "）。\n\n请重新下载完整安装包覆盖升级，或使用“启动题库系统.bat”以浏览器方式运行。\n\n日志：" + HostLog.LogPath,
+                    + "，后台服务 v" + ipc.ToString(CultureInfo.InvariantCulture) + "）。\n\n请下载完整新版安装包并解压到全新的空目录运行，不要覆盖旧目录；也可使用“启动QSmithStudio.bat”以浏览器方式运行。\n\n日志：" + HostLog.LogPath,
                     true);
                 CloseNow();
                 return;
@@ -3134,7 +3134,6 @@ namespace QSmithStudio.DesktopHost
                 request.ContentLength = 0;
                 request.Headers["X-Local-Token"] = token;
                 request.Headers["X-QSmith-Launch-ID"] = _launchId;
-                request.Headers["X-MathBank-Launch-ID"] = _launchId;
                 using (HttpWebResponse response = (HttpWebResponse)request.GetResponse())
                 {
                     int status = (int)response.StatusCode;
@@ -3726,7 +3725,7 @@ namespace QSmithStudio.DesktopHost
                     HostLog.Write("startup", "runtime_missing", null);
                     DialogResult fallback = MessageBox.Show(
                         "未检测到 Microsoft Edge WebView2 Runtime，无法显示桌面窗口。\n\n"
-                        + "可以使用浏览器方式打开（旧版启动器），或先安装 WebView2 Runtime 后重新打开。\n\n"
+                        + "可以使用“启动QSmith Studio.bat”以浏览器方式打开，或先安装 WebView2 Runtime 后重新打开。\n\n"
                         + "是否使用浏览器方式打开？",
                         HostBuildInfo.ProductName, MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
                     if (fallback == DialogResult.Yes)
@@ -3814,7 +3813,7 @@ namespace QSmithStudio.DesktopHost
                     Process.Start(info);
                     return;
                 }
-                string launcher = Path.Combine(root, "启动题库系统.bat");
+                string launcher = Path.Combine(root, "启动QSmith Studio.bat");
                 if (File.Exists(launcher))
                 {
                     HostLog.Write("startup", "browser_fallback", "bat");
@@ -3825,7 +3824,7 @@ namespace QSmithStudio.DesktopHost
                     return;
                 }
                 HostLog.Write("startup", "browser_fallback_missing", null);
-                MessageBox.Show("未找到“启动题库系统.bat”，请重新解压完整程序包。", HostBuildInfo.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show("未找到“启动QSmith Studio.bat”，请重新解压完整程序包。", HostBuildInfo.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
             catch (Exception ex)
             {

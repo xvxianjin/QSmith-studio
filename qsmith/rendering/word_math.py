@@ -38,7 +38,7 @@ _MATH_AFTER_DOLLAR = re.compile(
     r"|(?:[A-Za-z0-9]+|\d+\.\d+)\s*[_^=<>≤≥+*/-])"
 )
 _LITERAL_HTML = re.compile(
-    r"<(script|style|textarea|mathbank-math)\b[^>]*>[\s\S]*?(?:</\1\s*>|\Z)",
+    r"<(script|style|textarea|qsmith-math)\b[^>]*>[\s\S]*?(?:</\1\s*>|\Z)",
     re.IGNORECASE,
 )
 _LITERAL_TEXTTT = re.compile(r"\\texttt(?![A-Za-z@])\s*\{")

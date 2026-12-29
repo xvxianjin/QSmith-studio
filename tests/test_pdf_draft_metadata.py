@@ -155,7 +155,7 @@ def test_metadata_response_keeps_every_body_answer_image_and_review_byte_identic
         assert data["input_sha256"] == draft["input_sha256"]
         assert all(set(item) == {"id", "key", "content", "section_context"} for item in data["items"])
         assert "原版答案" not in payload["messages"][1]["content"]
-        assert "<mathbank-math" not in payload["messages"][1]["content"]
+        assert "<qsmith-math" not in payload["messages"][1]["content"]
         return Response(response_rows(payload))
     result = run(post, draft=draft)
     assert len(calls) == 1 and all(options["timeout"] == DOCUMENT_AI_TIMEOUT_SECONDS for _payload, options in calls)

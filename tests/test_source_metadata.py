@@ -87,8 +87,8 @@ def test_current_curriculum_full_body_and_literal_section_context_sent_without_l
     items = json.loads(messages[1]["content"])["items"]
     assert body in items[0]["content"]
     assert items[0]["section_context"] == "一、解答题"
-    assert "mathbank-math" not in messages[1]["content"]
-    assert "MBM_" not in messages[1]["content"]
+    assert "qsmith-math" not in messages[1]["content"]
+    assert "QSMITH_" not in messages[1]["content"]
     assert "1. 集合与常用逻辑用语" in messages[0]["content"]
 
 

@@ -300,7 +300,7 @@ def test_actual_d1_ocr_bad_first_page_does_not_block_sound_questions_and_nested_
     task = json.loads(original); pages = task['pdf_source_pages']
     from qsmith.ingestion.pdf.pdf_inspector_helper import merge_pdf_page_texts
     from qsmith.ingestion.pdf.pdf_local_structure import _number, _known_notice
-    source = re.sub(r'<!-- MATHBANK_PDF_PAGE:\d+ -->','',merge_pdf_page_texts([page['markdown'] for page in pages]))
+    source = re.sub(r'<!-- QSMITH_PDF_PAGE:\d+ -->','',merge_pdf_page_texts([page['markdown'] for page in pages]))
     plan = prepare_pdf_local_structure(source,pages,source_document_sha256=task['document_input']['sha256'])
     assert plan['ready'] and plan['schema'].endswith('.v2')
     assert ''.join(block['text'] for block in plan['blocks']) == source

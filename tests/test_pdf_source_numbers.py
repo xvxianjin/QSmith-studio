@@ -109,7 +109,7 @@ def test_original_matcher_formula_or_review_changes_never_leak_to_returned_text(
     rows[0]["content"]=rows[0]["content"].replace("$x_{1}=1$",f"[[{locks[0].lock_id}]]")
     before=deepcopy(rows)
     result=resolve(rows,source,list(range(1,20)))
-    assert result[0]["content"]==before[0]["content"] and "[[MBM_" in result[0]["content"]
+    assert result[0]["content"]==before[0]["content"] and "[[QSMITH_" in result[0]["content"]
     assert result[0]["answer_markdown"]==before[0]["answer_markdown"]
     assert result[0]["source_review"]==before[0]["source_review"]
 
@@ -127,7 +127,7 @@ def test_an_answer_outside_the_stem_cannot_prove_a_missing_question_number(monke
 
 def test_page_range_starting_with_subquestion_is_marked_incomplete():
     source = (
-        "<!-- MATHBANK_PDF_PAGE:69 -->\n"
+        "<!-- QSMITH_PDF_PAGE:69 -->\n"
         "(iv) 按照上述方法改变弹簧与细绳 L2 的夹角，重复测量多次。\n"
         "(1) 本实验采用的科学方法是____。"
     )
@@ -149,7 +149,7 @@ def test_page_range_starting_with_subquestion_is_marked_incomplete():
 
 def test_complete_numbered_question_start_is_not_misreported():
     source = (
-        "<!-- MATHBANK_PDF_PAGE:62 -->\n"
+        "<!-- QSMITH_PDF_PAGE:62 -->\n"
         "3. [湖北武汉华师一附中 2024 高一上期末] 小明验证力的平行四边形定则。\n"
         "(i) 将弹簧固定在墙上。"
     )
@@ -158,7 +158,7 @@ def test_complete_numbered_question_start_is_not_misreported():
 
 def test_instruction_block_before_first_question_is_not_incomplete():
     source = (
-        "<!-- MATHBANK_PDF_PAGE:69 -->\n"
+        "<!-- QSMITH_PDF_PAGE:69 -->\n"
         "考试说明：\n"
         "（1）答题前，考生先将自己的姓名填写清楚。\n"
         "1. 如图，物块静止在水平面上。"
@@ -168,7 +168,7 @@ def test_instruction_block_before_first_question_is_not_incomplete():
 
 def test_numbered_short_stem_ending_in_subject_is_not_a_running_header():
     source = (
-        "<!-- MATHBANK_PDF_PAGE:69 -->\n"
+        "<!-- QSMITH_PDF_PAGE:69 -->\n"
         "1. 什么是物理\n"
         "（1）求摩擦力大小。"
     )
@@ -180,7 +180,7 @@ def test_numbered_short_stem_ending_in_subject_is_not_a_running_header():
 
 def test_running_header_before_subquestion_is_incomplete():
     source = (
-        "<!-- MATHBANK_PDF_PAGE:69 -->\n"
+        "<!-- QSMITH_PDF_PAGE:69 -->\n"
         "第三章 相互作用——力\n\n"
         "(iv) 按照上述方法改变弹簧与细绳 L2 的夹角，重复测量多次。\n"
         "(1) 本实验采用的科学方法是____。"

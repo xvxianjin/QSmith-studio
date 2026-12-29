@@ -141,7 +141,7 @@ def test_cut_undo_paste_shared_answer_and_private_tikz_draft_assets():
       assert.deepEqual(uploadedImages,[final]);
       assert.deepEqual(uploadedAnswerImages,[final]);
       saveCurrentToDrafts();
-      const draft=JSON.parse(draftStorage.qsmith_local_drafts)[0];
+      const draft=JSON.parse(draftStorage.qsmith_v4_local_drafts)[0];
       assert.deepEqual(new Set(draft.image_paths),new Set([final,old,reference]));
       assert.equal(draft.content_tikz_assets[0].reference_image_path,reference);
       assert.equal(isEditorModified(),false);

@@ -69,8 +69,8 @@ for count,values,heading in [(PAGES//2,bodies,"一、解答题"),
         start=page*19//count+1;stop=(page+1)*19//count+1
         chunks.append((heading+"\n" if page==0 else "")+
             "\n\n".join(f"{n}. {values[n]}" for n in range(start,stop)))
-texts=[f"<!-- MATHBANK_PDF_PAGE:{index+1} -->\n{text}" for index,text in enumerate(chunks)]
-expected_source=re.sub(r"<!-- MATHBANK_PDF_PAGE:\d+ -->","",merge_pdf_page_texts(texts))
+texts=[f"<!-- QSMITH_PDF_PAGE:{index+1} -->\n{text}" for index,text in enumerate(chunks)]
+expected_source=re.sub(r"<!-- QSMITH_PDF_PAGE:\d+ -->","",merge_pdf_page_texts(texts))
 with fitz.open() as pdf:
     for number in range(PAGES):
         page=pdf.new_page(width=300,height=400)
@@ -235,7 +235,7 @@ def test_real_routes_bound_fresh_ocr_and_keep_every_page(
     environment = {key: value for key, value in os.environ.items()
                    if not any(word in key.upper() for word in ("API_KEY", "TOKEN", "SECRET"))}
     environment.update(PYTHONPATH=os.pathsep.join((str(guard), str(workspace))),
-                       PDF_OCR_CONCURRENCY=str(limit))
+                       QSMITH_PDF_OCR_CONCURRENCY=str(limit))
     result = subprocess.run([sys.executable, str(script)], cwd=workspace,
                             env=environment, capture_output=True, text=True, timeout=90)
     assert result.returncode == 0, result.stdout[-9000:] + "\n" + result.stderr[-9000:]

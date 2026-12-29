@@ -23,7 +23,7 @@ EDGES = frozenset({"none", "from_previous", "to_next", "both", "unknown"})
 _FIELDS = {"schema", "blocks", "figures", "ignored_candidates", "page_complete", "warnings"}
 _BLOCK_FIELDS = {"role", "number", "edge", "text"}
 _SLOT = re.compile(r"^\[插图待补\s*[:：]\s*([^\]\n]+)\]$")
-_SERVER_MARKER = re.compile(r"<!--\s*MATHBANK(?:_|\b)|\[\[MBM_", re.IGNORECASE)
+_SERVER_MARKER = re.compile(r"<!--\s*QSMITH(?:_|\b)|\[\[QSMITH_", re.IGNORECASE)
 _PREFIX = re.compile(r"\s*(\*\*)?([1-9][0-9]{0,4})[.．、]")
 _ENV = re.compile(r"\\(begin|end)\s*\{([^{}\n]+)\}")
 

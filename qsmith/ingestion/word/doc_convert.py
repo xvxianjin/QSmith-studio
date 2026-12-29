@@ -12,7 +12,7 @@ import subprocess
 import tempfile
 
 from qsmith.ingestion.word.docx_source_evidence import find_docx_renderer
-from qsmith.runtime.env_compat import env_value
+from qsmith.runtime.env_settings import env_value
 from qsmith.runtime.processing_limits import LIMITS
 from qsmith.runtime.processing_timeouts import SOURCE_RENDER_TIMEOUT_SECONDS
 

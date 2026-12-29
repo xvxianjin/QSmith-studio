@@ -144,7 +144,7 @@ Element.prototype.replaceChildren=function(){this.children=[];};
 Element.prototype.closest=function(selectors){
  let target=this;while(target){if(selectors.split(',').some(selector=>selector.trim()==='#'+target.id))return target;target=target.parentElement;}return null;
 };
-const storage=new Map(INITIAL ? [['mathbank_document_import_session_v1',JSON.stringify(INITIAL)]] : []);
+const storage=new Map(INITIAL ? [['qsmith_v4_document_import_session_v1',JSON.stringify(INITIAL)]] : []);
 localStorage.getItem=key=>storage.get(key)||null;
 localStorage.setItem=(key,value)=>storage.set(key,value);
 localStorage.removeItem=key=>storage.delete(key);
@@ -163,7 +163,7 @@ window.QSmithDocumentImportSession.begin({taskId:'task',clientRequestId:'request
 edit(document.getElementById('parsed-card-0'),'.card-content-textarea','人工修改后的题干');
 document.getElementById('parsed-card-0').querySelector('.card-select-checkbox').checked=false;
 window.QSmithDocumentImportSession.flush();
-console.log(storage.get('mathbank_document_import_session_v1'));
+console.log(storage.get('qsmith_v4_document_import_session_v1'));
 """
     saved = json.loads(run_node(first).splitlines()[-1])
     assert saved['questions'][0]['content'] == '人工修改后的题干'
@@ -248,13 +248,13 @@ assert.equal(card.querySelector('.card-knowledge').value,'集合的概念');
 assert.equal(card.__sourceQuestion.complexity_tier,3);
 assert.equal(card.querySelector('.card-qtype').value,'detailed_answer');
 window.QSmithDocumentImportSession.flush();
-let saved=JSON.parse(storage.get('mathbank_document_import_session_v1')).questions[0];
+let saved=JSON.parse(storage.get('qsmith_v4_document_import_session_v1')).questions[0];
 assert.equal(saved.category_chapter,'集合');assert.equal(saved.category_knowledge,'集合的概念');
 card.querySelector('.card-source').value='目录等待期间的新来源';
 window.categoryTree={'必修一':{'集合':['集合的概念','集合的运算']}};
 window.systemMetadata={question_types:[{value:'single_choice',label:'单选'}],difficulties:[{value:'normal',label:'常规'}]};
 window.QSmithDocumentImportSession.refreshCatalogs();window.QSmithDocumentImportSession.flush();
-saved=JSON.parse(storage.get('mathbank_document_import_session_v1')).questions[0];
+saved=JSON.parse(storage.get('qsmith_v4_document_import_session_v1')).questions[0];
 assert.equal(saved.category_compulsory,'必修一');assert.equal(saved.category_chapter,'集合');
 assert.equal(saved.category_knowledge,'集合的概念');assert.equal(saved.complexity_tier,3);
 assert.equal(saved.question_type,'detailed_answer');assert.equal(saved.source,'目录等待期间的新来源');

@@ -9,7 +9,7 @@ from lxml import etree
 from PIL import Image
 import pytest
 
-from qsmith.rendering.paper_helper import clean_content_for_latex
+from qsmith.rendering.paper_latex_export import clean_content_for_latex
 from qsmith.questions.question_duplicates import QuestionDuplicateInput, build_question_fingerprint
 from qsmith.questions.source_comments import (
     SOURCE_ATTRIBUTION_PREFIX,
@@ -41,7 +41,7 @@ NON_PROTOCOL = (
     "\ufeff" + BLOCK + STEM,
     "```html\n" + BLOCK + "```\n" + STEM,
     "`" + BLOCK + "`\n" + STEM,
-    BLOCK.replace("MathBank", "Mathbank", 1) + STEM,
+    BLOCK.replace("QSmith", "qsmith", 1) + STEM,
     BLOCK.replace("attribution:\n", "attribution: ", 1) + STEM,
     BLOCK.replace("\n", "\r\n") + STEM,
     SOURCE_ATTRIBUTION_PREFIX + "来源未闭合\n" + STEM,

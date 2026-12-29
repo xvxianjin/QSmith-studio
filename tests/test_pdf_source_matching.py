@@ -168,11 +168,11 @@ def test_type_metadata_does_not_break_numeric_delimiter_matching(returned):
     assert reconcile_visible_math(questions, locks, source)['source_review_count'] == 0
 
 
-@pytest.mark.skipif(not os.environ.get('MATHBANK_PDF_CHALLENGE_TASK'), reason='local challenge PDF cache is opt-in')
+@pytest.mark.skipif(not os.environ.get('QSMITH_PDF_CHALLENGE_TASK'), reason='local challenge PDF cache is opt-in')
 def test_challenge_pdf_cached_four_questions_match_original_numbers_and_comments():
     from qsmith.ingestion.pdf.pdf_inspector_helper import merge_pdf_page_texts
-    task = json.loads(Path(os.environ['MATHBANK_PDF_CHALLENGE_TASK']).read_text())
-    source = re.sub(r'<!-- MATHBANK_PDF_PAGE:\d+ -->', '', merge_pdf_page_texts(
+    task = json.loads(Path(os.environ['QSMITH_PDF_CHALLENGE_TASK']).read_text())
+    source = re.sub(r'<!-- QSMITH_PDF_PAGE:\d+ -->', '', merge_pdf_page_texts(
         [page['markdown'] for page in task['pdf_source_pages']]))
     _, locks = lock_visible_math(source, 'challenge-real')
     questions = copy.deepcopy(task['data'])
@@ -784,14 +784,14 @@ def test_notice_heading_inside_an_existing_section_cannot_hide_questions():
     assert [part.number for part in parts] == [1, 2, 3]
 
 
-@pytest.mark.skipif(not os.getenv("MATHBANK_PDF_SOURCE_TASK"), reason="optional local captured PDF import task")
+@pytest.mark.skipif(not os.getenv("QSMITH_PDF_SOURCE_TASK"), reason="optional local captured PDF import task")
 def test_captured_task_replay_uses_exact_page_evidence_without_any_model():
     from qsmith.ingestion.pdf.pdf_figures import clear_resolved_figure_placeholders
     from qsmith.ingestion.pdf.pdf_layout import apply_figure_anchors
 
-    task = json.loads(Path(os.environ["MATHBANK_PDF_SOURCE_TASK"]).read_text())
+    task = json.loads(Path(os.environ["QSMITH_PDF_SOURCE_TASK"]).read_text())
     pages = {
-        issue["page_index"]: re.split(r"<!-- MATHBANK_PDF_PAGE:\d+ -->\n?", issue["source_excerpt"], maxsplit=1)[-1].split("\n\n![未归位配图]")[0]
+        issue["page_index"]: re.split(r"<!-- QSMITH_PDF_PAGE:\d+ -->\n?", issue["source_excerpt"], maxsplit=1)[-1].split("\n\n![未归位配图]")[0]
         for issue in task["diagnostics"]["unmatched_source"] if "page_index" in issue
     }
     chunks = []
@@ -815,13 +815,13 @@ def test_captured_task_replay_uses_exact_page_evidence_without_any_model():
         assert source[match["source_start"]:match["source_end"]] == match["source_excerpt"]
 
 
-@pytest.mark.skipif(not os.getenv("MATHBANK_PDF_SPLIT_CAPTURE"), reason="optional local captured PDF splitter input/output")
+@pytest.mark.skipif(not os.getenv("QSMITH_PDF_SPLIT_CAPTURE"), reason="optional local captured PDF splitter input/output")
 def test_full_xuejun_split_capture_keeps_only_actual_model_formula_error():
     from qsmith.questions.content_locks import ContentLock
 
-    capture = Path(os.environ["MATHBANK_PDF_SPLIT_CAPTURE"])
+    capture = Path(os.environ["QSMITH_PDF_SPLIT_CAPTURE"])
     locked = (capture / "split-input.md").read_text()
-    tags = re.compile(r'<mathbank-math id="([^"]+)">(.*?)</mathbank-math>', re.DOTALL)
+    tags = re.compile(r'<qsmith-math id="([^"]+)">(.*?)</qsmith-math>', re.DOTALL)
     locks = [ContentLock(match[1], match[2]) for match in tags.finditer(locked)]
     source = tags.sub(lambda match: match[2], locked)
     questions = json.loads((capture / "split-output.json").read_text())
@@ -922,7 +922,7 @@ def test_numeric_projection_does_not_hide_duplicate_ids():
     report = reconcile_visible_math(questions, locks, source)
     assert report["source_review_count"] == report["math_locks_duplicated"] == 1
     assert any("重复" in reason for reason in questions[0]["source_review"]["reasons"])
-    assert "MBM_" not in questions[0]["content"]
+    assert "QSMITH_" not in questions[0]["content"]
 
 
 @pytest.mark.parametrize(("value", "image_before_number", "expected_review"), [
@@ -959,9 +959,9 @@ def test_numeric_answer_loses_only_delimiters_without_losing_source_provenance(p
     assert questions[0]["answer_markdown"] == "$28$" + punctuation
 
 
-@pytest.mark.skipif(not os.getenv("MATHBANK_NUMERIC_SOURCE_TASK"), reason="optional captured Q13 numeric-delimiter task")
+@pytest.mark.skipif(not os.getenv("QSMITH_NUMERIC_SOURCE_TASK"), reason="optional captured Q13 numeric-delimiter task")
 def test_captured_question_13_only_adds_numeric_math_delimiters():
-    task = json.loads(Path(os.environ["MATHBANK_NUMERIC_SOURCE_TASK"]).read_text())
+    task = json.loads(Path(os.environ["QSMITH_NUMERIC_SOURCE_TASK"]).read_text())
     question = copy.deepcopy(task["data"][12])
     source = question.pop("source_review")["source_excerpt"]
     assert "28" in source and "$28$" in question["content"]

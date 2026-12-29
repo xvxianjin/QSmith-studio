@@ -35,7 +35,7 @@ _STRUCTURE = re.compile(
 _HTML = re.compile(
     r"<(?P<literal>script|style|textarea|pre|code)\b(?:\"[^\"]*\"|'[^']*'|[^'\">])*?>"
     r"[\s\S]*?(?:</(?P=literal)\s*>|\Z)"
-    r"|<mathbank-math\b[^>]*>[\s\S]*?(?:</mathbank-math\s*>|\Z)"
+    r"|<qsmith-math\b[^>]*>[\s\S]*?(?:</qsmith-math\s*>|\Z)"
     r"|</?[A-Za-z][A-Za-z0-9:_-]*(?:\"[^\"]*\"|'[^']*'|[^'\">])*?>",
     re.IGNORECASE,
 )

@@ -325,7 +325,7 @@ with TestClient(main.app)as api_client:
             continue
         cached=state["pages"][str(index)]
         assert cached["joint"]["markdown"]==text
-        assert cached["markdown"]==f"<!-- MATHBANK_PDF_PAGE:{index+1} -->\n"+text
+        assert cached["markdown"]==f"<!-- QSMITH_PDF_PAGE:{index+1} -->\n"+text
         assert "fragments"in cached["joint"]
     if delayed_page7:
         assert main.DOCUMENT_PROJECTS.get_baseline(pid)==early_baseline

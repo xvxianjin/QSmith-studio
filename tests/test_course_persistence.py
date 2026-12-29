@@ -278,7 +278,7 @@ def test_question_reads_are_scoped_to_the_requested_course(client, db_session):
 
 def test_exchange_serialization_preserves_course_ownership(client, db_session):
     from qsmith.app import LOCAL_TOKEN
-    from qsmith.exchange.sync_helper import serialize_exchange_questions
+    from qsmith.exchange.question_file_export import serialize_exchange_questions
 
     headers = {"X-Local-Token": LOCAL_TOKEN}
     created = client.post(

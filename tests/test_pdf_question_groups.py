@@ -145,13 +145,13 @@ def test_g06_formula_locks_become_visible_latex_in_the_copy():
               "$v=\\dfrac{v_0}{2}$ on the floor.\n\n24. What is the speed?\n\n25. What is "
               "the friction?\n")
     locked, locks = lock_visible_math(source, "PDF1")
-    assert "<mathbank-math" in locked
+    assert "<qsmith-math" in locked
     parsed = questions("23. A cart moves.", "24. What is the speed?",
                        "25. What is the friction?")
     report = expand(locked, parsed, locks=locks)
     assert report["groups"][0]["formula_locks"] == 2
     copied = parsed[2]["content"]
-    assert "<mathbank-math" not in copied
+    assert "<qsmith-math" not in copied
     assert "$v=\\dfrac{v_0}{2}$" in copied
     assert copied.count("$v$") == 1
     assert len(locks) == 2

@@ -2,7 +2,7 @@
 
 import pytest
 
-from qsmith.rendering.markdown_helper import (
+from qsmith.rendering.markdown_exam_import import (
     map_markdown_question_images,
     markdown_image_references,
     prepare_markdown_source,

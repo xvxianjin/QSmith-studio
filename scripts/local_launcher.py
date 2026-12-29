@@ -30,7 +30,7 @@ if __package__ in (None, ""):
         sys.path.insert(0, _SCRIPT_ROOT)
 
 from qsmith.paths import PROJECT_ROOT, project_instance_id
-from qsmith.runtime.env_compat import env_value
+from qsmith.runtime.env_settings import env_value
 from qsmith.storage.storage_access import StorageAccessError, check_startup_storage
 from scripts import local_lifecycle as lifecycle
 
@@ -39,8 +39,6 @@ BASE_URL = f"http://127.0.0.1:{PORT}"
 ACTIVE_ROOT = PROJECT_ROOT
 MAX_PORT_ATTEMPTS = lifecycle.MAX_PORT_ATTEMPTS
 UNVERIFIED_PORTS: set[int] = set()
-# Marker used to recognize services from releases before project instance IDs.
-REPOSITORY = lifecycle.REPOSITORY
 IMPORT_CHECK = (
     "import fastapi,uvicorn,sqlalchemy,greenlet,colorama,multipart,dotenv,"
     "requests,PIL,docx,lxml,defusedxml,olefile,exceptiongroup,sniffio;"
@@ -137,8 +135,6 @@ def existing_service_ready() -> bool:
             return False
         legacy = "project_instance_id" not in version
         if legacy:
-            if version.get("repo") != REPOSITORY:
-                return False
             if not _legacy_service_matches(version):
                 UNVERIFIED_PORTS.add(PORT)
                 return False
@@ -175,7 +171,7 @@ def confirm_port_change(previous: int, proposed: int) -> bool:
     except EOFError:
         answer = ""
     if answer not in {"y", "yes"}:
-        raise LauncherError("已取消换端口，未启动新的题库服务。")
+        raise LauncherError("已取消换端口，未启动新的 QSmith Studio 服务。")
     return True
 
 
@@ -278,7 +274,7 @@ def wait_until_ready(child, launch_id: str, timeout: float = 60) -> tuple[bool, 
                     # Windows venv may delegate to another Python process. The
                     # responding service is sufficient; no OS PID inspection.
                     return True, "ready"
-                detail = "端口上已有另一份题库服务"
+                detail = "端口上已有另一份 QSmith Studio 服务"
         except urllib.error.HTTPError as exc:
             detail = f"HTTP {exc.code}: {exc.read(8192).decode('utf-8', errors='replace')}"
         except (OSError, ValueError) as exc:
@@ -290,14 +286,14 @@ def wait_until_ready(child, launch_id: str, timeout: float = 60) -> tuple[bool, 
 
 
 def build_server_command(python: Path, root: Path, port: int, launch_id: str | None = None):
-    """Build the uvicorn command; QSMITH_LAUNCH_ID/MATHBANK_LAUNCH_ID come from local_lifecycle."""
+    """Build the uvicorn command; QSMITH_LAUNCH_ID comes from local_lifecycle."""
     return lifecycle.build_server_command(python, root, port, launch_id=launch_id)
 
 
 def start_server(root: Path, python: Path) -> None:
     state_dir = root / ".system_generated"
     log = state_dir / "server.log"
-    print(f"正在启动题库：{BASE_URL}")
+    print(f"正在启动 QSmith Studio：{BASE_URL}")
     handle = lifecycle.start_service(root, python, PORT, log_name="server.log", mode="owned")
     child = handle.child
     ready, detail = wait_until_ready(child, handle.launch_id)
@@ -314,12 +310,12 @@ def start_server(root: Path, python: Path) -> None:
         exited = callable(poll) and poll() not in (None, 0)
         if exited and re.search(r"\[Errno (?:48|98|10048)\].*(?:address|bind)", log_text, re.I):
             raise PortBusyError(f"端口 {PORT} 在启动时被其他应用占用。")
-        raise LauncherError("题库尚未启动成功，请根据上面的具体错误处理后重试。")
+        raise LauncherError("QSmith Studio 尚未启动成功，请根据上面的具体错误处理后重试。")
     # No auto-stop on timeout: a slow server can finish and be opened next time.
     with contextlib.suppress(OSError):
         (state_dir / "probe.log").unlink(missing_ok=True)
     remember_port(root, PORT)
-    print(f"题库已就绪：{BASE_URL}")
+    print(f"QSmith Studio 已就绪：{BASE_URL}")
     create_shortcuts(root)
     open_browser()
 
@@ -328,7 +324,7 @@ SHORTCUT_NAME = "QSmith Studio.lnk"
 SHORTCUT_MARKER = lifecycle.SHORTCUT_MARKER_NAME
 SHORTCUT_MARKER_VERSION = lifecycle.SHORTCUT_MARKER_VERSION
 DESKTOP_EXE_NAME = lifecycle.DESKTOP_EXE_NAME
-WINDOWS_LAUNCHER_NAME = "启动题库系统.bat"
+WINDOWS_LAUNCHER_NAME = lifecycle.WINDOWS_LAUNCHER_NAME
 _SHORTCUT_SCRIPT = (
     "$s=New-Object -ComObject WScript.Shell;"
     "foreach($d in @([Environment]::GetFolderPath('Desktop'),"
@@ -403,7 +399,7 @@ def create_shortcuts(root: Path, *, force: bool = False) -> bool:
             encoding="utf-8",
         )
     except (OSError, subprocess.SubprocessError):
-        print("未能创建桌面快捷方式，可稍后运行：启动题库系统.bat --create-shortcut")
+        print(f"未能创建桌面快捷方式，可稍后运行：{WINDOWS_LAUNCHER_NAME} --create-shortcut")
         return False
     print("已在桌面和开始菜单创建“QSmith Studio”快捷方式。")
     return True
@@ -417,7 +413,7 @@ def run_launcher(root: Path = PROJECT_ROOT) -> None:
     preferred, fixed = configured_port(root)
     _set_port(preferred)
     if existing_service_ready():
-        print(f"题库已经在运行：{BASE_URL}，正在打开网页。如刚更新了程序，请先在网页关闭服务再启动。")
+        print(f"QSmith Studio 已经在运行：{BASE_URL}，正在打开网页。如刚更新了程序，请先在网页关闭服务再启动。")
         open_browser()
         return
     _check_startup_storage(root)
@@ -429,18 +425,18 @@ def run_launcher(root: Path = PROJECT_ROOT) -> None:
             _set_port(port)
             if existing_service_ready():
                 remember_port(root, port)
-                print(f"题库已经在运行：{BASE_URL}。如刚更新程序，请先在原网页关闭服务再启动。")
+                print(f"QSmith Studio 已经在运行：{BASE_URL}。如刚更新程序，请先在原网页关闭服务再启动。")
                 open_browser()
                 return
         if runtime_is_busy(root):
             raise LauncherError(
-                "本目录的题库仍在启动、运行或关闭中；未启动第二份服务。"
-                "如刚更新程序，请先在原题库网页正常关闭服务，再重新启动。"
+                "本目录的 QSmith Studio 仍在启动、运行或关闭中；未启动第二份服务。"
+                "如刚更新程序，请先在原 QSmith Studio 网页正常关闭服务，再重新启动。"
             )
         if preferred in UNVERIFIED_PORTS:
             raise LauncherError(
-                f"端口 {preferred} 上的题库服务尚未就绪或无法确认归属，未启动第二份服务。"
-                "如刚更新程序，请先在原题库网页正常关闭服务，再重新启动。"
+                f"端口 {preferred} 上的 QSmith Studio 服务尚未就绪或无法确认归属，未启动第二份服务。"
+                "如刚更新程序，请先在原 QSmith Studio 网页正常关闭服务，再重新启动。"
             )
         # Roll back an interrupted update before touching the environment or
         # spawning uvicorn; a failed recovery aborts startup.
@@ -454,7 +450,7 @@ def run_launcher(root: Path = PROJECT_ROOT) -> None:
         ensure_dependencies(root, python)
         while True:
             if runtime_is_busy(root):
-                raise LauncherError("本目录已有题库服务正在运行或启动，未启动第二份服务。请从原网页继续操作。")
+                raise LauncherError("本目录已有 QSmith Studio 服务正在运行或启动，未启动第二份服务。请从原网页继续操作。")
             try:
                 start_server(root, python)
                 break

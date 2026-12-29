@@ -11,7 +11,7 @@ from dataclasses import dataclass
 import os
 import warnings
 
-from qsmith.runtime.env_compat import env_value
+from qsmith.runtime.env_settings import env_value
 
 
 DEFAULT_AI_REQUEST_TIMEOUT_SECONDS = 900

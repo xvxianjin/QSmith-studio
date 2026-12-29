@@ -86,7 +86,7 @@ from qsmith.ingestion.document_requests import DOCUMENT_AI_TIMEOUT_SECONDS as do
 from qsmith.ingestion.pdf.pdf_vision_request import PDF_VISION_TIMEOUT_SECONDS, request_pdf_vision
 from qsmith.ingestion.paper_parse import PAPER_SPLIT_TIMEOUT_SECONDS
 from qsmith.questions.source_review_repair import repair_verified_differences
-os.environ["MATHBANK_AI_REQUEST_TIMEOUT_SECONDS"] = "60"
+os.environ["QSMITH_AI_REQUEST_TIMEOUT_SECONDS"] = "60"
 print(json.dumps([AI_REQUEST_TIMEOUT_SECONDS, CLASSIFICATION_TIMEOUT_SECONDS,
     REVIEW_TIMEOUT_SECONDS, DOCUMENT_AI_TIMEOUT_SECONDS, document, PDF_VISION_TIMEOUT_SECONDS,
     PAPER_SPLIT_TIMEOUT_SECONDS, inspect.signature(request_pdf_vision).parameters["timeout_seconds"].default,

@@ -37,7 +37,7 @@ def cli(tmp_path):
     python(r'''
         import base64, json, sqlite3
         from pathlib import Path
-        db = sqlite3.connect('math_question_bank.db')
+        db = sqlite3.connect('qsmith.db')
         db.executescript(SCHEMA)
         db.execute("INSERT INTO knowledge_points VALUES(?,?,?,?,?)", ('1136','判断或证明函数的单调性','单调性证明','custom',json.dumps(['递增函数证明'])))
         first = dict(id=1, content='完整题干 $f(x)=x^2$，证明给定区间的性质。',
@@ -176,7 +176,7 @@ def test_legacy_python_tuple_group_and_unlimited_are_preserved(cli):
 
 
 def test_cli_never_mutates_database_and_empty_search_is_success(cli):
-    database = cli.root / "math_question_bank.db"
+    database = cli.root / "qsmith.db"
     before = hashlib.sha256(database.read_bytes()).hexdigest()
     for arguments in (("--capabilities",), ("--catalog",), ("--ids", "1"),
                       ("--assets", "--ids", "1"), ("-q", "不存在内容")):
@@ -188,7 +188,7 @@ def test_cli_never_mutates_database_and_empty_search_is_success(cli):
 def test_large_legacy_limits_and_pages_preserve_order(cli):
     cli.python('''
         import sqlite3
-        db = sqlite3.connect('math_question_bank.db')
+        db = sqlite3.connect('qsmith.db')
         db.executemany("INSERT INTO questions(id,content) VALUES(?,?)", [(i,'分页题'+str(i)) for i in range(3,244)])
         db.commit(); db.close()
     ''')

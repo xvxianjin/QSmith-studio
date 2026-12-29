@@ -10,7 +10,7 @@ from PIL import Image
 
 from qsmith.app import LOCAL_TOKEN
 from qsmith.questions.content_locks import lock_visible_math, restore_visible_math
-from qsmith.rendering.tex_helper import (
+from qsmith.rendering.tex_exam_import import (
     decode_tex_bytes,
     prepare_tex_source,
     tex_asset_basename,
@@ -54,7 +54,7 @@ def test_tex_preprocessor_extracts_body_title_macros_choices_and_diagnostics():
     assert "ordinary comment" not in model_source
     assert r"$x\in\mathbb{R}$" in model_source
     assert r"$\left|x\right|$" in model_source
-    assert r"\item [MATHBANK_ORIGINAL_CORRECT]" in model_source
+    assert r"\item [QSMITH_ORIGINAL_CORRECT]" in model_source
     assert diagnostics["document_body_extracted"] is True
     assert diagnostics["comments_removed"] == 1
     assert diagnostics["macros_found"] == 3
@@ -72,7 +72,7 @@ def test_content_locks_cover_all_common_tex_math_delimiters():
     )
     locked, locks = lock_visible_math(source, "tex-case")
     assert len(locks) == 3
-    assert all(f'<mathbank-math id="{lock.lock_id}">' in locked for lock in locks)
+    assert all(f'<qsmith-math id="{lock.lock_id}">' in locked for lock in locks)
 
     questions = [{
         "content": "、".join(f"[[{lock.lock_id}]]" for lock in locks),
@@ -182,7 +182,7 @@ def test_tex_parse_route_preprocesses_and_restores_original_formulas(client):
         sent_source = kwargs["json"]["messages"][1]["content"]
         assert r"\documentclass" not in sent_source
         assert r"$x\in\mathbb{R}$" in sent_source
-        lock_ids = re.findall(r'id="(MBM_[^"]+)"', sent_source)
+        lock_ids = re.findall(r'id="(QSMITH_[^"]+)"', sent_source)
         assert len(lock_ids) == 2
         payload = {
             "questions": [
@@ -322,7 +322,7 @@ def test_tex_parse_route_merges_separate_answer_document(client):
         assert r"\section*{参考答案与解析}" in sent
         assert r"$x\in\mathbb{R}$" in sent
         assert r"$x+1=2$" in sent
-        lock_ids = re.findall(r'id="(MBM_[^"]+)"', sent)
+        lock_ids = re.findall(r'id="(QSMITH_[^"]+)"', sent)
         assert len(lock_ids) == 2
         payload = {
             "questions": [{

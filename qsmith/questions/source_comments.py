@@ -6,7 +6,7 @@ unchanged. Callers use the result only for rendering, export or derived
 duplicate fingerprints.
 """
 
-SOURCE_ATTRIBUTION_PREFIX = "<!-- MathBank source attribution:\n"
+SOURCE_ATTRIBUTION_PREFIX = "<!-- QSmith Studio source attribution:\n"
 SOURCE_ATTRIBUTION_SUFFIX = "\n-->\n\n"
 
 

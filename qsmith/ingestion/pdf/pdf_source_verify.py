@@ -115,7 +115,7 @@ def _positive_int(value) -> bool:
 def _plain_conditions(value: str, formulas: list) -> tuple:
     cursor, parts = 0, []
     for formula in formulas:
-        parts.extend([value[cursor:formula.start], " MATHBANKFORMULASLOT "])
+        parts.extend([value[cursor:formula.start], " QSMITHFORMULASLOT "])
         cursor = formula.end
     parts.append(value[cursor:])
     prose = _comparison_layout(_IMAGES.sub("", "".join(parts)))
@@ -135,12 +135,12 @@ def _plain_conditions(value: str, formulas: list) -> tuple:
                        and not ("\u3400" <= char <= "\u9fff" or "\U00020000" <= char <= "\U000323af"))))
         # Interleave preserved symbols with the other condition tokens. Keeping
         # a separate symbol list would wrongly equate a_b+cd and ab+c_d.
-        guarded.append(f"MATHBANKGUARDSYMBOL{ord(char):X}END" if special else char)
+        guarded.append(f"QSMITHGUARDSYMBOL{ord(char):X}END" if special else char)
     return tuple(_CRITICAL.findall(_plain_key("".join(guarded)))), numbers
 
 
 def _local_block_reason(source: str, output: str) -> str | None:
-    if "MATHBANKGUARDSYMBOL" in source + output:
+    if "QSMITHGUARDSYMBOL" in source + output:
         return "source_evidence_missing"
     if _REFERENCE.search(source) or _REFERENCE.search(output):
         return "source_evidence_missing"
@@ -180,7 +180,7 @@ def _locally_eligible(source: str, output: str) -> bool:
 
 def _visual_block_reason(source: str, output: str, *, allow_image_changes: bool = False) -> str | None:
     """Reject unusable evidence, not the formula difference being adjudicated."""
-    if "MATHBANKGUARDSYMBOL" in source + output or _REFERENCE.search(source + "\n" + output):
+    if "QSMITHGUARDSYMBOL" in source + output or _REFERENCE.search(source + "\n" + output):
         return "source_evidence_missing"
     # First-pass OCR may leave an unresolved formula in its excerpt while the
     # candidate already contains a complete formula. The original page, not
@@ -325,7 +325,7 @@ def _source_baseline(source_pages: list[dict], page_numbers: list[int]) -> dict:
             or len(source_pages) != len(page_numbers) or any(not _positive_int(page) for page in page_numbers)
             or len(set(page_numbers)) != len(page_numbers)):
         raise _VerificationError("首次页面识别缓存与原页范围不一致")
-    page_marker = re.compile(r"<!-- MATHBANK_PDF_PAGE:(\d+) -->")
+    page_marker = re.compile(r"<!-- QSMITH_PDF_PAGE:(\d+) -->")
     chunks, ranges, cursor = [], [], 0
     for page, number in zip(source_pages, page_numbers):
         if (not isinstance(page, dict) or not _positive_int(page.get("page_number")) or page["page_number"] != number

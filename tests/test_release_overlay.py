@@ -58,7 +58,7 @@ def _manifest_bytes(root: Path, platform: str, paths: list[str], version: str) -
         "scripts/release_overlay.py",
         "static/index.html",
     ]
-    required.append("启动题库系统.command" if platform == "macos" else "启动题库系统.bat")
+    required.append("启动QSmith Studio.command" if platform == "macos" else "启动QSmith Studio.bat")
     if platform == "windows-x64":
         required.extend(
             ("python/python.exe", "python/python310.zip", "scripts/windows_launcher.py")
@@ -99,9 +99,9 @@ def _manifest_bytes(root: Path, platform: str, paths: list[str], version: str) -
                         ".env",
                         ".system_generated",
                         "data_backup",
-                        "math_question_bank.db",
-                        "math_question_bank.db-shm",
-                        "math_question_bank.db-wal",
+                        "qsmith.db",
+                        "qsmith.db-shm",
+                        "qsmith.db-wal",
                         "static/uploads",
                         "venv",
                     ],
@@ -134,9 +134,9 @@ def test_overlay_preserves_persistent_data_and_unknown_custom_files(tmp_path):
     obsolete = _write(tmp_path, "qsmith/obsolete.py", "old release file")
     protected_contents = {
         ".env": "SECRET=kept",
-        "math_question_bank.db": b"database",
-        "math_question_bank.db-wal": b"wal",
-        "math_question_bank.db-shm": b"shm",
+        "qsmith.db": b"database",
+        "qsmith.db-wal": b"wal",
+        "qsmith.db-shm": b"shm",
         "data_backup/snapshots/backup.zip": b"backup",
         ".system_generated/user-setting": b"setting",
         "static/uploads/diagram.png": b"image",
@@ -247,14 +247,36 @@ def test_manifest_file_with_linked_parent_is_rejected(tmp_path):
 def test_first_manifest_aware_upgrade_only_removes_reviewed_tombstones(tmp_path):
     _write(tmp_path, "main.py", "current")
     reviewed = _write(tmp_path, "database.py", "historical module")
+    moved_reviewed = [
+        _write(tmp_path, relative, "historical renamed module")
+        for relative in (
+            "qsmith/exchange/sync_helper.py",
+            "qsmith/ingestion/pdf/pdf_partial.py",
+            "qsmith/rendering/markdown_helper.py",
+            "qsmith/rendering/paper_helper.py",
+            "qsmith/rendering/tex_helper.py",
+            "qsmith/runtime/env_compat.py",
+            "qsmith/runtime/runtime_components.py",
+        )
+    ]
     unknown = _write(tmp_path, "local-helper.py", "user file")
     custom_script = _write(tmp_path, "scripts/old-looking.py", "user script")
     _install_manifest(tmp_path, "macos", ["main.py"])
 
     result = release_overlay.apply_release_overlay(tmp_path, "macos")
 
-    assert result["deleted"] == ["database.py"]
+    assert result["deleted"] == sorted([
+        "database.py",
+        "qsmith/exchange/sync_helper.py",
+        "qsmith/ingestion/pdf/pdf_partial.py",
+        "qsmith/rendering/markdown_helper.py",
+        "qsmith/rendering/paper_helper.py",
+        "qsmith/rendering/tex_helper.py",
+        "qsmith/runtime/env_compat.py",
+        "qsmith/runtime/runtime_components.py",
+    ])
     assert not reviewed.exists()
+    assert not any(path.exists() for path in moved_reviewed)
     assert unknown.exists()
     assert custom_script.exists()
 

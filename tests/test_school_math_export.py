@@ -13,7 +13,7 @@ import pytest
 from lxml import etree
 
 from qsmith.rendering.geometry_symbols import normalize_school_math_symbols
-from qsmith.rendering.paper_helper import build_latex_document, clean_content_for_latex
+from qsmith.rendering.paper_latex_export import build_latex_document, clean_content_for_latex
 from qsmith.rendering.word_export_helper import build_word_document
 
 
@@ -84,7 +84,7 @@ def test_word_normalization_is_idempotent_and_preserves_formula_delimiters(sourc
     r"![℃‰](/static/uploads/℃‰.png)",
     r"\includegraphics{℃‰.png}",
     r"\begin{tikzpicture}\node {$\widearc{AB}$ ℃ ‰};\end{tikzpicture}",
-    r'<mathbank-math id="MBM_ARC_0001">$\widearc{AB}$ ℃ ‰</mathbank-math>',
+    r'<qsmith-math id="QSMITH_ARC_0001">$\widearc{AB}$ ℃ ‰</qsmith-math>',
     r"\widearcCustom{AB}", r"\\widearc{AB}",
     r"\mathbbm{R}", r"\mathds{R}", r"\abs{x}", r"\norm{x}", r"\Var(X)", r"\Cov(X,Y)",
     r"\overarc[2]{AB}", r"\ang[angle-symbol-degree=\ast]{30}",

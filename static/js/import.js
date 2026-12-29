@@ -812,7 +812,7 @@
             } catch (_) { return false; }
         };
         window.addEventListener('focus', () => window.refreshCurrentQuestionReferences());
-        window.addEventListener('mathbank-question-mutated', () => window.refreshCurrentQuestionReferences());
+        window.addEventListener('qsmith-question-mutated', () => window.refreshCurrentQuestionReferences());
 
         function blockEditorSessionChangeWhileSaving() {
             if (!saveQuestionInFlight) return false;

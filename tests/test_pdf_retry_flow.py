@@ -187,7 +187,7 @@ def test_text_split_retry_preserves_prepared_input_without_repeating_page_vision
             cache = task["pdf_source_cache"]
             assert cache["status"] == "complete" and source in cache["source_markdown"]
             assert cache["model_source"] == split_calls[0][0]["messages"][1]["content"]
-            assert '<mathbank-math id="' in cache["model_source"]
+            assert '<qsmith-math id="' in cache["model_source"]
             assert len(cache["source_sha256"]) == len(cache["model_source_sha256"]) == 64
             assert all((main.PROJECT_ROOT / path.lstrip("/")).is_file() for path in task["page_images"])
     finally:

@@ -12,7 +12,7 @@ from qsmith.ai.tikz_geometry_protocol import (
 )
 
 Vec = tuple[float, float, float]
-_PLAN_FIELDS = {"mathbank_geometry", "points", "solid", "draw", "checks", "view"}
+_PLAN_FIELDS = {"qsmith_geometry", "points", "solid", "draw", "checks", "view"}
 _REFERENCE_FIELDS = {
     "reference_right_angles", "reference_left_to_right", "reference_edge_visibility",
     "reference_alignment", "reference_points",

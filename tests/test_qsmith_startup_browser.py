@@ -82,7 +82,7 @@ def test_launcher_courses_editor_paper_restart(tmp_path):
             assert page.locator('#qaWorkspaceSection, #appNavQa, #ws-btn-qa').count() == 0
             assert page.locator('script[src*="/qa.js"], script[src*="/qa-data.js"]').count() == 0
             assert page.locator('#aboutProjectLink').get_attribute('href') == f'https://github.com/{PROJECT_REPOSITORY}'
-            page.evaluate("localStorage.setItem('qsmith_active_workspace', 'qa')")
+            page.evaluate("localStorage.setItem('qsmith_v4_active_workspace', 'qa')")
             page.reload(wait_until='networkidle')
             page.wait_for_function('window.QSmithCourse?.active?.writable === true')
             assert page.locator('body').get_attribute('data-workspace') == 'dashboard'

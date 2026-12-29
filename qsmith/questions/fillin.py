@@ -47,7 +47,7 @@ def normalize_fillin_math_wrappers(value: str) -> str:
     # Reuse the existing literal scanner without interpreting prose '%' as
     # TeX comments. Preserve HTML attributes and read-only formula-lock nodes.
     ranges.extend(match.span() for match in re.finditer(
-        r"<mathbank-math\b[^>]*>[\s\S]*?(?:</mathbank-math\s*>|\Z)|"
+        r"<qsmith-math\b[^>]*>[\s\S]*?(?:</qsmith-math\s*>|\Z)|"
         r"</?[A-Za-z][A-Za-z0-9:_-]*(?:\s+[^<>]*|/?)>", value, re.IGNORECASE,
     ))
     start = None
@@ -110,7 +110,7 @@ def normalize_fillin_math_wrappers(value: str) -> str:
 
     spans = [(start, end, False) for start, end in ranges]
     spans.extend((start, end, True) for start, end in macros)
-    prefix = "MATHBANKFILLINWRAP"
+    prefix = "QSMITHFILLINWRAP"
     while prefix in value:
         prefix += "X"
     pieces, originals, cursor = [], {}, 0

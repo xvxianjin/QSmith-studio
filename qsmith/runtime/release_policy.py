@@ -148,9 +148,9 @@ PROTECTED_DATA_PATHS = (
     ".env",
     ".system_generated",
     "data_backup",
-    "math_question_bank.db",
-    "math_question_bank.db-wal",
-    "math_question_bank.db-shm",
+    "qsmith.db",
+    "qsmith.db-wal",
+    "qsmith.db-shm",
     "static/uploads",
     "venv",
 )

@@ -37,8 +37,8 @@ chunks=["一、解答题\n"+"\n\n".join(f"{n}. {bodies[n]}" for n in range(1,11)
         "\n数 学 参 考 答 案\n第1页\n,\n2页",
     "\n\n".join(f"{n}. {answers[n]}" for n in range(11,20))+
         "\n数 学 参 考 答 案\n第2页\n,\n2页"]
-texts=[f"<!-- MATHBANK_PDF_PAGE:{index+1} -->\n{text}" for index,text in enumerate(chunks)]
-expected_source=re.sub(r"<!-- MATHBANK_PDF_PAGE:\d+ -->","",merge_pdf_page_texts(texts))
+texts=[f"<!-- QSMITH_PDF_PAGE:{index+1} -->\n{text}" for index,text in enumerate(chunks)]
+expected_source=re.sub(r"<!-- QSMITH_PDF_PAGE:\d+ -->","",merge_pdf_page_texts(texts))
 source_pages=[{"page_number":index+1,"origin":"ocr","markdown":text,"figures":[]}
               for index,text in enumerate(texts)]
 with fitz.open() as pdf:

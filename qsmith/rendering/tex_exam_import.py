@@ -311,7 +311,7 @@ def _normalise_choice_commands(body: str) -> tuple[str, int]:
     def replace_choices(match: re.Match) -> str:
         nonlocal converted
         inner = match.group(1)
-        inner, correct_count = re.subn(r"\\CorrectChoice\b", r"\\item [MATHBANK_ORIGINAL_CORRECT] ", inner)
+        inner, correct_count = re.subn(r"\\CorrectChoice\b", r"\\item [QSMITH_ORIGINAL_CORRECT] ", inner)
         inner, choice_count = re.subn(r"\\choice\b", r"\\item ", inner)
         converted += correct_count + choice_count
         return "\\begin{choices}" + inner + "\\end{choices}"
@@ -417,9 +417,9 @@ def prepare_tex_source(source: str) -> dict:
     context = ""
     if context_definitions:
         context = (
-            "[MATHBANK_TEX_MACRO_CONTEXT_BEGIN]\n"
+            "[QSMITH_TEX_MACRO_CONTEXT_BEGIN]\n"
             + "\n".join(context_definitions[:20])
-            + "\n[MATHBANK_TEX_MACRO_CONTEXT_END]\n\n"
+            + "\n[QSMITH_TEX_MACRO_CONTEXT_END]\n\n"
         )
 
     model_source = (context + body.strip()).strip()

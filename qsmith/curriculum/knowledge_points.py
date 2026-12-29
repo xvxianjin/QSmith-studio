@@ -243,7 +243,7 @@ def _aliases(value):
 @lru_cache(maxsize=1)
 def _resource_catalog():
     resource = json.loads(CATALOG_FILE.read_text(encoding="utf-8"), object_pairs_hook=_catalog_object)
-    if not isinstance(resource, dict) or resource.get("schema_version") != "mathbank-knowledge-points-v1":
+    if not isinstance(resource, dict) or resource.get("schema_version") != "qsmith-knowledge-points-v1":
         raise ValueError("知识点目录资源版本无效")
     points, counts = resource.get("points"), resource.get("counts")
     count_fields = ("points", "platform_points", "local_points")

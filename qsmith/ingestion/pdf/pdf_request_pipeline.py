@@ -74,7 +74,7 @@ def iter_pdf_page_requests(
             future.exception()
 
     executor = ThreadPoolExecutor(max_workers=max_workers,
-                                  thread_name_prefix="mathbank-pdf-ocr")
+                                  thread_name_prefix="qsmith-pdf-ocr")
     try:
         while not exhausted or pending:
             check_request_cancelled()

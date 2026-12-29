@@ -1,6 +1,6 @@
 # qsmith.storage
 
-数据库、迁移、备份、资产持久化与外置存储的实现。
+数据库、迁移、备份、资产持久化与外置存储的实现。数据库文件为 `qsmith.db`（含 `-wal`/`-shm`）；改名前的旧数据库、旧备份不自动读取或迁移。
 
 ## 职责
 
@@ -53,68 +53,43 @@ python -m scripts.governance.check boundaries
 python -m pytest --noconftest tests/test_annotation_schema.py tests/test_question_annotations.py tests/test_database_migrations.py tests/test_full_backup.py -q
 ```
 
-重点核对迁移前备份、备份清单哈希、符号链接拒绝、资产路径不发生越界，以及外置存储停用后的 restore-local 可逆性。
+重点核对升级前备份、备份清单哈希、符号链接拒绝、资产路径不发生越界，以及外置存储停用后的 restore-local 可逆性。
 
-## 历史备注
+## 存储模型、知识与查重规则
 
-<!-- S5 id=75 source=AGENTS.md L117 owner=storage action=证 type=历史证据 -->
-### L117 · 历史证据
 
   - **单值小节是教材定位入口（旧关系表保留作证据）**：`question_curriculums.knowledge` 是每教材版本的单值小节，`questions.category_knowledge` 是当前活跃版本镜像；章节始终只写在 `chapter`。编辑、题库筛选、草稿筛选、组卷与 AI 选题保留这一教材定位路径；下述独立考查知识点另作精确筛选，二者以 AND 组合。空 `knowledge` 明确表示整章定位/待细分，保存或导入不得自动复制章节名到小节；历史章节级值、自定义值和独立 `tags` 均原样保留。schema v11 引入的 `question_sub_knowledge`、外键、ORM/序列化、题库交换 JSON 与完整备份恢复完整保留为历史证据；普通编辑端省略 PUT 参数以免清空旧关系。禁止把旧关系表路径当作 `knowledge` 的筛选 OR 条件，或在 UI 重复呈现旧多选关系。
 
-<!-- S5 id=85 source=AGENTS.md L127 owner=storage action=证 type=历史证据 -->
-### L127 · 历史证据
 
-  - **目标与实际解法双重依据（2026-10-25实测后续）**：`knowledge_annotation_guidance`按逐小问目标、同领域具体候选对比和少量经稳定码/原名双核对的语义边界构建提示；语义说明不按关键词强删或替换点码，不绑定测试题号、旧标签或答案。新模型输出每项`target_evidence`为本题题干逐字短句或最多12条数组，主要考查须锚定直接目标；旧content依据继续兼容，原解中的核心手段不能无题干目标依据升级为main。辅助项仅可引用`answer_markdown`/`review_markdown`的实际步骤，由`knowledge_solution_context`区分absent/answer_only/reasoning/uncertain；仅答案、选项字母、图片、协议前缀、代码字面、否定方法及假设改题说明不能支撑辅助项。补充短公式的双边非赋值结构变形且紧随实际结论的识别，同题字段仍须先有可见推导；单独因式分解答案、结果列表、方程等于零、代码及假设/替代解法不借标题或符号放行。此本地判据只证明可见步骤存在，不证明点码的数学语义一定正确。容错专项为`tests/test_knowledge_annotation_resilience.py`，图片解析证据通道不在本轮范围。`knowledge_annotation_targets`仅在受保护的数学/代码/choices/表格外识别明确小问，支持受控的混合/嵌套编号与同小问多个显式动作；本地最多扫描48个编号/目标，单点target_evidence仍最多12条，不改变48候选/12个点的采用协议。并列产物的局部引文不能冒充全组覆盖，“求A与B的和”等单个关系产物不强拆；“求导后”等过程条件不作待求任务。重算目标原文范围，scope或条件引用不算目标覆盖；未覆盖明确小问只警告，不猜造知识点、不新增付费复核或回退。`target_evidence`只参与本次候选校验、公式锁恢复和可信规范化映射，不批量迁移历史记录；保存仍沿用原知识点证据与角色协议。`knowledge_point_diagnostics`包含实际解法状态、覆盖诊断及安全的拒绝索引/编码/原因。专项新增`tests/test_knowledge_annotation_guidance.py`、`tests/test_knowledge_solution_context.py`、`tests/test_knowledge_annotation_targets.py`、`tests/test_knowledge_annotation_validation.py`，并回归来源保真、公式锁、前端保存和旧缓存兼容；实测仅调用只读分类端点，结果与题库逐表哈希分别留存，不自动写回。
+  - **目标与实际解法双重依据**：`knowledge_annotation_guidance`按逐小问目标、同领域具体候选对比和少量经稳定码/原名双核对的语义边界构建提示；语义说明不按关键词强删或替换点码，不绑定测试题号、旧标签或答案。新模型输出每项`target_evidence`为本题题干逐字短句或最多12条数组，主要考查须锚定直接目标；旧content依据继续兼容，原解中的核心手段不能无题干目标依据升级为main。辅助项仅可引用`answer_markdown`/`review_markdown`的实际步骤，由`knowledge_solution_context`区分absent/answer_only/reasoning/uncertain；仅答案、选项字母、图片、协议前缀、代码字面、否定方法及假设改题说明不能支撑辅助项。补充短公式的双边非赋值结构变形且紧随实际结论的识别，同题字段仍须先有可见推导；单独因式分解答案、结果列表、方程等于零、代码及假设/替代解法不借标题或符号放行。此本地判据只证明可见步骤存在，不证明点码的数学语义一定正确。容错专项为`tests/test_knowledge_annotation_resilience.py`，图片解析证据通道不在本轮范围。`knowledge_annotation_targets`仅在受保护的数学/代码/choices/表格外识别明确小问，支持受控的混合/嵌套编号与同小问多个显式动作；本地最多扫描48个编号/目标，单点target_evidence仍最多12条，不改变48候选/12个点的采用协议。并列产物的局部引文不能冒充全组覆盖，“求A与B的和”等单个关系产物不强拆；“求导后”等过程条件不作待求任务。重算目标原文范围，scope或条件引用不算目标覆盖；未覆盖明确小问只警告，不猜造知识点、不新增付费复核或回退。`target_evidence`只参与本次候选校验、公式锁恢复和可信规范化映射，不批量迁移历史记录；保存仍沿用原知识点证据与角色协议。`knowledge_point_diagnostics`包含实际解法状态、覆盖诊断及安全的拒绝索引/编码/原因。专项新增`tests/test_knowledge_annotation_guidance.py`、`tests/test_knowledge_solution_context.py`、`tests/test_knowledge_annotation_targets.py`、`tests/test_knowledge_annotation_validation.py`，并回归来源保真、公式锁、前端保存和旧缓存兼容。
 
-<!-- S5 id=89 source=AGENTS.md L131 owner=storage action=证 type=历史证据 -->
-### L131 · 历史证据
 
-  - **保真与验证**：完整备份恢复保留三表，并继续支持旧schema档案。同步JSON保持顶层数组，知识点项携带目录定义、状态、主辅及证据；旧JSON省略保留，显式空数组清关系。AI只读Markdown将全部已有知识点分主辅展示，保留原有JSON状态与依据以便追溯；不自动将知识点印入PDF/Word题文。专项为 `tests/test_knowledge_points.py`、`tests/test_knowledge_points_api.py`、`tests/test_knowledge_points_frontend.py`、`tests/test_knowledge_points_exports.py`、`tests/test_database_migrations.py`、`tests/test_full_backup.py`；浏览器使用 `MATHBANK_TEST_BROWSER=1 python3 -B -m pytest --noconftest tests/test_knowledge_points_browser.py` 的无真实数据库/图片/凭据临时副本。本次本机已审阅结果的批量应用须精确绑定题目与图片哈希、人类批准状态、运行锁、完整备份和单事务，不借迁移改写原题或旧分类。
+  - **保真与验证**：完整备份恢复保留三表，并支持既有 schema 档案的校验与恢复。同步 JSON 保持顶层数组，知识点项携带目录定义、状态、主辅及证据；JSON 省略关系字段时保留原关系，显式空数组才清关系。AI只读Markdown将全部已有知识点分主辅展示，保留原有JSON状态与依据以便追溯；不自动将知识点印入PDF/Word题文。专项为 `tests/test_knowledge_points.py`、`tests/test_knowledge_points_api.py`、`tests/test_knowledge_points_frontend.py`、`tests/test_knowledge_points_exports.py`、`tests/test_database_migrations.py`、`tests/test_full_backup.py`；浏览器使用 `QSMITH_TEST_BROWSER=1 python3 -B -m pytest --noconftest tests/test_knowledge_points_browser.py` 的无真实数据库/图片/凭据临时副本。
 
-<!-- S5 id=102 source=AGENTS.md L144 owner=storage action=证 type=历史证据 -->
-### L144 · 历史证据
 
 - **查重指纹与判定边界**：`question_fingerprints` 是 schema v6 引入、schema v7 将分桶索引扩展为 `(fingerprint_version, bandN, token_count)` 的可重建派生索引，指纹算法必须带 `fingerprint_version`。精确层使用保守规范化后的 SHA-256 普通索引（严禁 `UNIQUE`）；近似层使用 128-bit SimHash 拆成 8 个 16-bit 分桶索引召回有界候选，再对少量候选精排，不得全库逐题比较。schema v8 新增 8 个 `(fingerprint_version, text_bandN, token_count)` 文字片段索引：仅在精确/SimHash 候选精排后仍无需复核结果时启用，以 literal 与数字骨架 token 4-gram OPH 召回“多处小改+增删句子”题目；两阶段昂贵精排候选共享同一上限。规范化必须保留数字、变量、正负号、关系符、量词、定义域、区间开闭、选项及小问顺序；这些关键数学 token 不同时最高只能提示“可能是变式题”。数字骨架只能扩大候选召回，严禁影响 exact/critical 最终裁定。答案、解析、分类、难度、标签和来源不参与主指纹；答案差异只作为人工复核理由。可见配图按解码像素哈希提供证据，TikZ 按保守源码哈希提供证据；缺图、图不同或指纹不可用时必须标记配图待核对。
 
-## 验证与执行约束
+## 外置存储、切换与资产验证
 
-<!-- S5 id=32 source=AGENTS.md L63 owner=storage action=检 type=脚本化 -->
-### L63 · 脚本化
 
-> **可选外置资料与内盘缓存（2026-11-04）**：`qsmith.storage.tiered_storage` 按 UUID 发现 macOS 数据盘；配置及独立 SQLite catalog 位于 `paths.TIERED_STORAGE_DIR`，主库/锁/状态不外置。显式初始化冻结既有文件基线，新正式图片、持久化原文档与独立 received_documents 原件先原子写本机，后台稳定两分钟后复制至内容寻址 objects，SHA/文件身份复核、本地 catalog 和外盘 receipts 持久化后，缓存闲置一小时且无 HTTP/真实文档 worker 才可清理。大文件复制/哈希不得持全局生命周期、请求计数或 catalog 锁；后台在 lifespan 启停，最终删除复核 busy 与身份。业务路径和所有 O_NOFOLLOW/符号链接守卫不变；正常读通过 catalog 校验回填原路径，AgentReader/AI 的只读路径通过 readable_path 读外置对象且不回填/恢复已保留图。quarantine 冷图可离盘标记 retained，正常 URL 显式读取可恢复，readonly 不恢复；任务删除永久退休。完整备份须回填所引用图，原始灾难备份须回填全部受管图，缺盘不能静默漏图；整上传目录替换后依父目录 inode 拒绝旧映射。配置/索引错误停止自动迁出并提示，已有本地文件仍可读。停用/代码回退前必须持 runtime OS 锁逐项 restore-local 校验；disable 成功后才可移除代码，resume 保留已有基线，禁止直接删索引/重新 baseline。专项 `tests/test_tiered_storage.py` 使用隔离盘提供器覆盖断盘/错盘/重连、损坏、安全、读写/备份/静态原URL、归档及无长全局锁；不得为测试卸载用户数据盘或操作生产题库。
+> **可选外置资料与内盘缓存**：`qsmith.storage.tiered_storage` 按 UUID 发现 macOS 数据盘；配置及独立 SQLite catalog 位于 `paths.TIERED_STORAGE_DIR`，主库/锁/状态不外置。显式初始化冻结既有文件基线，新正式图片、持久化原文档与独立 received_documents 原件先原子写本机，后台稳定两分钟后复制至内容寻址 objects，SHA/文件身份复核、本地 catalog 和外盘 receipts 持久化后，缓存闲置一小时且无 HTTP/真实文档 worker 才可清理。大文件复制/哈希不得持全局生命周期、请求计数或 catalog 锁；后台在 lifespan 启停，最终删除复核 busy 与身份。业务路径和所有 O_NOFOLLOW/符号链接守卫不变；正常读通过 catalog 校验回填原路径，AgentReader/AI 的只读路径通过 readable_path 读外置对象且不回填/恢复已保留图。quarantine 冷图可离盘标记 retained，正常 URL 显式读取可恢复，readonly 不恢复；任务删除永久退休。完整备份须回填所引用图，原始灾难备份须回填全部受管图，缺盘不能静默漏图；整上传目录替换后依父目录 inode 拒绝旧映射。配置/索引错误停止自动迁出并提示，已有本地文件仍可读。停用/代码回退前必须持 runtime OS 锁逐项 restore-local 校验；disable 成功后才可移除代码，resume 保留已有基线，禁止直接删索引/重新 baseline。专项 `tests/test_tiered_storage.py` 使用隔离盘提供器覆盖断盘/错盘/重连、损坏、安全、读写/备份/静态原URL、归档及无长全局锁；不得为测试卸载用户数据盘或操作生产题库。
 
-<!-- S5 id=74 source=AGENTS.md L116 owner=storage action=检 type=脚本化 -->
-### L116 · 脚本化
 
   - **切换事务与验证**：元数据切换与同步题目 POST/PUT 共持同一教材写入锁，题目的 `expected_version_code` 在锁内核对；ZIP 导入的上传/预检在锁外，自动备份和同步导入（含提交）在锁内绑定同一活跃版本。已有资产锁与教材锁按“资产→教材”顺序获取，不能跨异步 `await` 持线程锁。切换批量读取分类列、镜像和点码，不全量加载题文或逐题重复查询；新增镜像和主表切换在同一数据库事务，元数据文件失败或提交失败须补偿恢复文件与缓存。提交后同步导出失败单独处理，不删除已提交定位。界面显示恢复、新建、待细分和待定位数量，元数据已提交后即使后续 API 设置失败也要刷新活跃教材；未保存编辑仍按原版本保护。专项为 `tests/test_curriculum_versions.py`、`tests/test_curriculum_coexistence.py`、`tests/test_sub_knowledge.py`、`tests/test_startup_knowledge_preservation.py` 和 `tests/test_question_transactions.py`。
 
-<!-- S5 id=96 source=AGENTS.md L138 owner=storage action=检 type=脚本化 -->
-### L138 · 脚本化
 
   - 题干与解析的可见图片清单必须从当前正文重建，覆盖剪切后撤销、粘贴及跨字段移动；TikZ 参考图只进入资产生命周期清单，不进入可见插图列表。后端以 `qsmith.storage.question_assets` 从正文、解析、教师评析 `review` 及结构化 TikZ 资产独立补全并校验引用，不能只信任客户端 `image_paths`。评析独有图片参与保存、草稿、清理保护和完整备份，但不得补入题干预览、题干查重配图或 AI 题库导出；同图也在题干或解析中出现时保留相应字段的可见资格，无正文锚点的历史题图继续兼容。字面代码和 TikZ 源码中的路径不参与图片登记或改写。专项为 `tests/test_image_lifecycle_api.py`、`tests/test_image_lifecycle_frontend.py`、`tests/test_full_backup.py`、`tests/test_question_duplicate_api.py`。
 
-<!-- S5 id=103 source=AGENTS.md L145 owner=storage action=检 type=脚本化 -->
-### L145 · 脚本化
 
 - **查重写入与故障边界**：新建/更新题目时，`Question`、`QuestionCurriculum` 与当前版本指纹必须在同一 SQLite 事务内提交。已完成预检的请求携带 `duplicate_snapshot_hash`，写入前再复查精确指纹以关闭并发窗口；仅用户明确选择“仍作为独立题保存”时接受 `duplicate_override=independent`。查重只是可解释、可忽略的“疑似已收录”提示，严禁自动删除、自动合并或复用 `association_group_id`。查重接口/图像指纹失败时必须明示“查重暂不可用”并放行正常保存，不得伪装成“未发现重复”。旧题指纹只能在服务就绪、已完成必要备份后以小批次、可中断方式后台回填；索引未完成时 UI 必须显示覆盖率，不得声称已完整查重。
 
-<!-- S5 id=104 source=AGENTS.md L146 owner=storage action=检 type=脚本化 -->
-### L146 · 脚本化
 
 - **数据库一致性与迁移**：SQLite 连接必须启用外键与 `busy_timeout`；本地可写文件系统优先使用经验证的 WAL，若底层不支持共享内存/WAL，则明确告警并降级为单机 `DELETE + synchronous=FULL`；WAL 与 DELETE 都无法启用时才拒绝启动。当前结构版本写入 `PRAGMA user_version`。任何结构迁移必须先生成独立、通过完整性检查且带 SHA-256 的快照，再在单事务中修复并迁移；未来版本数据库必须在任何建表、加列或建索引前拒绝启动。题目及关系写入应以一次数据库事务为成功边界，文件清理和 JSON 同步属于提交后的补偿操作，不得把已提交写入误报为失败。
 
-<!-- S5 id=143 source=AGENTS.md L190 owner=storage action=检 type=脚本化 -->
-### L190 · 脚本化
 
-- **本机难度回填**：仅在用户明确授权的题目范围内评定和应用 `normal` / `easy_error` / `challenge`；具体陷阱但常规方法归易错，实质难度大优先挑战，历史模型答错或来源修复仅作复核线索。教学粗分允许合理小误差；高考试卷原题号和选填/解答题型段末位置作为压轴难度的重要线索，结合实际方法判断，不自动把简单末题全判挑战。冻结完整题行、题干/解析和全部图片哈希，保存逐题判定依据与父任务审阅结果；只有获批且无未解决疑点的精确提案可在服务正常关闭、同一运行锁、复验完整备份和单事务下仅更新 `difficulty`。默认保留原两书来源门禁，本批高考须显式传入精确 scope 清单及其 SHA-256，绑定原获批导入的完整稳定 ID/来源与最新题文快照；格式批次先完成再冻结分类输入。工具只验证 schema v12/v13，不执行迁移；提交异常须按真实持久化状态保留 committed/unknown 回执，不盲目重试。整库非目标字段及关系必须保持一致，提供原值回滚提案，并单独报告提交后的导出结果；不改写题干、答案、知识点和图片。
 
-<!-- S5 id=437 source=AGENTS.md L506 owner=storage action=检 type=脚本化 -->
-### L506 · 脚本化
 
 - **排序复合索引**：schema v15 保留原日期排序索引，`init_db` 在原迁移验证后幂等核查 `(created_at,id)` 等价排序索引；已有同向BINARY非部分等价索引复用，缺失先生成并校验数据库快照，再事务补建。新库由ORM声明索引，不改题文或关系；默认及日期范围排序收益不代表任意组合筛选均免排序。专项 `tests/test_question_sort_index.py`，仅用隔离库演练。
 
-<!-- S5 id=444 source=AGENTS.md L514 owner=storage action=检 type=脚本化 -->
-### L514 · 脚本化
 
-- **图片生命周期专项验证**：`tests/test_question_asset_references.py`、`tests/test_asset_lifecycle.py`、`tests/test_image_lifecycle_api.py`、`tests/test_image_lifecycle_frontend.py` 及 `tests/test_task_manager.py` 覆盖引用补登记、草稿跨重启、HTTP 恢复、完整性/符号链接、任务续期、共享图重复入库、失败回滚与并发保存/删除。真实页面专项为 `MATHBANK_TEST_BROWSER=1 python3 -m pytest --noconftest tests/test_image_lifecycle_browser.py`，核对草稿刷新恢复、图片实际尺寸、保存期间新输入/Dirty，以及共享图入库后的卡片预览。API/浏览器测试必须在不含真实数据库、上传文件、保留区和凭据的临时源码副本执行；不得为测试对真实图片执行清理。 并发保存/删除用例须使用隔离文件 SQLite 的独立连接及真实外键/WAL设置，统一请求与后台导出 Session 工厂；不得用共享单连接 `StaticPool` 的会话关闭回滚代替生产并发行为，也不得通过睡眠、重试或放宽外键掩盖失败。
+- **图片生命周期专项验证**：`tests/test_question_asset_references.py`、`tests/test_asset_lifecycle.py`、`tests/test_image_lifecycle_api.py`、`tests/test_image_lifecycle_frontend.py` 及 `tests/test_task_manager.py` 覆盖引用补登记、草稿跨重启、HTTP 恢复、完整性/符号链接、任务续期、共享图重复入库、失败回滚与并发保存/删除。真实页面专项为 `QSMITH_TEST_BROWSER=1 python3 -m pytest --noconftest tests/test_image_lifecycle_browser.py`，核对草稿刷新恢复、图片实际尺寸、保存期间新输入/Dirty，以及共享图入库后的卡片预览。API/浏览器测试必须在不含真实数据库、上传文件、保留区和凭据的临时源码副本执行；不得为测试对真实图片执行清理。 并发保存/删除用例须使用隔离文件 SQLite 的独立连接及真实外键/WAL设置，统一请求与后台导出 Session 工厂；不得用共享单连接 `StaticPool` 的会话关闭回滚代替生产并发行为，也不得通过睡眠、重试或放宽外键掩盖失败。

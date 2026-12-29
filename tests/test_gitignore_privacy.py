@@ -115,7 +115,7 @@ def test_product_code_resources_and_fixture_exceptions_remain_publishable(ignore
         "qsmith/exchange/library_transfer.py",
         "qsmith/exchange/library_transfer_tasks.py",
         "qsmith/exchange/library_transfer_upload.py",
-        "qsmith/exchange/sync_helper.py",
+        "qsmith/exchange/question_file_export.py",
         "qsmith/runtime/release_policy.py",
         "qsmith/storage/storage_access.py",
         "qsmith/curriculum/__init__.py",
@@ -155,7 +155,7 @@ def test_product_code_resources_and_fixture_exceptions_remain_publishable(ignore
         "data_backup/archive/.gitkeep",
         "static/uploads/.gitkeep",
         "tests/artifacts/.gitkeep",
-        "docs/AI_DATABASE_GUIDE.md",
+        "docs/user/agent-read-api.md",
         "docs/images/screenshot.png",
     ]
     result = ignored_paths(public)

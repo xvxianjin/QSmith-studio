@@ -1,6 +1,6 @@
 """Frozen upstream PDF processing contracts; no Git refs or live API required.
 
-The historical cloud baseline is JudgePeach/math-question-bank 1a6e50a4.
+The historical cloud baseline is commit 1a6e50a4.
 The upstream routing is frozen.  Explicit additions for knowledge labels,
 teacher-entered titles and cooperative cancellation are removed from a copy
 before comparing its AST with that baseline.  Every other statement remains
@@ -55,13 +55,14 @@ FUNCTION_HASHES = {
 # Reviewed 2026-12-11: native_preferred scanned pages reuse the figure layout
 # pipeline, page-start truncation is marked for review, and a source formula
 # notice lost during splitting becomes a blocking review.
-PDF_WORKFLOW_AST = "73961a16616689bde20795c382c25981af928125b6909341be5ecc73d3d5c7a0"
+PDF_WORKFLOW_AST = "bfdc25fd4ada9a74427498335b2393526ce0b4505c5e106438a59a4e6fd77e28"
 
 # Reviewed 2026-12-02: the PDF post-processor now applies conservative
 # real-exam tagging after knowledge annotation. Keep the upstream AST above as
 # provenance and compare only that reviewed increment here.
 PDF_REVIEWED_FUNCTION_AST = {
-    # Reviewed 2026-12-12: physics production wiring is removed before
+    # Reviewed 2026-12-18: refreshed reviewed digests after QSmith product identifiers replaced
+# legacy protocol names; physics production wiring is removed before
     # comparing the remaining upstream PDF statements. The helper above pins
     # every added block by exact AST shape before this digest is checked.
     "parse_paper_text_internal": (
@@ -474,9 +475,6 @@ def _restore_flat_pdf_imports(source: str) -> str:
                 r"from qsmith.\1",
                 line,
             )
-            # The frozen upstream bytes use the former package name; only the
-            # import statements were rewritten when the package moved.
-            line = line.replace("qsmith", "mathbank")
         restored.append(line)
     return "".join(restored)
 
@@ -489,12 +487,12 @@ def _restore_flat_pdf_imports(source: str) -> str:
 # axis crops are recovered before figure review; duplicate labels are removed
 # only when the cropped image already contains them.
 PDF_REVIEWED_SHA256 = {
-    "pdf_figures.py": "27c6aa275c4baefc19460e506151f3bd8da1eb4010e6e23d523d3828018c2082",
-    "pdf_inspector_helper.py": "6c67f4d3f198c267b1c1e269419e4e28b680cfc1606305630076b88f14b8f63a",
-    "pdf_page_vision.py": "9b2e1b703bcb2371d1ee185cc4f4ae7b5f576f31bbbaade427cd2bdd3a0aeba9",
-    "pdf_region_vision.py": "c8b39fdbeaf77ca810c2763db343e80558f9c9151fe74e312164186f96379c64",
-    "pdf_source_verify.py": "4605e9f423e2864853a0cd74de5071a50a4ee4ea9bed97a55be59ec896e0e296",
-    "pdf_vision_request.py": "eb9debf577a53c168afb00fa6a16aba0af02270807cacb814310bc0bf25b1890",
+    "pdf_figures.py": "f7568afbb24fb2fbdb9361e6843496fcef508f17d12e7d64d44ccb86c9d1abb7",
+    "pdf_inspector_helper.py": "e9c945925759b1c45451cd39582973552cdc0d567c80bc1e6758b4ed4ffc9471",
+    "pdf_page_vision.py": "2563b63a972930bd5506d5d8b3d2e490b99771d6a1908007da192cb7f60bcd6e",
+    "pdf_region_vision.py": "9d3dc8be2fc03913835f771e0a7eba5bf74f4f0e6512f0c411ee0f62a058a322",
+    "pdf_source_verify.py": "2078c467e5122154a748625832aa9c0282494a543b26eaf07f3ae54154851ad3",
+    "pdf_vision_request.py": "9c6cee5e936f52919169760c6071be68966d16b47591d9c4c93bbd00a9619220",
 }
 
 
@@ -619,18 +617,19 @@ def test_cloud_pdf_paid_prompt_outputs_match_original_golden(name):
         )
         assert value.count(current_paths) == 1
         value = value.replace(current_paths, original_paths)
-    # Reviewed 2026-11-30: high-risk glyph guidance was appended to the original
+    # Reviewed 2026-12-18: refreshed reviewed digests after QSmith product identifiers replaced
+    # legacy protocol names. High-risk glyph guidance was appended to the original
     # PDF OCR protocol (also inherited by region prompts); page vision and
     # layout prompts now bind each figure to its owning printed question and
     # include figure cues.  The 2026-11-23 hidden-image rule remains included.
     reviewed = {
-        "common_ocr": "85da1ab6d5ad7b56bed205d10e361dd3a65f5cbc3b1b7542ec91e2219fbedc84",
-        "page_vision": "8bd955294eb372cb434149bd1b3dccebc3778147cb312f9174c589b34f70cebd",
+        "common_ocr": "e2976208307e7b80257ff59afdbbe2df9411a8e12343a622dfa271103b62ec40",
+        "page_vision": "6e4950f527acec8b01e7f71d7b620700458366a1cdf5c9e623d3beab7021328c",
         "layout": "4c139c60dd16db3f09f4f8599437ba9908c59e43b13930cee73db4faec8c9d46",
-            "parse_extract": "35e154a7ad65bb79e31ce98d08563086816bae1bac754d829280967ef79729fb",
-            "parse_generate": "b384d2cef0eb97fde97ade04f5e6f1219c50a9252050ece648140c5764ec55d2",
-        "region_figures": "b84e19f4204a692c68961e89c01535f524f1fdadbcdba014b4eb6d631c31f384",
-        "region_text": "eacc7ff53b0ee0353c312d33489f9de6253b6522cf254fad380091936c8084b8",
+        "parse_extract": "0ebea1f07a975fd7c0573a594cb517414f42e4e07bfec3e1dbcb7952b51ce71b",
+        "parse_generate": "63a2762885bf3d33a1eafb74090ec27ba6f962c2c694cd3949406d5cdaeb2f24",
+        "region_figures": "94408f87a80c4c2b07e7b9b6ae06b236ce32c03addda23d82511a0a963a3ddba",
+        "region_text": "0c13e5696e7868e70b8315af8c24b7ca1113cb33781f35e529c0fa1ef9456983",
     }
     expected = reviewed.get(name, PROMPT_HASHES[name])
     assert hashlib.sha256(value.encode("utf-8")).hexdigest() == expected

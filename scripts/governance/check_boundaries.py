@@ -162,7 +162,7 @@ def _new_flat_modules(root: Path) -> tuple[list[str], bool]:
         result = subprocess.run(
             [
                 "git", "-C", str(root), "ls-tree", "-r", "--name-only", "HEAD",
-                "--", "qsmith", "mathbank",
+                "--", "qsmith",
             ],
             capture_output=True,
             check=True,
@@ -170,10 +170,10 @@ def _new_flat_modules(root: Path) -> tuple[list[str], bool]:
     except (OSError, subprocess.CalledProcessError):
         return [], False
     baseline = {
-        name.replace("mathbank/", "qsmith/", 1)
+        name
         for name in result.stdout.decode("utf-8", "replace").splitlines()
         if (
-            (name.startswith("qsmith/") or name.startswith("mathbank/"))
+            name.startswith("qsmith/")
             and name.count("/") == 1
             and name.endswith(".py")
         )
@@ -277,7 +277,7 @@ def collect(root: Path) -> list[Finding]:
 
     new_flat, baseline_ok = _new_flat_modules(root)
     for name in new_flat:
-        findings.append(Finding(name, 1, "high", "new-flat-module", "新增平铺模块，应下沉到 mathbank 子包"))
+        findings.append(Finding(name, 1, "high", "new-flat-module", "新增平铺模块，应下沉到 qsmith 子包"))
     if not baseline_ok:
         findings.append(
             Finding("qsmith", 1, "info", "baseline-unavailable", "Git 基线不可用，未判定新增平铺模块")

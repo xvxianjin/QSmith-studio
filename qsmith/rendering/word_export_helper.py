@@ -31,7 +31,7 @@ from docx.oxml import OxmlElement, parse_xml
 from docx.oxml.ns import nsdecls, qn
 from docx.shared import Cm, Emu, Inches, Pt, RGBColor
 
-from qsmith.runtime.runtime_components import find_usable_pandoc
+from qsmith.runtime.pandoc_runtime import find_usable_pandoc
 from qsmith.questions.question_types import PAPER_TYPE_ORDER, custom_type_labels, is_written_question_type, paper_type_order
 from qsmith.rendering.geometry_symbols import normalize_school_math_symbols
 from qsmith.rendering.markdown_tables import find_markdown_tables, normalize_table_cell_math
@@ -392,7 +392,7 @@ def _prepare_word_formula(formula: str) -> str:
             formula = body.strip() if name in _WORD_DISPLAY_WRAPPERS else rf"\begin{{{inner}}}{body}\end{{{inner}}}"
     if not formula or not any("\\" + name in formula for name in _WORD_EXAMZH_CONSTANTS):
         return formula
-    if ("`" in formula or re.search(r"https?://|/static/|<\s*(?:code|pre|mathbank-math)\b|\[\[MBM_", formula)
+    if ("`" in formula or re.search(r"https?://|/static/|<\s*(?:code|pre|qsmith-math)\b|\[\[QSMITH_", formula)
             or re.search(r"\\begin\s*\{(?:verbatim\*?|Verbatim|lstlisting|minted|tikzpicture|pgfpicture|axis)\}", formula)):
         return formula
     commands = list(_WORD_FORMULA_COMMAND.finditer(formula))
@@ -720,7 +720,7 @@ class PandocOmmlConverter:
             markdown_parts.extend((marker, "", f"$${_prepare_word_formula(convertible)}$$", ""))
         if not markers:
             return {}
-        with tempfile.TemporaryDirectory(prefix="mathbank_word_math_") as temp_dir:
+        with tempfile.TemporaryDirectory(prefix="qsmith_word_math_") as temp_dir:
             temp_path = Path(temp_dir)
             source_path = temp_path / "formulas.md"
             docx_path = temp_path / "formulas.docx"
@@ -1056,7 +1056,7 @@ def _formula_fallback_png(formula: str) -> bytes | None:
 {math_source}
 \end{{document}}
 """
-    with tempfile.TemporaryDirectory(prefix="mathbank_word_fallback_") as temp_dir:
+    with tempfile.TemporaryDirectory(prefix="qsmith_word_fallback_") as temp_dir:
         temp_path = Path(temp_dir)
         tex_path = temp_path / "formula.tex"
         tex_path.write_text(tex, encoding="utf-8")

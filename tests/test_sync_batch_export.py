@@ -8,7 +8,7 @@ import pytest
 from sqlalchemy import create_engine, event, inspect
 from sqlalchemy.orm import Session
 
-from qsmith.exchange import sync_helper
+from qsmith.exchange import question_file_export
 from qsmith.exchange.content_sources import CONTENT_SOURCES_NOTICE_NAME, content_source_export_files
 from qsmith.storage.database import (
     Base, KnowledgePoint, KnowledgePointCurriculum, Question, QuestionCurriculum,
@@ -64,11 +64,11 @@ def export_database(tmp_path, monkeypatch):
             sync_question_source_labels(db, question)
         sync_question_references(db, db.get(Question, 1))
         db.commit()
-    monkeypatch.setattr(sync_helper, "BACKUP_DIR", str(tmp_path))
-    monkeypatch.setattr(sync_helper, "JSON_BACKUP_PATH", str(tmp_path / "questions.json"))
-    monkeypatch.setattr(sync_helper, "MD_BACKUP_PATH", str(tmp_path / "questions.md"))
-    monkeypatch.setattr(sync_helper, "resolve_active_version", lambda: "A")
-    monkeypatch.setattr(sync_helper, "datetime", SimpleNamespace(datetime=SimpleNamespace(
+    monkeypatch.setattr(question_file_export, "BACKUP_DIR", str(tmp_path))
+    monkeypatch.setattr(question_file_export, "JSON_BACKUP_PATH", str(tmp_path / "questions.json"))
+    monkeypatch.setattr(question_file_export, "MD_BACKUP_PATH", str(tmp_path / "questions.md"))
+    monkeypatch.setattr(question_file_export, "resolve_active_version", lambda: "A")
+    monkeypatch.setattr(question_file_export, "datetime", SimpleNamespace(datetime=SimpleNamespace(
         now=lambda: datetime(2026, 10, 22, 12, 30),
     )))
     try:
@@ -81,7 +81,7 @@ def test_batch_exports_exact_legacy_json_and_markdown_without_full_evidence_view
     engine, _, directory = export_database
     with Session(engine) as db:
         questions = db.query(Question).order_by(Question.id).all()
-        payloads, mappings = sync_helper.serialize_exchange_questions(db, questions, "A")
+        payloads, mappings = question_file_export.serialize_exchange_questions(db, questions, "A")
         # Match the legacy text writer's platform newline convention as well as
         # its JSON bytes; Windows text output uses CRLF.
         expected_json_path = directory / "legacy.json"
@@ -89,14 +89,14 @@ def test_batch_exports_exact_legacy_json_and_markdown_without_full_evidence_view
             json.dump(payloads, handle, ensure_ascii=False, indent=2)
         expected_json = expected_json_path.read_bytes()
         expected_markdown = directory / "legacy.md"
-        sync_helper.generate_markdown_library(
+        question_file_export.generate_markdown_library(
             questions, expected_markdown, curriculum_mappings=mappings, active_version_code="A",
             knowledge_points={item["id"]: item["knowledge_points"] for item in payloads},
             source_notice=content_source_export_files()[CONTENT_SOURCES_NOTICE_NAME].decode("utf-8"),
         )
     batches, identities = [], []
-    original_serialize = sync_helper.serialize_exchange_questions
-    original_markdown = sync_helper.generate_markdown_library
+    original_serialize = question_file_export.serialize_exchange_questions
+    original_markdown = question_file_export.generate_markdown_library
 
     def serialize(db, questions, active_version):
         batches.append([question.id for question in questions])
@@ -111,11 +111,11 @@ def test_batch_exports_exact_legacy_json_and_markdown_without_full_evidence_view
                    for points in kwargs["knowledge_points"].values() for point in points)
         return original_markdown(questions, filepath, **kwargs)
 
-    monkeypatch.setattr(sync_helper, "serialize_exchange_questions", serialize)
-    monkeypatch.setattr(sync_helper, "generate_markdown_library", markdown)
+    monkeypatch.setattr(question_file_export, "serialize_exchange_questions", serialize)
+    monkeypatch.setattr(question_file_export, "generate_markdown_library", markdown)
     with Session(engine) as db:
         held = db.get(Question, 1)
-        report = sync_helper.export_database_to_files(db, quiet=True)
+        report = question_file_export.export_database_to_files(db, quiet=True)
         assert inspect(held).persistent
         assert db.get(Question, 1) is held
     assert report["question_count"] == 257
@@ -146,7 +146,7 @@ def test_later_batches_share_one_real_sqlite_read_snapshot(export_database):
     event.listen(engine, "before_cursor_execute", edit_between_batches)
     try:
         with Session(engine) as db:
-            sync_helper.export_database_to_files(db, quiet=True)
+            question_file_export.export_database_to_files(db, quiet=True)
     finally:
         event.remove(engine, "before_cursor_execute", edit_between_batches)
     assert changed
@@ -165,7 +165,7 @@ def test_late_batch_failure_keeps_all_previous_output_files(export_database, mon
     for path in paths:
         path.write_bytes(b"previous complete export")
     calls = []
-    original = sync_helper.serialize_exchange_questions
+    original = question_file_export.serialize_exchange_questions
 
     def fail_second(db, questions, active_version):
         calls.append(True)
@@ -173,23 +173,23 @@ def test_late_batch_failure_keeps_all_previous_output_files(export_database, mon
             raise OSError("controlled second batch failure")
         return original(db, questions, active_version)
 
-    monkeypatch.setattr(sync_helper, "serialize_exchange_questions", fail_second)
+    monkeypatch.setattr(question_file_export, "serialize_exchange_questions", fail_second)
     with Session(engine) as db:
         with pytest.raises(RuntimeError, match="second batch"):
-            sync_helper.export_database_to_files(db, quiet=True)
+            question_file_export.export_database_to_files(db, quiet=True)
     assert len(calls) == 2
     assert all(path.read_bytes() == b"previous complete export" for path in paths)
-    assert not list(directory.glob(".mathbank-export-*"))
+    assert not list(directory.glob(".qsmith-export-*"))
 
 
 def test_empty_database_preserves_the_empty_array(tmp_path, monkeypatch):
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(engine)
-    monkeypatch.setattr(sync_helper, "JSON_BACKUP_PATH", str(tmp_path / "questions.json"))
-    monkeypatch.setattr(sync_helper, "MD_BACKUP_PATH", str(tmp_path / "questions.md"))
+    monkeypatch.setattr(question_file_export, "JSON_BACKUP_PATH", str(tmp_path / "questions.json"))
+    monkeypatch.setattr(question_file_export, "MD_BACKUP_PATH", str(tmp_path / "questions.md"))
     try:
         with Session(engine) as db:
-            result = sync_helper.export_database_to_files(db, quiet=True)
+            result = question_file_export.export_database_to_files(db, quiet=True)
         assert result["question_count"] == 0
         assert (tmp_path / "questions.json").read_bytes() == b"[]"
         assert "暂无题目数据" in (tmp_path / "questions.md").read_text(encoding="utf-8")
@@ -211,11 +211,11 @@ def test_export_batches_reference_queries_below_old_sqlite_limit(tmp_path, monke
     with Session(engine) as db:
         db.add_all([Question(content=f"旧SQLite变量限制 第{index}题") for index in range(1025)])
         db.commit()
-    monkeypatch.setattr(sync_helper, "JSON_BACKUP_PATH", str(tmp_path / "questions.json"))
-    monkeypatch.setattr(sync_helper, "MD_BACKUP_PATH", str(tmp_path / "questions.md"))
+    monkeypatch.setattr(question_file_export, "JSON_BACKUP_PATH", str(tmp_path / "questions.json"))
+    monkeypatch.setattr(question_file_export, "MD_BACKUP_PATH", str(tmp_path / "questions.md"))
     try:
         with Session(engine) as db:
-            result = sync_helper.export_database_to_files(db, quiet=True)
+            result = question_file_export.export_database_to_files(db, quiet=True)
         records = json.loads((tmp_path / "questions.json").read_text(encoding="utf-8"))
         assert result["question_count"] == len(records) == 1025
         assert records[-1]["id"] == 1025

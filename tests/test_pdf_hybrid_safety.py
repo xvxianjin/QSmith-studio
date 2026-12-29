@@ -54,12 +54,12 @@ def prepared(tmp_path,*,risk=True,with_figure=False,shared=False):
                 'anchor_before':'已知$x=99$。','anchor_after':'【答案】$99$。'}]
         result['layout']['figures'] = deepcopy(state['figures'])
         witnesses[index]=finish_pdf_transcription_witness(before,result)
-        marked=f'<!-- MATHBANK_PDF_PAGE:{index+1} -->\n'+text
+        marked=f'<!-- QSMITH_PDF_PAGE:{index+1} -->\n'+text
         attached=apply_figure_anchors(marked,state['figures'])
         marked=clear_resolved_figure_placeholders(attached['markdown'],state['figures'])
         pages.append({'page_number':index+1,'origin':'joint_vision','markdown':marked})
         layout.append(state)
-    source='\n\n'.join(re.sub(r'<!-- MATHBANK_PDF_PAGE:\d+ -->','',page['markdown']) for page in pages)
+    source='\n\n'.join(re.sub(r'<!-- QSMITH_PDF_PAGE:\d+ -->','',page['markdown']) for page in pages)
     diagnostics={'pdf_extraction':'joint_vision','pdf_native_quality':[{'reason':'unverified native glyphs remain unverified'}]}
     evidence=finalize_pdf_transcription_snapshot(source,diagnostics,source_document_sha256='a'*64,
         source_pages=pages,layout_result={'pages':layout},witnesses=witnesses,

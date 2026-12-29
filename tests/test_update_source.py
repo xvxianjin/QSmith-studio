@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_update_checks_require_configuration(monkeypatch):
     assert GITHUB_REPO == ""
-    monkeypatch.setenv("MATHBANK_UPDATE_REPO", "explicit/fork")
+    monkeypatch.setenv("QSMITH_UPDATE_REPO", "explicit/fork")
     assert get_update_source({})["enabled"] is False
     assert get_update_source()["repo"] == "explicit/fork"
 
@@ -31,11 +31,11 @@ def test_update_checks_require_configuration(monkeypatch):
     "owner/" + "r" * 101, None, 123,
 ])
 def test_invalid_source_never_exposes_input(value):
-    source = get_update_source({"MATHBANK_UPDATE_REPO": value})
+    source = get_update_source({"QSMITH_UPDATE_REPO": value})
     assert source["enabled"] is False
     assert source["repo"] == source["release_url"] == ""
     assert source["reason"]
-    expected = get_update_source({"MATHBANK_UPDATE_REPO": "invalid/secret?token=hidden"})
+    expected = get_update_source({"QSMITH_UPDATE_REPO": "invalid/secret?token=hidden"})
     if value:
         assert source["reason"] == expected["reason"]
 
@@ -44,7 +44,7 @@ def test_invalid_source_never_exposes_input(value):
     "owner/repo", "A-1/repo_name.v2", "a/r", "a" * 39 + "/" + "r" * 100,
 ])
 def test_explicit_valid_source(value):
-    assert get_update_source({"MATHBANK_UPDATE_REPO": value}) == {
+    assert get_update_source({"QSMITH_UPDATE_REPO": value}) == {
         "enabled": True, "repo": value,
         "api_url": f"https://api.github.com/repos/{value}/releases/latest",
         "release_url": f"https://github.com/{value}/releases/latest",
@@ -80,7 +80,7 @@ def test_actual_js_disabled_state_and_failed_preview():
     source = (ROOT / "static/js/api.js").read_text(encoding="utf-8")
     update = source[source.index("        // Check if user is on Mac or Windows"):
                     source.index("        // Populate Categories in Editor Selects")]
-    assert "JudgePeach/math-question-bank/releases" not in update
+    assert f"{PROJECT_REPOSITORY}/releases" not in update
     assert "demoData" not in update
     harness = r"""
 const assert = require('node:assert/strict');
@@ -156,4 +156,4 @@ def test_html_release_links_are_inert_before_configuration():
         assert 'href' not in links[0]
         assert links[0]['aria-disabled'] == 'true'
         assert links[0]['tabindex'] == '-1'
-    assert not any('JudgePeach/math-question-bank' in item.get('href', '') for item in parser.items)
+    assert not any(PROJECT_REPOSITORY in item.get('href', '') for item in parser.items)

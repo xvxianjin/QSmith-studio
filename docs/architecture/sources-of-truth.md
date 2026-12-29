@@ -14,7 +14,7 @@
 
 Windows 桌面宿主版本（当前 `1.0.0`）与 IPC 协议版本只定义在 `desktop/build-config.json`，由 `scripts/build_desktop_host.py` 编译进宿主并写入发布清单；它们与应用版本独立，不另建第二份常量，也不要求每次应用发版都重建宿主。
 
-修改版本号必须有明确需求。Git Tag、GitHub Release、Release 草稿和附件上传由用户管理，AI 代理不创建、不移动、不删除、不推送 Tag，也不创建或上传 Release。
+修改版本号必须有明确需求。Git Tag、GitHub Release、Release 草稿和附件由维护者按发布流程管理，不随意移动、删除或覆盖已发布版本。
 
 ## 课程与教材资源
 
@@ -31,8 +31,8 @@ Windows 桌面宿主版本（当前 `1.0.0`）与 IPC 协议版本只定义在 `
 
 ## 文档
 
-- 根 `AGENTS.md` 只维护跨模块边界、隐私与发布授权、路径单一来源、按需读取顺序和模块文档指针。
+- 仓库级边界、路径单一来源和跨模块维护约定见[仓库级边界](repo-boundaries.md)与[模块职责与分包](modules.md)。
 - 模块内部规则只写在 `qsmith/<模块>/README.md` 或 `contract.md`；同一规则不另建平行说明。
 - 根 `README.md` / `README_EN.md` 只做项目介绍、最短启动和导航。
-- 用户操作在 `docs/user/`，架构边界在 `docs/architecture/`，AI 只读取题在 `docs/AI_DATABASE_GUIDE.md`。
-- 便携包覆盖升级、Python 环境迁移和数据库回退的流程与顺序只写在[覆盖升级说明.txt](../../覆盖升级说明.txt)；`docs/user/cli.md` 只列命令，不复述流程。源码 Git 更新只列必要命令，不复制 txt 的覆盖步骤。
+- 用户操作在 `docs/user/`，架构边界在 `docs/architecture/`，AI 只读取题在 `docs/user/agent-read-api.md`。
+- 便携包新目录安装、Python 环境迁移和数据库回退的流程与顺序只写在[QSmith Studio 覆盖升级说明.txt](../../QSmith%20Studio%20覆盖升级说明.txt)；`docs/user/cli.md` 只列命令，不复述流程。源码 Git 更新只列必要命令，不复制 txt 的升级步骤。

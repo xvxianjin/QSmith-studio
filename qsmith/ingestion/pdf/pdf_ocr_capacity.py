@@ -14,7 +14,7 @@ import threading
 import time
 from typing import Callable, Iterator
 
-from qsmith.runtime.env_compat import env_value
+from qsmith.runtime.env_settings import env_value
 
 
 DEFAULT_PDF_OCR_CONCURRENCY = 4
@@ -25,7 +25,7 @@ _UNSET = object()
 
 
 def configured_pdf_ocr_concurrency(value: object = _UNSET) -> int:
-    """Read the QSmith PDF concurrency setting with legacy fallbacks."""
+    """Read the QSMITH_PDF_OCR_CONCURRENCY setting."""
     if value is _UNSET:
         value = env_value("QSMITH_PDF_OCR_CONCURRENCY", os.environ)
     if type(value) is str:

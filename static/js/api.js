@@ -44,21 +44,6 @@
         })();
         window.QSmithState = QSmithState;
 
-        // Migrate browser state from the former product namespace while
-        // retaining the legacy value for rollback and older tabs.
-        try {
-            for (let index = 0; index < localStorage.length; index += 1) {
-                const legacyKey = localStorage.key(index);
-                if (!legacyKey || !legacyKey.startsWith('mathbank_')) continue;
-                const qsmithKey = `qsmith_${legacyKey.slice('mathbank_'.length)}`;
-                if (localStorage.getItem(qsmithKey) === null) {
-                    localStorage.setItem(qsmithKey, localStorage.getItem(legacyKey));
-                }
-            }
-        } catch (error) {
-            console.warn('Failed to migrate legacy browser state:', error);
-        }
-
         const QSmithLimits = Object.freeze(Object.fromEntries(Object.entries({
             image_upload_bytes: 10 * 1024 * 1024, text_source_bytes: 5 * 1024 * 1024,
             document_upload_bytes: 30 * 1024 * 1024, pdf_pages: 80
@@ -427,7 +412,8 @@
         // CSRF Token protection & window.fetch Monkey Patch
         (() => {
             const originalFetch = window.fetch;
-            const TOKEN_KEY = 'local_token';
+            const COOKIE_TOKEN_KEY = 'local_token';
+            const STORAGE_TOKEN_KEY = 'qsmith_v4_local_token';
             let forbiddenNoticeAt = 0;
 
             function readCookieToken() {
@@ -438,7 +424,7 @@
                         if (!trimmed) continue;
                         const eqIndex = trimmed.indexOf('=');
                         if (eqIndex === -1) continue;
-                        if (trimmed.substring(0, eqIndex) !== TOKEN_KEY) continue;
+                        if (trimmed.substring(0, eqIndex) !== COOKIE_TOKEN_KEY) continue;
                         const value = trimmed.substring(eqIndex + 1);
                         try { return decodeURIComponent(value); }
                         catch (error) { return value; }
@@ -451,7 +437,7 @@
 
             function readStoredToken() {
                 try {
-                    return localStorage.getItem(TOKEN_KEY) || '';
+                    return localStorage.getItem(STORAGE_TOKEN_KEY) || '';
                 } catch (error) {
                     return '';
                 }
@@ -460,8 +446,8 @@
             function storeToken(token) {
                 if (!token) return;
                 try {
-                    if (localStorage.getItem(TOKEN_KEY) !== token) {
-                        localStorage.setItem(TOKEN_KEY, token);
+                    if (localStorage.getItem(STORAGE_TOKEN_KEY) !== token) {
+                        localStorage.setItem(STORAGE_TOKEN_KEY, token);
                     }
                 } catch (error) {
                     // Storage can be blocked; the page global/cookie still work.
@@ -530,7 +516,7 @@
                     const response = await pending;
                     if (response.ok && isSameOriginApi && isWriteRequest
                             && /^\/api\/questions(?:\/[1-9]\d*)?$/.test(requestUrl.pathname)) {
-                        window.dispatchEvent(new Event('mathbank-question-mutated'));
+                        window.dispatchEvent(new Event('qsmith-question-mutated'));
                     }
                     return response;
                 };
@@ -1477,7 +1463,7 @@
             const presets = getPresetModels(provider, typeKey);
             let customs = [];
             try {
-                const customStr = localStorage.getItem(`custom_models_${provider}`);
+                const customStr = localStorage.getItem(`qsmith_v4_custom_models_${provider}`);
                 if (customStr) {
                     const parsed = JSON.parse(customStr);
                     if (Array.isArray(parsed)) {
@@ -1972,10 +1958,10 @@
             }
             const launcher = desktop && typeof desktop.launcherLabel === 'function'
                 ? desktop.launcherLabel()
-                : '启动题库系统脚本';
+                : '启动QSmith Studio';
             const confirmText = desktop && typeof desktop.shutdownConfirmMessage === 'function'
                 ? desktop.shutdownConfirmMessage()
-                : `确定要关闭本地题库系统吗？关闭后网页端服务将停止运行，您需要重新双击运行工作区的「${launcher}」脚本才能再次使用。`;
+                : `确定要关闭 QSmith Studio 吗？关闭后网页端服务将停止运行，您需要重新双击运行工作区的「${launcher}」脚本才能再次使用。`;
             if (confirm(confirmText)) {
                 showToast("正在关闭后端服务，请稍候...", "info");
                 
@@ -1985,20 +1971,20 @@
                 overlay.setAttribute('role', 'alertdialog');
                 overlay.setAttribute('aria-modal', 'true');
                 overlay.setAttribute('aria-live', 'assertive');
-                overlay.setAttribute('aria-label', '题库系统正在关闭');
+                overlay.setAttribute('aria-label', 'QSmith Studio 正在关闭');
                 overlay.innerHTML = `
                     <div class="p-8 max-w-md text-center space-y-5">
                         <div class="h-16 w-16 rounded-2xl bg-red-500/10 border border-red-500/20 flex items-center justify-center text-red-400 mx-auto text-3xl shadow-lg">
                             <i class="fa-solid fa-power-off"></i>
                         </div>
                         <div class="space-y-2">
-                            <h2 class="text-xl font-bold tracking-wide font-['Outfit']">本地题库系统已关闭</h2>
+                            <h2 class="text-xl font-bold tracking-wide font-['Outfit']">QSmith Studio 已关闭</h2>
                             <p class="text-xs text-slate-400 leading-relaxed">
                                 后端服务进程已成功终止退出。现在您可以安全地关闭此浏览器标签页。
                             </p>
                         </div>
                         <div class="border-t border-slate-800 pt-4 text-left">
-                            <p class="text-xs text-slate-500 mb-2 font-semibold">🔄 如何重新启动系统？</p>
+                            <p class="text-xs text-slate-500 mb-2 font-semibold">🔄 如何重新启动 QSmith Studio？</p>
                             <p class="text-xs text-slate-400 leading-normal">
                                 如果需要重新开始研讨与录题，请再次双击执行工作区下的 <code class="bg-slate-900 px-1.5 py-0.5 rounded text-red-300 font-mono text-xs">${QSmithSafe.escapeText(launcher)}</code> 脚本即可。
                             </p>
@@ -2014,8 +2000,7 @@
                 fetch('/api/shutdown', {
                     method: 'POST',
                     headers: {
-                        'X-QSmith-Launch-ID': window.__serverInstanceId || '',
-                        'X-MathBank-Launch-ID': window.__serverInstanceId || ''
+                        'X-QSmith-Launch-ID': window.__serverInstanceId || ''
                     }
                 })
                     .then(async response => {
@@ -2471,8 +2456,8 @@
         // on the server; reconnecting always queries the same task with GET.
         let libraryTransferBusy = '';
         let libraryTransferPane = 'export';
-        const libraryTransferStorageKey = 'qsmith.libraryTransferTask.v1';
-        const libraryTransferReceiptKey = 'qsmith.libraryTransferReceipts.v1';
+        const libraryTransferStorageKey = 'qsmith_v4_library_transfer_task_v1';
+        const libraryTransferReceiptKey = 'qsmith_v4_library_transfer_receipts_v1';
         let libraryTransferTask = null;
         let libraryTransferGeneration = 0;
         let libraryTransferPollTimer = null;
@@ -3105,7 +3090,7 @@
                 return start();
             };
             if (navigator.locks && typeof navigator.locks.request === 'function') {
-                return navigator.locks.request('mathbank-library-transfer-start', {ifAvailable: true}, lock => lock ? guarded() : undefined);
+                return navigator.locks.request('qsmith-library-transfer-start', {ifAvailable: true}, lock => lock ? guarded() : undefined);
             }
             return guarded();
         }
@@ -3265,7 +3250,7 @@
             refreshes.forEach(refresh => {
                 Promise.resolve().then(refresh).catch(error => console.warn('导入已完成，部分视图刷新失败', error));
             });
-            window.dispatchEvent(new Event('mathbank-question-mutated'));
+            window.dispatchEvent(new Event('qsmith-question-mutated'));
         }
 
         async function importLibraryTransfer() {
@@ -3396,8 +3381,8 @@
         // ----------------- App Version & Update Management -----------------
 
         let latestReleaseCache = null;
-        const IGNORED_UPDATE_KEY = 'qsmith_ignored_update_version';
-        const LAST_CHECK_TIME_KEY = 'qsmith_last_update_check_time';
+        const IGNORED_UPDATE_KEY = 'qsmith_v4_ignored_update_version';
+        const LAST_CHECK_TIME_KEY = 'qsmith_v4_last_update_check_time';
 
         // Check if user is on Mac or Windows
         function getClientOS() {
@@ -3556,9 +3541,9 @@
             if (desktopMode) {
                 const proceed = typeof desktop.prepareUpdate === 'function'
                     ? await desktop.prepareUpdate()
-                    : confirm('将下载并安装新版，完成后题库会自动重启。请先保存正在编辑的内容。题库数据、图片和设置不会被改动。继续吗？');
+                    : confirm('将下载并安装新版，完成后 QSmith Studio 会自动重启。请先保存正在编辑的内容。题库数据、图片和设置不会被改动。继续吗？');
                 if (!proceed) return;
-            } else if (!confirm('将下载并安装新版，完成后题库会自动重启。请先保存正在编辑的内容。题库数据、图片和设置不会被改动。继续吗？')) {
+            } else if (!confirm('将下载并安装新版，完成后 QSmith Studio 会自动重启。请先保存正在编辑的内容。题库数据、图片和设置不会被改动。继续吗？')) {
                 return;
             }
             if (btn) btn.disabled = true;
@@ -3921,7 +3906,7 @@
             });
             
             if (save) {
-                localStorage.setItem('theme-color', resolvedTheme);
+                localStorage.setItem('qsmith_v4_theme_color', resolvedTheme);
                 if (typeof showToast === 'function') {
                     showToast(`已切换至 ${getThemeChineseName(resolvedTheme)} 配色`);
                 }
@@ -3981,7 +3966,7 @@
         window.toggleDarkMode = function() {
             const isDark = !document.documentElement.classList.contains('dark');
             applyDarkModeState(isDark);
-            try { localStorage.setItem('dark-mode', String(isDark)); } catch (e) {}
+            try { localStorage.setItem('qsmith_v4_dark_mode', String(isDark)); } catch (e) {}
 
             if (typeof showToast === 'function') {
                 showToast(isDark ? '已开启深色模式' : '已切换浅色模式');
@@ -4021,14 +4006,14 @@
 
         function resolveDarkModePreference() {
             let saved = null;
-            try { saved = localStorage.getItem('dark-mode'); } catch (e) {}
+            try { saved = localStorage.getItem('qsmith_v4_dark_mode'); } catch (e) {}
             if (saved !== null) return saved === 'true';
             return Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
         }
 
         function initTheme() {
             let savedTheme;
-            try { savedTheme = localStorage.getItem('theme-color'); } catch (e) {}
+            try { savedTheme = localStorage.getItem('qsmith_v4_theme_color'); } catch (e) {}
             window.changeTheme(savedTheme, false);
             applyDarkModeState(resolveDarkModePreference());
 
@@ -4036,7 +4021,7 @@
                 const mq = window.matchMedia('(prefers-color-scheme: dark)');
                 const onSystemThemeChange = (event) => {
                     let saved = null;
-                    try { saved = localStorage.getItem('dark-mode'); } catch (e) {}
+                    try { saved = localStorage.getItem('qsmith_v4_dark_mode'); } catch (e) {}
                     if (saved === null) applyDarkModeState(Boolean(event.matches));
                 };
                 if (typeof mq.addEventListener === 'function') {

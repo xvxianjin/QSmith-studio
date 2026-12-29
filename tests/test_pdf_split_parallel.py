@@ -281,7 +281,7 @@ def test_changed_pixels_with_fresh_valid_proof_cannot_reuse_old_group_result(tmp
     witnesses = {}
     for index, page in enumerate(plan["_source_pages"]):
         before = _fixtures.begin_pdf_transcription_witness(images[index], {"page_index": index, "width": 8, "height": 8})
-        original = re.sub(r"<!-- MATHBANK_PDF_PAGE:\d+ -->\n", "", page["markdown"])
+        original = re.sub(r"<!-- QSMITH_PDF_PAGE:\d+ -->\n", "", page["markdown"])
         witnesses[index] = _fixtures.finish_pdf_transcription_witness(before,
             {"markdown": original, "layout": {"page_complete": index != 1, "figures": []}})
     evidence = _fixtures.finalize_pdf_transcription_snapshot(plan["source"], plan["_source_diagnostics"],

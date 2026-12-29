@@ -35,7 +35,7 @@ def install_mocks(monkeypatch, tmp_path, ocr_text, split):
     monkeypatch.setattr(
         main, "ocr_pdf_page_image",
         lambda image_path, *, page_index=None, **kwargs:
-            f"<!-- MATHBANK_PDF_PAGE:{page_index + 1} -->\n{ocr_text}",
+            f"<!-- QSMITH_PDF_PAGE:{page_index + 1} -->\n{ocr_text}",
     )
     monkeypatch.setattr(main, "parse_paper_text_internal", split)
     return main

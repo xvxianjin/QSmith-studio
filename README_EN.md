@@ -86,7 +86,7 @@ Questions, figures, and saved papers reside locally. Manual entry, search, and p
 
 ## Quick start
 
-Download Windows x64 and macOS portable packages from [GitHub Releases](https://github.com/xvxianjin/QSmith-studio/releases/latest). The Windows package bundles Python; after extraction, double-click `QSmith Studio.exe` to open a native window (it uses the system WebView2 Runtime and does not bundle Chromium; if the Runtime is missing, follow the prompt to fall back to `启动题库系统.bat` in a browser). The first launch creates desktop and Start menu shortcuts automatically, and in-app one-click updates are supported; `启动题库系统.bat` remains the browser, diagnostics, and compatibility fallback entry. The steps below apply to running from the current source tree:
+Download Windows x64 and macOS portable packages from [GitHub Releases](https://github.com/xvxianjin/QSmith-studio/releases/latest). The Windows package bundles Python; after extraction, double-click `QSmith Studio.exe` to open a native window (it uses the system WebView2 Runtime and does not bundle Chromium; if the Runtime is missing, follow the prompt to fall back to `启动QSmith Studio.bat` in a browser). The first launch creates desktop and Start menu shortcuts automatically; in-app one-click updates are supported between 4.x releases (upgrading from 3.x to 4.0.0 requires the new-directory install flow); `启动QSmith Studio.bat` remains the browser, diagnostics, and troubleshooting fallback entry. The steps below apply to running from the current source tree:
 
 Install Git and Python 3.10 or later, then run the following commands.
 
@@ -104,7 +104,9 @@ python -m uvicorn main:app --reload
 
 Open [http://127.0.0.1:8000](http://127.0.0.1:8000), choose a course, and start organizing questions.
 
-**Windows desktop window and development.** The desktop window uses an isolated profile under `.system_generated/webview2/` and does not automatically inherit localStorage drafts, selection basket entries, or import sessions from your previous system browser; save the work you need before switching. Application version **3.2.1** and desktop host version **1.0.0** are independent; host and IPC versions are recorded in `desktop/build-config.json` and the release manifest. For desktop development on Windows, run `python scripts/build_desktop_host.py --dev` once to build the development host, then run `QSmith Studio.exe --dev-url http://127.0.0.1:8000 --devtools` against an already running backend. Ordinary Python/JS/template changes do not require rebuilding the host; rebuild only after changing C#/host resources/`build-config.json`/WebView2/IPC. See [setup and dependencies](docs/user/quickstart.md) and [upgrades and backups](docs/user/upgrade.md).
+**Upgrading from earlier versions (4.0.0).** Version 4.0.0 is a breaking naming release. It uses the new `qsmith.db` database, `qsmith-backup-*.zip` backups, and `QSMITH_*` environment variables, and it does not read or automatically migrate old databases, old backups, old sharing packages, old localStorage drafts, or old environment variables. Back up the entire old directory and database offline for rollback, then extract the new version into a new directory instead of overwriting the old one. Questions in the old database are not migrated into the new database, and old environment variables must be re-entered manually as needed. See [upgrades, backups and rollback](docs/user/upgrade.md) and [QSmith Studio 覆盖升级说明.txt](QSmith%20Studio%20覆盖升级说明.txt) (Chinese).
+
+**Windows desktop window and development.** The desktop window uses an isolated profile under `.system_generated/webview2/` and does not automatically inherit localStorage drafts, selection basket entries, or import sessions from your previous system browser or earlier versions; save the work you need before switching. Application version **4.0.0** and desktop host version **1.0.0** are independent; host and IPC versions are recorded in `desktop/build-config.json` and the release manifest. For desktop development on Windows, run `python scripts/build_desktop_host.py --dev` once to build the development host, then run `QSmith Studio.exe --dev-url http://127.0.0.1:8000 --devtools` against an already running backend. Ordinary Python/JS/template changes do not require rebuilding the host; rebuild only after changing C#/host resources/`build-config.json`/WebView2/IPC. See [setup and dependencies](docs/user/quickstart.md) and [upgrades and backups](docs/user/upgrade.md).
 
 1. Select **手动录入题目** (manual entry) to try editing and equation previews, or configure a model and import a few pages through **导入中心** (import center).
 2. Search in **题库管理** (question bank) and add questions to the basket.
@@ -116,7 +118,7 @@ Open [http://127.0.0.1:8000](http://127.0.0.1:8000), choose a course, and start 
 
 The following guides are in Chinese.
 
-- [User guide](docs/user/index.md) · [Command-line tools](docs/user/cli.md) · [Read-only question access for agents](docs/AI_DATABASE_GUIDE.md)
+- [User guide](docs/user/index.md) · [Command-line tools](docs/user/cli.md) · [Read-only question access for agents](docs/user/agent-read-api.md)
 - [Architecture](docs/architecture/index.md) · [Modules](docs/architecture/modules.md) · [Development checks](docs/architecture/governance.md)
 
 When reporting an issue, include your version, startup method, and steps to reproduce it. Remove API keys, personal information, and exam content you do not have permission to share.

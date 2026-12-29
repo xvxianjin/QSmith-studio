@@ -4,16 +4,18 @@ This project is based on JudgePeach/math-question-bank:
 https://github.com/JudgePeach/math-question-bank
 
 QSmith Studio is a modified and independently maintained version, with changes
-to the application structure, supported courses, user interface, compatibility
-layer and documentation through December 16, 2026. Copyright and license
-notices that apply to the original work are retained. The original project and
-its contributors do not endorse QSmith Studio.
+to the application structure, database and protocol names, supported courses,
+user interface, and documentation through December 29, 2026. Copyright and
+license notices that apply to the original work are retained. The original
+project and its contributors do not endorse QSmith Studio.
 
 QSmith Studio is distributed under the GNU Affero General Public License,
 version 3. See LICENSE.
 
-Historical protocol identifiers, source attribution markers and third-party
-notices remain where required for compatibility or legal attribution.
+QSmith Studio 4.0.0 and later no longer use the original project's historical
+protocol identifiers, database names, backup names, or compatibility fallbacks.
+Only upstream attribution, license notices, and third-party notices are
+retained for legal attribution.
 
 The Windows desktop host bundles runtime files from the Microsoft WebView2 SDK
 package Microsoft.Web.WebView2 1.0.4402.50 under desktop-runtime/:

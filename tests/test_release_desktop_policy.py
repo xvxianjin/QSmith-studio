@@ -17,7 +17,7 @@ def _make_minimal_tree(root, platform_name, *, desktop=False):
         *build_release.RUNTIME_POLICY_FILES,
         "main.py",
         "requirements.txt",
-        "覆盖升级说明.txt",
+        "QSmith Studio 覆盖升级说明.txt",
         "qsmith/__init__.py",
         *build_release.RUNTIME_REQUIRED_SCRIPTS,
         "static/index.html",
@@ -45,7 +45,7 @@ def _make_minimal_tree(root, platform_name, *, desktop=False):
         if desktop:
             _write_desktop_host(root)
     elif platform_name == "macos":
-        launcher = root / "启动题库系统.command"
+        launcher = root / "启动QSmith Studio.command"
         launcher.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
         launcher.chmod(0o755)
 
@@ -277,7 +277,7 @@ def test_macos_release_rejects_desktop_host_artifacts(tmp_path, monkeypatch):
         clean_staging,
         str(tmp_path / "QSmith-Studio-macOS"),
         "macos",
-        "启动题库系统.command",
+        "启动QSmith Studio.command",
     )
     with zipfile.ZipFile(archive_path, "a") as archive:
         archive.write(
@@ -287,7 +287,7 @@ def test_macos_release_rejects_desktop_host_artifacts(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError, match="forbidden artifacts"):
         build_release.verify_zip_archive(
             archive_path,
-            {"RELEASE-MANIFEST.json", "main.py", "启动题库系统.command"},
+            {"RELEASE-MANIFEST.json", "main.py", "启动QSmith Studio.command"},
         )
 
 

@@ -31,7 +31,7 @@ from qsmith.questions.content_locks import (
 )
 from qsmith.curriculum.curriculums import DEFAULT_DIFFICULTIES, DEFAULT_QUESTION_TYPES
 from qsmith.rendering.math_markdown import normalize_question_math_markdown
-from qsmith.rendering.paper_helper import clean_choice_stem_parentheses
+from qsmith.rendering.paper_latex_export import clean_choice_stem_parentheses
 from qsmith.ai.prompts_business import CLASSIFICATION_PRIORITY_RULE, build_curriculum_text
 from qsmith.storage.question_assets import embedded_question_assets, markdown_literal_ranges, _mask_literals
 from qsmith.questions.question_duplicates import (
@@ -60,7 +60,7 @@ _TITLE_CONDITION = re.compile(
 )
 _IMAGE_MARKUP = re.compile(r"!\[[^\]]*\]\([^\n)]*\)|\\includegraphics(?:\[[^]]*\])?\{[^{}]*\}")
 _SOURCE_FILLIN_MARKUP = re.compile(r"\\(?:underline|fillin)(?![A-Za-z])")
-_CORRECT_MARKER = "[MATHBANK_ORIGINAL_CORRECT]"
+_CORRECT_MARKER = "[QSMITH_ORIGINAL_CORRECT]"
 _ORIGINAL_MARKER = "[EXTRACTED_ORIGINAL]"
 
 
@@ -274,7 +274,7 @@ def _metadata_extra(source: str, start: int, end: int, *, before_questions: bool
         a, b = max(left, start) - start, min(right, end) - start
         if a < b:
             masked[a:b] = " " * (b - a)
-    remainder = re.sub(r"<!-- MATHBANK_PDF_PAGE:\d+ -->", "", "".join(masked)).strip()
+    remainder = re.sub(r"<!-- QSMITH_PDF_PAGE:\d+ -->", "", "".join(masked)).strip()
     if not remainder:
         return True, "verified_notice_footer_or_whitespace"
     lines = [_plain_metadata_line(line) for line in remainder.splitlines() if line.strip()]
@@ -631,7 +631,7 @@ def _inspect_source_structure(source: str, reasons: list[str], *,
                               empty_assets=frozenset(), inspect_ineligible: bool = False) -> dict:
     """Inspect text roles without certifying the extraction that produced them."""
     source = source if isinstance(source, str) else ""
-    plan = {"schema": "mathbank.source-metadata.v1", "eligible": False, "source": source,
+    plan = {"schema": "qsmith.source-metadata.v1", "eligible": False, "source": source,
             "source_sha256": _sha(source), "questions": [], "source_ranges": [],
             "document_metadata": [], "fallback_reasons": reasons}
     if not source.strip() or len(source) > MAX_SOURCE_CHARACTERS:
@@ -1187,7 +1187,7 @@ def apply_source_metadata_response(parsed: dict, plan: dict, curriculum: dict, *
 
 def source_metadata_diagnostics(plan: dict) -> dict:
     """Content-free diagnostics only; the certificate and original stay local."""
-    return {"schema": "mathbank.source-metadata.v1", "eligible": bool(plan.get("eligible")),
+    return {"schema": "qsmith.source-metadata.v1", "eligible": bool(plan.get("eligible")),
         "source_sha256": plan.get("source_sha256"), "source_characters": len(plan.get("source", "")),
         "question_count": len(plan.get("questions", [])), "source_range_count": len(plan.get("source_ranges", [])),
         "document_metadata_range_count": len(plan.get("document_metadata", [])),

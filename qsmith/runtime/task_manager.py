@@ -89,7 +89,7 @@ class TaskManager:
         self._records: dict[str, _TaskRecord] = {}
         self._executor = ThreadPoolExecutor(
             max_workers=max_workers,
-            thread_name_prefix="mathbank-import",
+            thread_name_prefix="qsmith-import",
         )
         self._capacity = threading.BoundedSemaphore(max_workers + max_queue)
         self._terminal_ttl = dt.timedelta(seconds=terminal_ttl_seconds)
@@ -367,7 +367,7 @@ class TaskManager:
             thread = threading.Thread(
                 target=self._maintenance_loop,
                 args=(interval_seconds,),
-                name="mathbank-task-maintenance",
+                name="qsmith-task-maintenance",
                 daemon=True,
             )
             self._maintenance_thread = thread

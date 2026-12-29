@@ -9,7 +9,7 @@ import pytest
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session
 
-from qsmith.exchange import sync_helper
+from qsmith.exchange import question_file_export
 from qsmith.storage.backup import create_full_backup, restore_full_backup, verify_full_backup
 from qsmith.storage.database import (
     Base, KnowledgePoint, KnowledgePointCurriculum, Question,
@@ -19,7 +19,7 @@ from qsmith.storage.database import (
 
 @pytest.fixture
 def knowledge_session(tmp_path):
-    path = tmp_path / "math_question_bank.db"
+    path = tmp_path / "qsmith.db"
     engine = create_engine(f"sqlite:///{path}")
 
     @event.listens_for(engine, "connect")
@@ -79,11 +79,11 @@ def _seed_points(session, question_count=1):
 def test_json_exchange_preserves_point_catalog_and_all_relation_metadata(knowledge_session, tmp_path, monkeypatch):
     session, _ = knowledge_session
     _seed_points(session)
-    monkeypatch.setattr(sync_helper, "BACKUP_DIR", str(tmp_path))
-    monkeypatch.setattr(sync_helper, "JSON_BACKUP_PATH", str(tmp_path / "questions_backup.json"))
-    monkeypatch.setattr(sync_helper, "MD_BACKUP_PATH", str(tmp_path / "questions_library.md"))
-    monkeypatch.setattr(sync_helper, "resolve_active_version", lambda: "A")
-    sync_helper.export_database_to_files(session, quiet=True)
+    monkeypatch.setattr(question_file_export, "BACKUP_DIR", str(tmp_path))
+    monkeypatch.setattr(question_file_export, "JSON_BACKUP_PATH", str(tmp_path / "questions_backup.json"))
+    monkeypatch.setattr(question_file_export, "MD_BACKUP_PATH", str(tmp_path / "questions_library.md"))
+    monkeypatch.setattr(question_file_export, "resolve_active_version", lambda: "A")
+    question_file_export.export_database_to_files(session, quiet=True)
     text = (tmp_path / "questions_backup.json").read_text(encoding="utf-8")
     payload = json.loads(text)[0]
     assert "等比数列" in text and "\\u7b49" not in text
@@ -130,11 +130,11 @@ def test_builtin_versions_json_export_preserves_mirrors_points_and_evidence(know
     tables = ("questions", "question_curriculums", "question_sub_knowledge", "knowledge_points",
               "knowledge_point_curriculums", "question_knowledge_points")
     before = {table: session.connection().exec_driver_sql(f'SELECT * FROM "{table}" ORDER BY 1').all() for table in tables}
-    monkeypatch.setattr(sync_helper, "BACKUP_DIR", str(tmp_path))
-    monkeypatch.setattr(sync_helper, "JSON_BACKUP_PATH", str(tmp_path / "questions_backup.json"))
-    monkeypatch.setattr(sync_helper, "MD_BACKUP_PATH", str(tmp_path / "questions_library.md"))
-    monkeypatch.setattr(sync_helper, "resolve_active_version", lambda: active_version)
-    sync_helper.export_database_to_files(session, quiet=True)
+    monkeypatch.setattr(question_file_export, "BACKUP_DIR", str(tmp_path))
+    monkeypatch.setattr(question_file_export, "JSON_BACKUP_PATH", str(tmp_path / "questions_backup.json"))
+    monkeypatch.setattr(question_file_export, "MD_BACKUP_PATH", str(tmp_path / "questions_library.md"))
+    monkeypatch.setattr(question_file_export, "resolve_active_version", lambda: active_version)
+    question_file_export.export_database_to_files(session, quiet=True)
     payload = json.loads((tmp_path / "questions_backup.json").read_text(encoding="utf-8"))[0]
     assert payload["active_version_code"] == active_version
     assert {mapping["version_code"] for mapping in payload["curriculum_mappings"]} == {"A", "B", "S", "H", "N", "X"}
@@ -163,7 +163,7 @@ def test_exchange_queries_are_bounded_as_question_count_grows(knowledge_session)
         event.listen(session.bind, "before_cursor_execute", track)
         try:
             questions = session.query(Question).order_by(Question.id).limit(limit).all()
-            payload, _ = sync_helper.serialize_exchange_questions(session, questions, "A")
+            payload, _ = question_file_export.serialize_exchange_questions(session, questions, "A")
             assert len(payload) == limit
             assert all(len(row["knowledge_points"]) == 3 for row in payload)
             counts.append(len(selects))

@@ -4,12 +4,12 @@ import time
 import pytest
 from unittest.mock import patch
 from qsmith.storage.database import Question
-from qsmith.exchange.sync_helper import clean_latex_to_markdown_for_ai, export_database_to_files
+from qsmith.exchange.question_file_export import clean_latex_to_markdown_for_ai, export_database_to_files
 from qsmith.app import clean_orphaned_images
 
 
 def test_sync_completed_file_flush_preserves_windows_write_access(tmp_path, monkeypatch):
-    from qsmith.exchange import sync_helper
+    from qsmith.exchange import question_file_export
     target = tmp_path / "中文 同步文稿.md"
     target.write_bytes(b"unchanged markdown")
     real_fsync, synced = os.fsync, []
@@ -18,7 +18,7 @@ def test_sync_completed_file_flush_preserves_windows_write_access(tmp_path, monk
         synced.append(descriptor)
         real_fsync(descriptor)
     monkeypatch.setattr("qsmith.storage.asset_security.os.fsync", require_write_access)
-    sync_helper._fsync_file(target)
+    question_file_export._fsync_file(target)
     assert target.read_bytes() == b"unchanged markdown" and len(synced) == 1
 
 def test_clean_latex_to_markdown_for_ai():
@@ -78,15 +78,15 @@ def test_export_database_to_files(db_session, tmp_path):
     db_session.add(q)
     db_session.commit()
 
-    # Re-route backup paths in sync_helper module to tmp_path to avoid writing to real data_backup directory during tests
-    from qsmith.exchange import sync_helper
-    original_backup_dir = sync_helper.BACKUP_DIR
-    original_json_path = sync_helper.JSON_BACKUP_PATH
-    original_md_path = sync_helper.MD_BACKUP_PATH
+    # Re-route backup paths in question_file_export module to tmp_path to avoid writing to real data_backup directory during tests
+    from qsmith.exchange import question_file_export
+    original_backup_dir = question_file_export.BACKUP_DIR
+    original_json_path = question_file_export.JSON_BACKUP_PATH
+    original_md_path = question_file_export.MD_BACKUP_PATH
 
-    sync_helper.BACKUP_DIR = str(tmp_path)
-    sync_helper.JSON_BACKUP_PATH = os.path.join(sync_helper.BACKUP_DIR, "questions_backup.json")
-    sync_helper.MD_BACKUP_PATH = os.path.join(sync_helper.BACKUP_DIR, "questions_library.md")
+    question_file_export.BACKUP_DIR = str(tmp_path)
+    question_file_export.JSON_BACKUP_PATH = os.path.join(question_file_export.BACKUP_DIR, "questions_backup.json")
+    question_file_export.MD_BACKUP_PATH = os.path.join(question_file_export.BACKUP_DIR, "questions_library.md")
 
     try:
         # Run export
@@ -95,16 +95,16 @@ def test_export_database_to_files(db_session, tmp_path):
         assert result["question_count"] == 1
 
         # Check JSON export
-        assert os.path.exists(sync_helper.JSON_BACKUP_PATH)
-        with open(sync_helper.JSON_BACKUP_PATH, "r", encoding="utf-8") as f:
+        assert os.path.exists(question_file_export.JSON_BACKUP_PATH)
+        with open(question_file_export.JSON_BACKUP_PATH, "r", encoding="utf-8") as f:
             data = json.load(f)
             assert len(data) == 1
             assert data[0]["content"] == q.content
             assert data[0]["image_paths"] == ["/static/uploads/visible-figure.png"]
 
         # Check MD export
-        assert os.path.exists(sync_helper.MD_BACKUP_PATH)
-        with open(sync_helper.MD_BACKUP_PATH, "r", encoding="utf-8") as f:
+        assert os.path.exists(question_file_export.MD_BACKUP_PATH)
+        with open(question_file_export.MD_BACKUP_PATH, "r", encoding="utf-8") as f:
             md_content = f.read()
             assert "这只是一道测试同步导出的题目" in md_content
             assert "$x+y=2$" in md_content
@@ -113,13 +113,13 @@ def test_export_database_to_files(db_session, tmp_path):
             assert "ai-reference.png" not in md_content
     finally:
         # Restore paths
-        sync_helper.BACKUP_DIR = original_backup_dir
-        sync_helper.JSON_BACKUP_PATH = original_json_path
-        sync_helper.MD_BACKUP_PATH = original_md_path
+        question_file_export.BACKUP_DIR = original_backup_dir
+        question_file_export.JSON_BACKUP_PATH = original_json_path
+        question_file_export.MD_BACKUP_PATH = original_md_path
 
 
 def test_export_failure_preserves_last_good_files(db_session, tmp_path):
-    from qsmith.exchange import sync_helper
+    from qsmith.exchange import question_file_export
 
     q = Question(content="测试原子导出", question_type="single_choice")
     db_session.add(q)
@@ -128,14 +128,14 @@ def test_export_failure_preserves_last_good_files(db_session, tmp_path):
     markdown_path = tmp_path / "questions_library.md"
     json_path.write_text("last-good-json", encoding="utf-8")
     markdown_path.write_text("last-good-markdown", encoding="utf-8")
-    original_json_path = sync_helper.JSON_BACKUP_PATH
-    original_md_path = sync_helper.MD_BACKUP_PATH
-    sync_helper.JSON_BACKUP_PATH = str(json_path)
-    sync_helper.MD_BACKUP_PATH = str(markdown_path)
+    original_json_path = question_file_export.JSON_BACKUP_PATH
+    original_md_path = question_file_export.MD_BACKUP_PATH
+    question_file_export.JSON_BACKUP_PATH = str(json_path)
+    question_file_export.MD_BACKUP_PATH = str(markdown_path)
 
     try:
         with patch(
-            "qsmith.exchange.sync_helper.generate_markdown_library",
+            "qsmith.exchange.question_file_export.generate_markdown_library",
             side_effect=OSError("disk full"),
         ):
             with pytest.raises(RuntimeError, match="导出题目文件失败"):
@@ -143,8 +143,8 @@ def test_export_failure_preserves_last_good_files(db_session, tmp_path):
         assert json_path.read_text(encoding="utf-8") == "last-good-json"
         assert markdown_path.read_text(encoding="utf-8") == "last-good-markdown"
     finally:
-        sync_helper.JSON_BACKUP_PATH = original_json_path
-        sync_helper.MD_BACKUP_PATH = original_md_path
+        question_file_export.JSON_BACKUP_PATH = original_json_path
+        question_file_export.MD_BACKUP_PATH = original_md_path
 
 
 def test_clean_orphaned_images(db_session):

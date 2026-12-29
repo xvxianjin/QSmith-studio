@@ -5,7 +5,7 @@
 当前结构中，依赖只能从入口和装配层流向领域层：
 
 ```text
-main.py（兼容入口）
+main.py（启动入口）
     ↓
 qsmith/app/（装配）
     ↓
@@ -39,6 +39,6 @@ Windows 桌面宿主（`desktop/` 下的 C# 源码）也不属于 Python 包依�
 
 ## 前端依赖
 
-前端继续由 `static/index.html` 按顺序加载本地经典脚本，不引入 Webpack、Vite 或 Node 构建链。`static/js/desktop.js` 是唯一的桌面宿主适配层，在 `api.js` 之后、业务脚本之前加载；业务脚本只通过 `window.QSmithDesktop` / `window.QSmithAuth` 使用桌面和认证能力。脚本的加载顺序和全局对象关系由现有前端规范约束，兼容性要求以 [`AGENTS.md`](../../AGENTS.md) 中 JavaScript 警示一节为准；治理检查会扫描静态脚本中的构建系统痕迹和正则后行断言，但不会替代浏览器回归。
+前端继续由 `static/index.html` 按顺序加载本地经典脚本，不引入 Webpack、Vite 或 Node 构建链。`static/js/desktop.js` 是唯一的桌面宿主适配层，在 `api.js` 之后、业务脚本之前加载；业务脚本只通过 `window.QSmithDesktop` / `window.QSmithAuth` 使用桌面和认证能力。脚本的加载顺序、全局对象关系和 JavaScript 兼容性要求见 [static/README.md](../../static/README.md) 的模块维护约束；治理检查会扫描静态脚本中的构建系统痕迹和正则后行断言，但不会替代浏览器回归。
 
 检查命令和严重级别见[治理检查用法](governance.md)。迁移模块时，先读[模块职责与分包](modules.md)。

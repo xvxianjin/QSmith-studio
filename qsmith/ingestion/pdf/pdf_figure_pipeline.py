@@ -234,7 +234,7 @@ def bind_figure_review_questions(summary, questions, *, source_matches=(), sourc
             continue
         if not text.strip():
             continue
-        value = re.sub(r"<!-- MATHBANK_PDF_PAGE:\d+ -->", "", text.strip())
+        value = re.sub(r"<!-- QSMITH_PDF_PAGE:\d+ -->", "", text.strip())
         if chunks:
             cursor += 2
         page_slots = describe_figure_slots(value, number - 1)
@@ -249,8 +249,8 @@ def bind_figure_review_questions(summary, questions, *, source_matches=(), sourc
                 if page.get("field_sources"):
                     leading = len(text) - len(text.lstrip())
                     page_slots = [{"id": slot["slot_id"], "label": slot["label"],
-                        "start": len(re.sub(r"<!-- MATHBANK_PDF_PAGE:\d+ -->", "", text.strip()[:slot["range"][0]-leading])),
-                        "end": len(re.sub(r"<!-- MATHBANK_PDF_PAGE:\d+ -->", "", text.strip()[:slot["range"][1]-leading]))}
+                        "start": len(re.sub(r"<!-- QSMITH_PDF_PAGE:\d+ -->", "", text.strip()[:slot["range"][0]-leading])),
+                        "end": len(re.sub(r"<!-- QSMITH_PDF_PAGE:\d+ -->", "", text.strip()[:slot["range"][1]-leading]))}
                         for slot in original_slots]
             except (ValueError, KeyError, TypeError):
                 page_slots = []

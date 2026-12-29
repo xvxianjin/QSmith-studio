@@ -45,11 +45,11 @@ def run_child(root, source):
 
 @pytest.fixture(scope="module")
 def portable_source_trees(tmp_path_factory):
-    root = tmp_path_factory.mktemp("mathbank-portable-source")
+    root = tmp_path_factory.mktemp("qsmith-portable-source")
     trees = {}
     for platform, launcher in (
-        ("macos", "启动题库系统.command"),
-        ("windows-x64", "启动题库系统.bat"),
+        ("macos", "启动QSmith Studio.command"),
+        ("windows-x64", "启动QSmith Studio.bat"),
     ):
         tree = root / platform
         build_release.copy_app_files(tree, launcher)
@@ -65,7 +65,7 @@ def test_actual_portable_copy_includes_both_new_runtime_modules(portable_source_
         assert digest(tree / relative) == digest(Path(build_release.BASE_DIR) / relative)
     assert not (tree / "scripts/build_release.py").exists()
     assert not (tree / ".env").exists()
-    assert not (tree / "math_question_bank.db").exists()
+    assert not (tree / "qsmith.db").exists()
     assert not (tree / "data_backup").exists()
     assert not (tree / "tests").exists()
     assert {p.name for p in (tree / "static/uploads").iterdir()} == {".gitkeep"}
@@ -165,7 +165,7 @@ def test_overwrite_upgrade_starts_with_old_data_and_keeps_user_assets(
     release_overlay.apply_release_overlay(installed, "macos")
 
     run_child(installed, SEED_OLD_DATA)
-    database_path = installed / "math_question_bank.db"
+    database_path = installed / "qsmith.db"
     with sqlite3.connect(database_path) as connection:
         if old_schema == 12:
             connection.execute("DROP TABLE question_references")

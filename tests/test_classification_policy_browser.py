@@ -9,7 +9,7 @@ from test_preview_browser import browser, pytestmark  # noqa: F401
 
 
 def question_data_snapshot(root):
-    path = root / 'math_question_bank.db'
+    path = root / 'qsmith.db'
     assert root.resolve() != Path(__file__).resolve().parents[1]
     with sqlite3.connect(f'file:{path}?mode=ro', uri=True) as connection:
         tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
@@ -60,7 +60,7 @@ def test_classification_quality_save_readback_and_unsaved_editor_survive(browser
     assert readback['policy']['mode'] == 'precise'
     assert readback['policy']['thinking_requested'] is True
     assert browser.evaluate('window.__policySavedModes') == ['precise']
-    assert 'MATHBANK_CLASSIFY_MODE=precise' in (browser.root / '.env').read_text()
+    assert 'QSMITH_CLASSIFY_MODE=precise' in (browser.root / '.env').read_text()
     assert browser.evaluate("document.getElementById('editSource').value") == draft
     assert browser.evaluate('isEditorModified()') is True
     assert browser.evaluate('({questionId:EditorState.questionId,draftId:EditorState.draftId})') == identity

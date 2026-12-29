@@ -124,7 +124,7 @@ def test_pdf_explicit_failed_page_resume_preserves_edits_saved_card_and_same_tas
         assert browser.evaluate('new Set(parsedQuestionsData.map(q=>q.pdf_source_card_id)).size') == 3
         assert browser.evaluate('window.__resumeRequests.length') == 1
         assert browser.evaluate('QSmithDocumentImportSession.isProject()') is False
-        assert browser.evaluate("!localStorage.getItem('mathbank_document_import_session_v1')") is True
+        assert browser.evaluate("!localStorage.getItem('qsmith_v4_document_import_session_v1')") is True
         assert browser.evaluate("document.querySelector('#parsed-card-2 .card-qtype').value") == ''
         assert browser.evaluate("document.querySelector('#parsed-card-2 .card-difficulty').value") == ''
         assert browser.evaluate('window.__checkpointQuestionPosts.length') == 0

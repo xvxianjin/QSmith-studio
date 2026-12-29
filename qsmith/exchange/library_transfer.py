@@ -53,9 +53,9 @@ from qsmith.storage.question_assets import (
 from qsmith.questions.question_references import normalize_book_key, normalize_label_key, text_sha256
 from qsmith.paths import SYSTEM_GENERATED_DIR
 from qsmith.curriculum.sub_knowledge import normalize_sub_knowledge
-from qsmith.exchange.sync_helper import serialize_exchange_questions
+from qsmith.exchange.question_file_export import serialize_exchange_questions
 
-FORMAT = "mathbank-library-transfer"
+FORMAT = "qsmith-library-transfer"
 FORMAT_VERSION = 1
 MAX_ARCHIVE_BYTES = 512 * 1024 * 1024
 MAX_TOTAL_BYTES = 1024 * 1024 * 1024
@@ -210,7 +210,7 @@ def prepare_library_import(archive_path: Path, *, workspace_dir=None, progress=N
     archive_path = Path(archive_path).resolve()
     workspace = Path(workspace_dir) if workspace_dir is not None else SYSTEM_GENERATED_DIR / "library_transfer"
     check_directory_access(workspace, label="分享包预检暂存目录（.system_generated/library_transfer）", require_subdirectory=True)
-    staging = tempfile.TemporaryDirectory(prefix=".mathbank-share-import-", dir=workspace)
+    staging = tempfile.TemporaryDirectory(prefix=".qsmith-share-import-", dir=workspace)
     prepared = None
     try:
         _progress(progress, "validating")
@@ -986,11 +986,11 @@ def export_library_zip(db, output_path: Path, *, uploads_dir: Path,
                 yield record
             _progress(progress, "reading", start + len(batch_ids), len(export_ids))
             del question, record, batch_records, batch_mappings, questions, questions_by_id
-    fd, temp_name = tempfile.mkstemp(prefix=".mathbank-share-", suffix=".zip", dir=output_path.parent)
+    fd, temp_name = tempfile.mkstemp(prefix=".qsmith-share-", suffix=".zip", dir=output_path.parent)
     os.close(fd)
     json_name = None
     try:
-        json_fd, json_name = tempfile.mkstemp(prefix=".mathbank-share-", suffix=".json", dir=output_path.parent)
+        json_fd, json_name = tempfile.mkstemp(prefix=".qsmith-share-", suffix=".json", dir=output_path.parent)
         os.close(json_fd)
         json_entry = _write_questions_json(records(), json_name)
         asset_paths = validator.assets

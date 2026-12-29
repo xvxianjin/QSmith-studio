@@ -16,7 +16,7 @@ from typing import Any
 from qsmith.storage.question_assets import _mask_literals, markdown_literal_ranges
 
 
-_LOCK_TAG = "mathbank-math"
+_LOCK_TAG = "qsmith-math"
 
 
 class ContentLockIntegrityError(ValueError):
@@ -158,7 +158,7 @@ def lock_visible_math(value: str, scope: str, *, literal_ranges=()) -> tuple[str
             continue
 
         formula_index += 1
-        lock_id = f"MBM_{safe_scope}_{formula_index:04d}"
+        lock_id = f"QSMITH_{safe_scope}_{formula_index:04d}"
         parts.append(source[cursor:start])
         parts.append(f'<{_LOCK_TAG} id="{lock_id}">{original}</{_LOCK_TAG}>')
         locks.append(ContentLock(lock_id=lock_id, original=original))
@@ -429,16 +429,16 @@ class _NumericComparison:
 
 
 _REFERENCE = re.compile(
-    r'<mathbank-math\b[^>]*>.*?</mathbank-math\s*>'
-    r'|\[\[\s*MBM_[A-Za-z0-9_-]+\s*\]\]'
-    r'|\bMBM_[A-Za-z0-9_-]+\b', re.DOTALL | re.IGNORECASE,
+    r'<qsmith-math\b[^>]*>.*?</qsmith-math\s*>'
+    r'|\[\[\s*QSMITH_[A-Za-z0-9_-]+\s*\]\]'
+    r'|\bQSMITH_[A-Za-z0-9_-]+\b', re.DOTALL | re.IGNORECASE,
 )
 _KNOWLEDGE_REFERENCE = re.compile(
-    r'<mathbank-math\b[^>]*>.*?</mathbank-math\s*>'
-    r'|\[\[\s*MBM_[A-Za-z0-9_-]+\s*\]\]', re.DOTALL | re.IGNORECASE,
+    r'<qsmith-math\b[^>]*>.*?</qsmith-math\s*>'
+    r'|\[\[\s*QSMITH_[A-Za-z0-9_-]+\s*\]\]', re.DOTALL | re.IGNORECASE,
 )
 _KNOWLEDGE_TAG_OPEN = re.compile(
-    r'''<mathbank-math\s+id\s*=\s*(["'])(MBM_[A-Za-z0-9_-]+)\1\s*>''',
+    r'''<qsmith-math\s+id\s*=\s*(["'])(QSMITH_[A-Za-z0-9_-]+)\1\s*>''',
     re.IGNORECASE,
 )
 
@@ -855,7 +855,7 @@ def _formulas(value: str, by_id: dict[str, ContentLock] | None = None,
     scan_value = _literal_math_scan_source(value, literal_ranges)
     for reference in [*references, None]:
         raw = reference.group() if reference else ''
-        id_match = re.search(r'MBM_[A-Za-z0-9_-]+', raw)
+        id_match = re.search(r'QSMITH_[A-Za-z0-9_-]+', raw)
         lock_id = id_match.group() if id_match else '__unknown_reference__'
         reference_span = (shells.get(reference.span(), reference.span())
                           if reference is not None and shell_ids and lock_id in shell_ids else
@@ -992,7 +992,7 @@ def _plain_key(value: str) -> str:
     # 1.5 to 15, must never be certified as a harmless layout change.
     value = value.translate(str.maketrans({'（': '(', '）': ')', '％': '%', '＋': '+', '－': '-', '＝': '='}))
     value = re.sub(r'\(\s*\)', '', value)
-    value = re.sub(r'(?<=\d)[.．](?=\d)', 'MATHBANKDECIMALPOINT', value)
+    value = re.sub(r'(?<=\d)[.．](?=\d)', 'QSMITHDECIMALPOINT', value)
     return re.sub(r'[^\w+\-=<>%‰‱°×÷±∓√∞∈∉∪∩⊂⊆⊃⊇≤≥≠≈∥⊥∠△^/():\[\]]+|_', '', value, flags=re.UNICODE)
 
 
@@ -1002,10 +1002,10 @@ def _skeleton(value: str, formulas: list[_Formula] | tuple[_Formula, ...]) -> st
     for formula in formulas:
         parts.append(value[cursor:formula.start])
         # A word placeholder survives normalization and preserves each slot.
-        parts.append('MATHBANKFORMULASLOT')
+        parts.append('QSMITHFORMULASLOT')
         cursor = formula.end
     parts.append(value[cursor:])
-    return _plain_key(''.join(parts)).replace('MATHBANKFORMULASLOT', '⟦FORMULA⟧')
+    return _plain_key(''.join(parts)).replace('QSMITHFORMULASLOT', '⟦FORMULA⟧')
 
 
 def _identity_skeleton(value: str, formulas: list[_Formula] | tuple[_Formula, ...]) -> str:
@@ -1033,7 +1033,7 @@ def _numeric_comparison(value: str, formulas: list[_Formula] | tuple[_Formula, .
     This comparison copy is never returned as user content.
     """
     value = _comparison_layout(value)
-    if 'mathbanknumericstart' in value:
+    if 'qsmithnumericstart' in value:
         return None
     prefix = _NUMBER.match(value.lstrip())
     if prefix and not value.lstrip()[prefix.end():].strip():
@@ -1076,7 +1076,7 @@ def _numeric_comparison(value: str, formulas: list[_Formula] | tuple[_Formula, .
         append(value[cursor:formula.start], cursor, formula.start)
         number = _numeric_literal(formula.formula)
         if number is None:
-            append('MATHBANKFORMULASLOT', formula.start, formula.end, formula)
+            append('QSMITHFORMULASLOT', formula.start, formula.end, formula)
             other_formulas.append(formula)
         else:
             append(number, formula.start, formula.end, formula)
@@ -1113,12 +1113,12 @@ def _numeric_comparison(value: str, formulas: list[_Formula] | tuple[_Formula, .
             ordinal = ordinal // 26 - 1
             if ordinal < 0:
                 break
-        marker = 'mathbanknumericstart' + suffix + 'mathbanknumericend'
+        marker = 'qsmithnumericstart' + suffix + 'qsmithnumericend'
         atoms[marker] = _NumericAtom(start, end, match.group().replace(r'\%', '%'), formula)
         replacements.append((match.start(), match.end(), marker))
     for start, end, marker in reversed(replacements):
         flat = flat[:start] + marker + flat[end:]
-    signature = _plain_key(flat).replace('MATHBANKFORMULASLOT', '⟦FORMULA⟧')
+    signature = _plain_key(flat).replace('QSMITHFORMULASLOT', '⟦FORMULA⟧')
     visible_atoms = []
 
     def restore_atom(match):
@@ -1126,7 +1126,7 @@ def _numeric_comparison(value: str, formulas: list[_Formula] | tuple[_Formula, .
         visible_atoms.append(atom)
         return '⟦NUMBER:' + atom.literal + '⟧'
 
-    signature = re.sub(r'mathbanknumericstart[A-Z]+mathbanknumericend', restore_atom, signature)
+    signature = re.sub(r'qsmithnumericstart[A-Z]+qsmithnumericend', restore_atom, signature)
     if sum(atom.formula is not None for atom in visible_atoms) != len(formulas) - len(other_formulas):
         return None  # A layout-removal rule must not hide a numeric source lock.
     return _NumericComparison(signature, tuple(visible_atoms), tuple(other_formulas))
@@ -1221,7 +1221,7 @@ def _unwrapped_simple_math(value: str, *, real_domain: bool = False, prefix: str
 def _delimited_plain_key(value: str) -> str | None:
     """Protect numeric boundaries and every extra math symbol from prose cleanup."""
     value = _strip_choice_answer_blanks(value)
-    if 'mathbankdelimited' in value or '$' in value:
+    if 'qsmithdelimited' in value or '$' in value:
         return None
     value = _comparison_layout(value)
     prefix = _NUMBER.match(value)
@@ -1244,7 +1244,7 @@ def _delimited_plain_key(value: str) -> str | None:
             index = index // 26 - 1
             if index < 0:
                 break
-        marker = 'mathbankdelimited' + suffix + 'end'
+        marker = 'qsmithdelimited' + suffix + 'end'
         atoms[marker] = match.group().strip()
         return marker
     def protect_math_atom(match: re.Match[str]) -> str:
@@ -1264,7 +1264,7 @@ def _delimited_plain_key(value: str) -> str | None:
     value = re.sub(r'[0-9]+(?:[.．][0-9]+)?|[.．][0-9]+|(?<=[A-Za-z0-9])[ \t]*[.．][ \t]*(?=[A-Za-z0-9])|[{},;!、_|^*\'"`·•′″‴⁗]|[^\x00-\x7f\u3400-\u9fff]',
                    protect_math_atom, value)
     key = _plain_key(value)
-    markers = re.compile(r'mathbankdelimited[A-Z]+end')
+    markers = re.compile(r'qsmithdelimited[A-Z]+end')
     return markers.sub(lambda m: '⟦' + atoms[m.group()] + '⟧', key)
 
 
@@ -1328,7 +1328,7 @@ def _delimited_equivalence(source: str, expected: tuple[_Formula, ...], value: s
     # This path only addresses additional delimiters. It must not use formula
     # values to disambiguate existing identical-prose source questions.
     if (len(actual) < len(expected) or len(actual) == len(expected) and not allow_layout_only
-            or 'MATHBANKLOCKSLOT' in source or 'MATHBANKLOCKSLOT' in value):
+            or 'QSMITHLOCKSLOT' in source or 'QSMITHLOCKSLOT' in value):
         return None
     keys = [_math_key(formula.formula) for formula in actual]
     real_domain = _real_domain_context(source if context is None else context)
@@ -1338,7 +1338,7 @@ def _delimited_equivalence(source: str, expected: tuple[_Formula, ...], value: s
         for index, formula in enumerate(formulas):
             chunks.append(text[cursor:formula.start])
             if index in chosen:
-                chunks.append('MATHBANKLOCKSLOT' + chr(65 + chosen[index] // 26) + chr(65 + chosen[index] % 26))
+                chunks.append('QSMITHLOCKSLOT' + chr(65 + chosen[index] // 26) + chr(65 + chosen[index] % 26))
             else:
                 plain = _unwrapped_simple_math(formula.formula, real_domain=real_domain,
                                                prefix=text[:formula.start])

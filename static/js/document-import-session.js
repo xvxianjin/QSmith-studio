@@ -2,8 +2,7 @@
 // Restoring this record only reads task status; a paid continuation needs a click.
 (() => {
     'use strict';
-    const STORAGE_KEY = 'qsmith_document_import_session_v1';
-    const LEGACY_STORAGE_KEY = 'mathbank_document_import_session_v1';
+    const STORAGE_KEY = 'qsmith_v4_document_import_session_v1';
     const fields = {
         content: 'content-textarea', answer_markdown: 'answer-textarea',
         question_type: 'qtype', exam_type: 'exam-type', source: 'source',
@@ -34,17 +33,11 @@
     const validId = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,160}$/.test(value);
 
     function readStoredSession(key = STORAGE_KEY) {
-        const current = localStorage.getItem(key);
-        if (current !== null) return current;
-        const legacyKey = LEGACY_STORAGE_KEY + key.slice(STORAGE_KEY.length);
-        const legacy = localStorage.getItem(legacyKey);
-        if (legacy !== null) localStorage.setItem(key, legacy);
-        return legacy;
+        return localStorage.getItem(key);
     }
 
     function removeStoredSession(key) {
         localStorage.removeItem(key);
-        localStorage.removeItem(LEGACY_STORAGE_KEY + key.slice(STORAGE_KEY.length));
     }
 
     const pdfCloudOnly = () => window.__pdfCloudOnly === true;
@@ -125,10 +118,8 @@
         if (!useTransientPdf()) {
             try {
                 localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-                localStorage.setItem(LEGACY_STORAGE_KEY, JSON.stringify(state));
                 if (validId(state.projectId)) {
                     localStorage.setItem(STORAGE_KEY + ':' + state.projectId, JSON.stringify(state));
-                    localStorage.setItem(LEGACY_STORAGE_KEY + ':' + state.projectId, JSON.stringify(state));
                 }
             } catch (error) {
                 if (!storageWarningShown) {
@@ -194,7 +185,7 @@
         // A task status can report a revision saved by a different window.
         // Only the server's still-current first machine draft has authority to
         // acknowledge the upload's 0-to-1 transition without replacing edits.
-        if (!receipt || receipt.schema !== 'mathbank.document-project-initial-revision.v1'
+        if (!receipt || receipt.schema !== 'qsmith.document-project-initial-revision.v1'
                 || receipt.origin !== 'first_machine_draft'
                 || receipt.project_id !== state?.projectId || metadata.projectId !== state.projectId
                 || !validId(receipt.task_id) || receipt.task_id !== state.taskId || receipt.task_id !== metadata.taskId
@@ -692,10 +683,8 @@
         try {
             const serialized = JSON.stringify(state);
             localStorage.setItem(STORAGE_KEY, serialized);
-            localStorage.setItem(LEGACY_STORAGE_KEY, serialized);
             if (validId(state.projectId)) {
                 localStorage.setItem(STORAGE_KEY + ':' + state.projectId, serialized);
-                localStorage.setItem(LEGACY_STORAGE_KEY + ':' + state.projectId, serialized);
             }
         } catch (error) { /* The existing storage warning is raised by flush. */ }
     }
@@ -772,7 +761,6 @@
             const key = STORAGE_KEY + ':unsynced:' + state.projectId;
             const serialized = JSON.stringify(state);
             localStorage.setItem(key, serialized);
-            localStorage.setItem(LEGACY_STORAGE_KEY + key.slice(STORAGE_KEY.length), serialized);
         } catch (error) { /* keep current draft */ }
     }
 

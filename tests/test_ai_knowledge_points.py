@@ -196,7 +196,7 @@ def test_source_import_restores_formula_lock_evidence_before_point_validation(mo
     def post(_provider, payload, **_kwargs):
         calls.append(payload)
         model_source = payload["messages"][1]["content"]
-        tag = re.search(r'<mathbank-math id="(MBM_[^"]+)">(.*?)</mathbank-math>', model_source, re.DOTALL)
+        tag = re.search(r'<qsmith-math id="(QSMITH_[^"]+)">(.*?)</qsmith-math>', model_source, re.DOTALL)
         assert tag
         token = "[[" + tag[1] + "]]"
         evidence = token if evidence_kind == "token" else tag[0]

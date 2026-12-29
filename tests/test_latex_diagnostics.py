@@ -8,7 +8,7 @@ import zipfile
 from qsmith.rendering.latex_diagnostics import build_local_latex_diagnostic
 from qsmith.storage.database import Question
 from qsmith.runtime.processing_timeouts import LATEX_EXPORT_TIMEOUT_SECONDS
-from qsmith.rendering.paper_helper import (
+from qsmith.rendering.paper_latex_export import (
     build_answer_sheet_latex,
     build_latex_document,
     clean_content_for_latex,
@@ -180,7 +180,7 @@ def test_compile_rejects_error_even_if_xelatex_leaves_a_pdf():
             stderr="",
         )
 
-    with patch("qsmith.rendering.paper_helper.subprocess.run", side_effect=fake_run):
+    with patch("qsmith.rendering.paper_latex_export.subprocess.run", side_effect=fake_run):
         pdf_bytes, error = compile_tex_to_pdf("unique invalid tex for return-code test")
 
     assert pdf_bytes is None
@@ -206,8 +206,8 @@ def test_compile_auto_loads_known_missing_package():
         return SimpleNamespace(returncode=0, stdout="ok", stderr="")
 
     tex = "\n".join([r"\documentclass{article}", r"\begin{document}", r"$\cancel{x}$", r"\end{document}"])
-    with patch("qsmith.rendering.paper_helper.subprocess.run", side_effect=fake_run), patch(
-        "qsmith.rendering.paper_helper._with_content_source_pdf_metadata", side_effect=lambda data, notice: data
+    with patch("qsmith.rendering.paper_latex_export.subprocess.run", side_effect=fake_run), patch(
+        "qsmith.rendering.paper_latex_export._with_content_source_pdf_metadata", side_effect=lambda data, notice: data
     ):
         pdf_bytes, output = compile_tex_to_pdf(tex)
 

@@ -155,7 +155,7 @@ def test_paper_reference_refresh_retries_after_an_old_inflight_response(browser)
         return Promise.resolve(new Response(JSON.stringify(fresh),{{status:200}}));
       }};
       togglePaperQuestionAnswer(q.id);
-      window.dispatchEvent(new Event('mathbank-question-mutated'));
+      window.dispatchEvent(new Event('qsmith-question-mutated'));
       return true;
     }})()""")
     try:

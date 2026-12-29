@@ -11,7 +11,7 @@ from qsmith.rendering.math_markdown import (
     _replace_delimited_math,
     _replace_latex_environments,
 )
-from qsmith.rendering.tex_helper import _balanced_group
+from qsmith.rendering.tex_exam_import import _balanced_group
 
 
 _COMMAND = re.compile(r"\\(?:[A-Za-z]+|[^\n])")
@@ -79,8 +79,8 @@ _ORDINARY_COMMANDS = set("""
 _PROTECTED_PATTERN = re.compile(
     r"(?P<fence>(?m:^[ \t]{0,3}(?P<fence_mark>`{3,}|~{3,})[^\n]*\n)"
     r"[\s\S]*?(?:(?m:^[ \t]{0,3}(?P=fence_mark)[ \t]*(?:\n|$))|\Z))"
-    r"|<mathbank-math\b[^>]*>[\s\S]*?(?:</mathbank-math\s*>|\Z)"
-    r"|\[\[\s*MBM_[A-Za-z0-9_:\-]+\s*\]\]"
+    r"|<qsmith-math\b[^>]*>[\s\S]*?(?:</qsmith-math\s*>|\Z)"
+    r"|\[\[\s*QSMITH_[A-Za-z0-9_:\-]+\s*\]\]"
     r"|\\begin\{(?P<environment>tikzpicture|pgfpicture|axis|verbatim\*?|Verbatim|lstlisting|minted)\}"
     r"[\s\S]*?(?:\\end\{(?P=environment)\}|\Z)",
     re.IGNORECASE,

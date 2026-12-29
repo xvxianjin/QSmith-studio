@@ -179,13 +179,13 @@ def test_ambiguous_slots_and_model_asset_identity_are_rejected(kind):
 
 @pytest.mark.parametrize("text", ["16. ![模型图](https://example.invalid/a.png)",
     "16. /static/uploads/arbitrary.png", "16. <img src='x'>", "16. \\includegraphics{x}",
-    "16. <!-- MATHBANK_PDF_PAGE:3 -->", "16. [[MBM_fake_0001]]"])
+    "16. <!-- QSMITH_PDF_PAGE:3 -->", "16. [[QSMITH_fake_0001]]"])
 def test_model_text_never_injects_assets_or_server_source_markers(text):
     with pytest.raises(ValueError):validate_pdf_page_fragments(packet(block(text)),info())
 
 
 def test_server_marker_cannot_be_hidden_across_two_blocks():
-    p=packet(block("16. <!-- MATH"),block("BANK_PDF_PAGE:3 -->",role="unknown",number=None))
+    p=packet(block("16. <!-- QSM"),block("ITH_PDF_PAGE:3 -->",role="unknown",number=None))
     with pytest.raises(ValueError):validate_pdf_page_fragments(p,info())
 
 

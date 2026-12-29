@@ -83,24 +83,26 @@
             // Initialize and persist state of skipTikz checkboxes in localStorage
             const contentSkipBox = document.getElementById('contentOcrSkipTikz');
             const answerSkipBox = document.getElementById('answerOcrSkipTikz');
+            const CONTENT_SKIP_TIKZ_KEY = 'qsmith_v4_content_ocr_skip_tikz';
+            const ANSWER_SKIP_TIKZ_KEY = 'qsmith_v4_answer_ocr_skip_tikz';
 
             if (contentSkipBox) {
-                const savedContentState = localStorage.getItem('contentOcrSkipTikz');
+                const savedContentState = localStorage.getItem(CONTENT_SKIP_TIKZ_KEY);
                 if (savedContentState !== null) {
                     contentSkipBox.checked = (savedContentState === 'true');
                 }
                 contentSkipBox.addEventListener('change', () => {
-                    localStorage.setItem('contentOcrSkipTikz', contentSkipBox.checked);
+                    localStorage.setItem(CONTENT_SKIP_TIKZ_KEY, contentSkipBox.checked);
                 });
             }
 
             if (answerSkipBox) {
-                const savedAnswerState = localStorage.getItem('answerOcrSkipTikz');
+                const savedAnswerState = localStorage.getItem(ANSWER_SKIP_TIKZ_KEY);
                 if (savedAnswerState !== null) {
                     answerSkipBox.checked = (savedAnswerState === 'true');
                 }
                 answerSkipBox.addEventListener('change', () => {
-                    localStorage.setItem('answerOcrSkipTikz', answerSkipBox.checked);
+                    localStorage.setItem(ANSWER_SKIP_TIKZ_KEY, answerSkipBox.checked);
                 });
             }
 

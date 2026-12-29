@@ -1,13 +1,15 @@
 # qsmith 包
 
-`qsmith/` 是后端领域能力的唯一实现目录；`main.py` 只保留 `uvicorn main:app` 兼容入口，不重新承载业务实现。
+`qsmith/` 是后端领域能力的唯一实现目录；`main.py` 只保留 `uvicorn main:app` 启动入口，不重新承载业务实现。
+
+当前应用版本为 `4.0.0`（`qsmith.__version__`），桌面宿主版本独立维护（当前 `1.0.0`）。产品标识统一使用 QSmith；改名前的旧数据库、旧备份、旧分享包、旧浏览器 localStorage 与旧环境变量不自动读取或迁移，详见 [contract.md](contract.md#命名与数据断代)。
 
 ## 职责
 
 - `paths.py`：项目根、数据库、上传、备份、资源和外置存储路径的唯一锚点。
 - `__init__.py`：仓库版本号和稳定常量；不导入重量级业务模块。
 - `app/`：应用装配与 Agent 路由；`app/routes/` 放 HTTP 端点。
-- `runtime/`：AI 等待策略、就绪诊断、Pandoc 生命周期、后台任务、更新源和 Windows 文件锁。
+- `runtime/`：AI 等待策略、就绪诊断、Pandoc 生命周期、后台任务、更新源、环境变量读取与 Windows 文件锁。
 - `storage/`：ORM、schema 迁移、完整备份、资产安全、题目图片引用和外置存储。
 - `curriculum/`：课程注册、教材目录、知识点路径和物理省份组校验。
 - `questions/`：题目领域模型、检索、关系、内容锁和 Agent 只读服务。
@@ -61,4 +63,3 @@ python -m scripts.governance.check readmes
 - 各包：`<包>/README.md` 与 `<包>/contract.md`
 - 导入方向、数据路径和测试隔离：`contract.md`
 - 根 `README.md`：项目介绍、最短启动和用户文档入口
-- `AGENTS.md`：跨模块边界与发布授权

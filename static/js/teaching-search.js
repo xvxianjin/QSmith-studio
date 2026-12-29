@@ -759,7 +759,7 @@
                     heading.appendChild(statusBadge('教学目标索引暂不可用', 'is-warning'));
                     banner.appendChild(heading);
                     banner.appendChild(create('p', '',
-                        '当前服务无法读取教学目标索引。请检查本地题库服务后重试。'));
+                        '当前服务无法读取教学目标索引。请检查本地服务后重试。'));
                 } else if (status === 'ready') {
                     const total = Number.isInteger(index.catalog_total) ? index.catalog_total : 0;
                     heading.appendChild(statusBadge('教学目标索引已就绪', 'is-success'));
@@ -846,7 +846,7 @@
                     } else if (indexStatus === 'unavailable') {
                         elements.results.appendChild(stateBlock(
                             '教学目标索引暂不可用',
-                            '请检查本地题库服务后重试；当前结果不能说明题库没有相关题。'
+                            '请检查本地服务后重试；当前结果不能说明题库没有相关题。'
                         ));
                     } else if (plan && plan.status === 'no_recognized_terms') {
                         elements.results.appendChild(stateBlock(
@@ -951,7 +951,7 @@
                     clearNode(elements.results);
                     elements.results.appendChild(stateBlock(
                         '检索暂时不可用',
-                        '请确认本地题库服务已就绪，然后重试。'
+                        '请确认本地服务已就绪，然后重试。'
                     ));
                     setStatus(error && error.name === 'AbortError'
                         ? '检索已取消。'
@@ -968,7 +968,7 @@
                     clearNode(elements.results);
                     elements.results.appendChild(stateBlock(
                         '检索失败',
-                        detail || '题库服务返回了错误，请稍后重试。'
+                        detail || '本地服务返回了错误，请稍后重试。'
                     ));
                     setStatus(detail || `检索失败（HTTP ${response.status}）。`, 'error');
                     return;
@@ -999,7 +999,7 @@
                     elements.results.appendChild(stateBlock(
                         '检索接口版本不兼容',
                         `${problem}。当前前端需要 course_id、teaching_index 与`
-                        + ' teaching_query_plan；请更新本地题库服务后重试。'
+                        + ' teaching_query_plan；请更新本地服务后重试。'
                     ));
                     hidePager();
                     setStatus('检索接口版本不兼容，未显示候选。', 'error');
@@ -1219,7 +1219,7 @@
                     difficulty: state.difficulty
                 }));
                 document.addEventListener('keydown', onKeydown);
-                document.addEventListener('mathbank:course-changed', onCourseChanged);
+                document.addEventListener('qsmith:course-changed', onCourseChanged);
                 updateCourseHint();
             }
 

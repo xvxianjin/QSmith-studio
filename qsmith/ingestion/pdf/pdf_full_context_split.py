@@ -35,7 +35,7 @@ _ENV = re.compile(r"\\(begin|end)\s*\{([^{}\n]+)\}")
 _ATOMIC = {"choices", "choices*", "tabular", "tabular*", "tabularx", "longtable", "tblr", "longtblr", "talltblr",
            "array", "cases", "matrix", "pmatrix", "bmatrix", "align", "align*", "aligned", "gather", "gather*",
            "equation", "equation*", "multline", "multline*", "tikzpicture", "enumerate", "itemize"}
-_LOCK = re.compile(r'<mathbank-math id="MBM_[A-Za-z0-9_-]+">([\s\S]*?)</mathbank-math>')
+_LOCK = re.compile(r'<qsmith-math id="QSMITH_[A-Za-z0-9_-]+">([\s\S]*?)</qsmith-math>')
 
 
 def _sha(value):

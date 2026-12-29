@@ -316,20 +316,20 @@
 
     function launcherLabel() {
         const platform = detectPlatform();
-        if (platform === 'windows') return '启动题库系统.bat';
-        if (platform === 'macos') return '启动题库系统.command';
-        return '启动题库系统脚本';
+        if (platform === 'windows') return '启动QSmith Studio.bat';
+        if (platform === 'macos') return '启动QSmith Studio.command';
+        return '启动QSmith Studio';
     }
 
     function shutdownConfirmMessage() {
         if (isDesktop()) {
-            return '确定要关闭 QSmith Studio 吗？关闭后将停止本地题库服务并退出应用；若有未保存内容或正在运行的任务，应用会在退出前提示确认。';
+            return '确定要关闭 QSmith Studio 吗？关闭后将停止本地服务并退出应用；若有未保存内容或正在运行的任务，应用会在退出前提示确认。';
         }
-        return `确定要关闭本地题库系统吗？关闭后网页端服务将停止运行，您需要重新双击运行工作区的「${launcherLabel()}」脚本才能再次使用。`;
+        return `确定要关闭 QSmith Studio 吗？关闭后网页端服务将停止运行，您需要重新双击运行工作区的「${launcherLabel()}」脚本才能再次使用。`;
     }
 
     function updateConfirmMessage(details) {
-        const base = '将下载并安装新版，完成后题库会自动重启并重新打开。题库数据、图片和设置不会被改动。';
+        const base = '将下载并安装新版，完成后 QSmith Studio 会自动重启并重新打开。题库数据、图片和设置不会被改动。';
         if (!details.length) return `${base}继续吗？`;
         return `${base}\n\n当前仍有未保存内容或正在进行的任务：\n- ${details.join('\n- ')}\n\n继续将放弃这些未保存内容，确定要更新吗？`;
     }

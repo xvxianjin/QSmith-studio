@@ -76,7 +76,7 @@ def isolated_app(tmp_path):
                 "*.db", "*.db-*", ".env", ".system_generated",
             ),
         )
-    assert not (tmp_path / "math_question_bank.db").exists()
+    assert not (tmp_path / "qsmith.db").exists()
     assert not (tmp_path / ".env").exists()
     environment = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
     environment.pop("PYTHONPATH", None)

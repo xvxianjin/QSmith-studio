@@ -777,9 +777,9 @@ def test_bottom_left_figure_layout_runs_across_state_and_both_previews():
     editor_preview_source = ocr_source[editor_preview_start:editor_preview_end]
 
     paper_source = _read(STATIC_JS_DIR / "paper.js")
-    paper_helper_start = paper_source.index("function shouldPreserveInlinePaperImages(raw)")
-    paper_helper_end = paper_source.index("// Init on DOMContentLoaded", paper_helper_start)
-    paper_helper_source = paper_source[paper_helper_start:paper_helper_end]
+    paper_toolbar_start = paper_source.index("function shouldPreserveInlinePaperImages(raw)")
+    paper_toolbar_end = paper_source.index("// Init on DOMContentLoaded", paper_toolbar_start)
+    paper_toolbar_source = paper_source[paper_toolbar_start:paper_toolbar_end]
 
     node = shutil.which("node")
     assert node, "Node.js is required for the frontend executable regression"
@@ -832,7 +832,7 @@ window.QSmithSafe = {
   escapeAttribute: value => value,
   sanitizeRichHtml: value => value
 };
-''' + paper_helper_source + r'''
+    ''' + paper_toolbar_source + r'''
 const source = '题干\n\n![](/static/uploads/bottom-left.png)';
 const rendered = formatQuestionContentHtml(source, 61, 'bottom_left', false, true, 'large');
 if (!rendered.includes('class="my-2 text-left"') ||
@@ -2750,7 +2750,7 @@ def test_paper_source_information_is_ellipsized_and_outside_the_printed_canvas()
 def test_custom_blueprint_editor_is_course_scoped_and_submits_validated_matrix():
     paper_source = _read(STATIC_JS_DIR / "paper.js")
     blueprint_source = _read(PROJECT_ROOT / "qsmith" / "papers" / "paper_blueprint.py")
-    assert 'qsmith.custom-paper-blueprints.v1.' in paper_source
+    assert 'qsmith_v4_custom_paper_blueprints_v1.' in paper_source
     assert 'data-blueprint-type=' in paper_source and 'data-blueprint-tier=' in paper_source
     assert 'window.savePaperBlueprintEditor' in paper_source
     assert "{blueprint: selectedBlueprint.blueprint}" in paper_source
@@ -2923,7 +2923,7 @@ def test_paper_missing_question_recovery_removes_only_confirmed_missing_items():
     assert node, "Node.js is required for the frontend executable regression"
     script = r'''
 const PAPER_STREAM_PAGE_SIZE = 15;
-const STORAGE_KEY_CART = 'mathbank_paper_cart';
+const STORAGE_KEY_CART = 'qsmith_v4_paper_cart';
 const saved = new Map();
 let streamRenders = 0;
 let canvasRenders = 0;
@@ -2980,7 +2980,7 @@ if (store.streamPagination.selected.page !== 1 ||
     store.cartQuestionLoad.failedIds[0] !== 5) {
   throw new Error(`recovery state was not reset: ${JSON.stringify(store)}`);
 }
-const persisted = JSON.parse(saved.get('mathbank_paper_cart'));
+const persisted = JSON.parse(saved.get('qsmith_v4_paper_cart'));
 if (persisted.length !== 10 || persisted.some(item => [11, 12, 13].includes(item.id))) {
   throw new Error(`recovered cart was not persisted: ${JSON.stringify(persisted)}`);
 }
@@ -3012,7 +3012,7 @@ def test_paper_reload_removes_only_fresh_missing_questions_without_confirmation(
     prelude = r'''
 const assert = require('node:assert/strict');
 const PAPER_STREAM_PAGE_SIZE = 15;
-const STORAGE_KEY_CART = 'mathbank_paper_cart';
+const STORAGE_KEY_CART = 'qsmith_v4_paper_cart';
 const saved = new Map();
 let confirmCalls = 0;
 let calls = [];
@@ -3355,4 +3355,3 @@ def test_workbench_tokens_and_command_palette_wiring():
     assert 'id="shellBreadcrumb"' in index_source
     assert index_source.index("/static/js/command-palette.js") > index_source.index("/static/js/workspace.js")
     assert "'command-palette.js'" in runtime_source
-

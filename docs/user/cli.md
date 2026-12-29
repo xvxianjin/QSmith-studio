@@ -13,7 +13,7 @@ python3 -m scripts.search_questions -q "导数"
 常用参数：
 
 - `-q`：关键词。
-- `-n`：返回数量。Markdown 默认 50；`-1` 显式返回全量，兼容旧用法。
+- `-n`：返回数量。Markdown 默认 50；`-1` 显式返回全量，保留原有调用方式。
 - `-a`：携带答案解析。
 - `-t`：按题型过滤。
 - `-d`：按难度过滤。
@@ -40,20 +40,21 @@ python3 -m scripts.search_questions --ids 123,456 --assets --format json
 
 `--profile teaching/evidence` 读取完整题干、评析和按需依据；`--assets` 返回图片用途、状态和可读路径。查询全程使用只读快照，不修改题库，也不自动调用模型。服务运行时也可以调用只读 `/api/agent/` HTTP 接口。
 
-完整说明见 [Agent 只读取题指南](../AI_DATABASE_GUIDE.md)，文档入口见[用户文档总览](index.md)。
+完整说明见 [Agent 只读取题指南](agent-read-api.md)，文档入口见[用户文档总览](index.md)。
 
 ## 数据清洗与构建
 
-- 填空题下划线全量升级：`python3 -m scripts.migrate_fillin`。把旧下划线规范化为 `\fillin` 宏。
+- 填空题下划线全量升级：`python3 -m scripts.migrate_fillin`。把既有下划线规范化为 `\fillin` 宏。
 - 选择题题干空括号净化：`python3 -m scripts.migrate_choice_parentheses`。抹除题干末尾空括号，避免和 `\paren` 重叠。
 - 构建跨平台 Release：`python3 -m scripts.build_release`。只能在源码仓库用，运行前先确认 `qsmith/__init__.py` 的版本号；便携包不带这个脚本。构建器会校验固定 SHA-256 的官方运行时、Release 白名单、运行时布局和源码 smoke，生成包内 `RELEASE-MANIFEST.json` 和包外 `.zip.sha256`。
 - Windows 桌面宿主构建（仅源码仓库内部工具，便携包不带）：`python scripts/build_desktop_host.py --check` 校验配置、编译器、WebView2 SDK 缓存与产物；`python scripts/build_desktop_host.py --dev` 构建开发版到 `dist/desktop-host-dev/`，`--dev --force` 强制重建，`--clean` 清理缓存和输出。首次需要网络下载并校验固定版本的 WebView2 SDK，缓存位于 `.build_cache/desktop/`。发布构建由 `python3 -m scripts.build_release` 自动调用 `ensure_host_for_release` 复用校验通过的缓存。只有修改 `desktop/` 源码、宿主资源、`desktop/build-config.json`、WebView2 配置或 IPC 协议时才需要重建宿主。
+- 离线教学标注批处理（正式公开 CLI）：`python3 -m scripts.annotation_batches --help`。支持导出待标注题、校验提案、绑定复核与应用；写入命令需显式 `--write`，运行前关闭服务并由命令创建和校验完整备份，详见 `qsmith/questions/README.md`。
 
 ## Windows 桌面应用与日志
 
-- Windows 正式便携包优先双击 `QSmith Studio.exe`；需要系统已安装 WebView2 Runtime，缺失时按提示安装或回退 `启动题库系统.bat` 的浏览器模式。`启动题库系统.bat` 仍用于浏览器、诊断、快捷方式重建和兼容回退，也可在浏览器模式下检查更新和一键更新。
+- Windows 正式便携包优先双击 `QSmith Studio.exe`；需要系统已安装 WebView2 Runtime，缺失时按提示安装或回退 `启动QSmith Studio.bat` 的浏览器模式。`启动QSmith Studio.bat` 仍用于浏览器、诊断、快捷方式重建和故障回退，也可在浏览器模式下检查更新和 4.x 版本间的一键更新；从 3.x 升级到 4.0.0 须按新目录安装流程操作，旧版一键更新会被更新器拒绝且不修改旧目录。
 - 排查问题时查看 `.system_generated/desktop-host.log`（桌面宿主）、`.system_generated/desktop.log`（边车）、`.system_generated/server.log`（题库服务）和 `.system_generated/updates/update.log`（更新）。日志和协议不记录 Token、密钥或题文；反馈问题时不要附带 `.env`、真实题库、上传图片或含敏感信息的日志。
-- 一键更新的事务状态保存在 `.system_generated/updates/state.json`，旧程序文件备份在 `.system_generated/updates/backups/`；更新失败会自动回滚，中断后下次启动会先恢复旧版本，恢复失败须按[覆盖升级说明.txt](../../覆盖升级说明.txt)处理。完整备份不包含 `.system_generated/webview2/` 桌面用户数据、浏览器草稿或本地 Token，这些需单独保留。
+- 一键更新的事务状态保存在 `.system_generated/updates/state.json`，旧程序文件备份在 `.system_generated/updates/backups/`；更新失败会自动回滚，中断后下次启动会先恢复旧版本，恢复失败须按[QSmith Studio 覆盖升级说明.txt](../../QSmith%20Studio%20覆盖升级说明.txt)处理。完整备份不包含 `.system_generated/webview2/` 桌面用户数据、浏览器草稿或本地 Token，这些需单独保留。
 
 ## 完整备份与恢复
 
@@ -65,15 +66,15 @@ python3 -m scripts.backup
 python3 -m scripts.backup --allow-missing-images
 
 # 只校验备份完整性，不改动当前数据
-python3 -m scripts.restore data_backup/snapshots/mathbank-backup-时间戳.zip
+python3 -m scripts.restore data_backup/snapshots/qsmith-backup-时间戳.zip
 
 # 实际恢复（替换当前数据）：必须先完全关闭题库服务
-python3 -m scripts.restore data_backup/snapshots/mathbank-backup-时间戳.zip --apply --yes
+python3 -m scripts.restore data_backup/snapshots/qsmith-backup-时间戳.zip --apply --yes
 ```
 
 完整备份附带逐文件 SHA-256 清单，不包含 `.env`、本地 Token 或 API 密钥。服务和恢复工具共用跨平台运行锁；服务没有完全关闭时，恢复会拒绝执行。
 
-`questions_backup.json` 只用于兼容检索和同步，不能代替完整备份。升级和回退的整体顺序见[升级、备份与回退](upgrade.md)。
+`questions_backup.json` 只用于检索和同步，不能代替完整备份。升级和回退的整体顺序见[升级、备份与回退](upgrade.md)。
 
 ## 题库分享与批量导入
 

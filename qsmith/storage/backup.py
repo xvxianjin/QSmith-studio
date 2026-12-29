@@ -496,7 +496,7 @@ def _prune_backups(output_dir: Path, retention: int | None) -> None:
     if retention is None or retention <= 0:
         return
     backups = sorted(
-        output_dir.glob("mathbank-backup-*.zip"),
+        output_dir.glob("qsmith-backup-*.zip"),
         key=lambda path: path.stat().st_mtime,
         reverse=True,
     )
@@ -530,9 +530,9 @@ def create_full_backup(
 
     now = dt.datetime.now(dt.timezone.utc)
     timestamp = now.strftime("%Y%m%dT%H%M%S%fZ")
-    output_path = output_dir / f"mathbank-backup-{timestamp}.zip"
+    output_path = output_dir / f"qsmith-backup-{timestamp}.zip"
 
-    with tempfile.TemporaryDirectory(prefix=".mathbank-backup-", dir=output_dir,
+    with tempfile.TemporaryDirectory(prefix=".qsmith-backup-", dir=output_dir,
                                      ignore_cleanup_errors=True) as temp:
         payload_dir = Path(temp) / "payload"
         payload_dir.mkdir()
@@ -563,7 +563,7 @@ def create_full_backup(
             (payload_dir / name).write_bytes(data)
 
         manifest = {
-            "format": "mathbank-full-backup",
+            "format": "qsmith-full-backup",
             "format_version": BACKUP_FORMAT_VERSION,
             "app_version": __version__,
             "created_at": now.isoformat().replace("+00:00", "Z"),
@@ -605,7 +605,7 @@ def create_full_backup_if_due(
     with _automatic_backup_lock:
         output_dir.mkdir(parents=True, exist_ok=True)
         existing = []
-        for path in output_dir.glob("mathbank-backup-*.zip"):
+        for path in output_dir.glob("qsmith-backup-*.zip"):
             try:
                 existing.append((path.stat().st_mtime, path))
             except OSError:
@@ -728,7 +728,7 @@ def _validated_manifest(
         raise RuntimeError("备份 manifest.json 无效") from exc
     if not isinstance(manifest, dict):
         raise RuntimeError("备份清单必须是 JSON 对象")
-    if manifest.get("format") != "mathbank-full-backup":
+    if manifest.get("format") != "qsmith-full-backup":
         raise RuntimeError("不是 QSmith 完整备份")
     format_version = manifest.get("format_version")
     if (
@@ -902,7 +902,7 @@ def verify_full_backup(archive_path: Path) -> dict[str, Any]:
                 raise RuntimeError("备份资料来源声明格式无效") from exc
 
         database_name = f"database/{DATABASE_FILE.name}"
-        with tempfile.TemporaryDirectory(prefix="mathbank-verify-", ignore_cleanup_errors=True) as temp:
+        with tempfile.TemporaryDirectory(prefix="qsmith-verify-", ignore_cleanup_errors=True) as temp:
             database_copy = Path(temp) / DATABASE_FILE.name
             with archive.open(file_infos[database_name], "r") as source, database_copy.open(
                 "xb"
@@ -1170,8 +1170,8 @@ def _create_raw_recovery_archive(
     output_dir.mkdir(parents=True, exist_ok=True)
     output_dir.chmod(0o700)
     timestamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
-    output_path = output_dir / f"mathbank-raw-pre-restore-{timestamp}.zip"
-    with tempfile.TemporaryDirectory(prefix=".mathbank-raw-", dir=output_dir,
+    output_path = output_dir / f"qsmith-raw-pre-restore-{timestamp}.zip"
+    with tempfile.TemporaryDirectory(prefix=".qsmith-raw-", dir=output_dir,
                                      ignore_cleanup_errors=True) as temp:
         payload = Path(temp) / "payload"
         payload.mkdir()
@@ -1192,7 +1192,7 @@ def _create_raw_recovery_archive(
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(metadata_path, target)
         recovery_manifest = {
-            "format": "mathbank-raw-pre-restore",
+            "format": "qsmith-raw-pre-restore",
             "created_at": dt.datetime.now(dt.timezone.utc)
             .isoformat()
             .replace("+00:00", "Z"),
@@ -1318,7 +1318,7 @@ def _restore_full_backup_unlocked(
                 "[Restore Warning] 已创建标准安全备份，但候选原始恢复包清理失败 "
                 f"(type={type(cleanup_error).__name__}): {raw_candidate}"
             )
-    with tempfile.TemporaryDirectory(prefix=".mathbank-restore-", dir=database_path.parent,
+    with tempfile.TemporaryDirectory(prefix=".qsmith-restore-", dir=database_path.parent,
                                      ignore_cleanup_errors=True) as temp:
         extracted = Path(temp) / "extracted"
         restore_names = set(manifest["files"])

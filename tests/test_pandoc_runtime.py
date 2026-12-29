@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from qsmith.runtime import runtime_components
+from qsmith.runtime import pandoc_runtime
 from qsmith.runtime.processing_timeouts import (
     RUNTIME_DOWNLOAD_TIMEOUT_SECONDS, RUNTIME_PROBE_TIMEOUT_SECONDS, WORD_CONVERSION_TIMEOUT_SECONDS,
 )
@@ -25,7 +25,7 @@ def _pandoc_archive(binary_name: str = "pandoc") -> bytes:
 
 
 def test_source_order_prefers_official_then_sourceforge():
-    sources = runtime_components._source_urls("pandoc-test.zip")
+    sources = pandoc_runtime._source_urls("pandoc-test.zip")
     assert [item[0] for item in sources] == ["official", "sourceforge"]
     assert sources[0][1].startswith("https://github.com/jgm/pandoc/releases/download/")
     assert sources[1][1].startswith("https://sourceforge.net/projects/pandoc.mirror/")
@@ -37,8 +37,8 @@ def test_safe_members_rejects_path_traversal():
         archive.writestr("../pandoc", b"unsafe")
     payload.seek(0)
     with zipfile.ZipFile(payload) as archive:
-        with pytest.raises(runtime_components.PandocInstallError, match="不安全路径"):
-            runtime_components._safe_members(archive)
+        with pytest.raises(pandoc_runtime.PandocInstallError, match="不安全路径"):
+            pandoc_runtime._safe_members(archive)
 
 
 def test_safe_members_omits_optional_official_macos_symlinks():
@@ -52,7 +52,7 @@ def test_safe_members_omits_optional_official_macos_symlinks():
     payload.seek(0)
 
     with zipfile.ZipFile(payload) as archive:
-        safe = runtime_components._safe_members(archive)
+        safe = pandoc_runtime._safe_members(archive)
 
     assert [member.filename for member in safe] == ["pandoc/bin/pandoc"]
 
@@ -60,10 +60,10 @@ def test_safe_members_omits_optional_official_macos_symlinks():
 def test_find_usable_pandoc_honors_explicit_path(monkeypatch, tmp_path):
     binary = tmp_path / "pandoc"
     binary.write_bytes(b"pandoc")
-    monkeypatch.setenv("MATHBANK_PANDOC_PATH", str(binary))
-    monkeypatch.setattr(runtime_components, "_probe_pandoc", lambda path: "pandoc 3.test" if path == binary else None)
+    monkeypatch.setenv("QSMITH_PANDOC_PATH", str(binary))
+    monkeypatch.setattr(pandoc_runtime, "_probe_pandoc", lambda path: "pandoc 3.test" if path == binary else None)
 
-    resolved = runtime_components.find_usable_pandoc()
+    resolved = pandoc_runtime.find_usable_pandoc()
 
     assert resolved is not None
     assert resolved[0] == binary.resolve()
@@ -104,10 +104,10 @@ def test_download_resumes_after_incomplete_connection(monkeypatch, tmp_path):
         requests.append((request.headers, timeout))
         return next(responses)
 
-    monkeypatch.setattr(runtime_components.urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(pandoc_runtime.urllib.request, "urlopen", fake_urlopen)
     destination = tmp_path / "pandoc.zip"
 
-    runtime_components._download(
+    pandoc_runtime._download(
         "https://example.invalid/pandoc.zip",
         destination,
         expected_size=6,
@@ -134,13 +134,13 @@ def test_install_falls_back_to_sourceforge_and_keeps_verified_component(monkeypa
     }
     calls = []
 
-    monkeypatch.setattr(runtime_components, "PANDOC_RUNTIME_DIR", runtime_root)
-    monkeypatch.setattr(runtime_components, "PANDOC_DOWNLOAD_DIR", download_root)
-    monkeypatch.setattr(runtime_components, "PANDOC_INSTALL_LOG", install_log)
-    monkeypatch.setattr(runtime_components, "PANDOC_VERSION", "test-version")
-    monkeypatch.setattr(runtime_components, "_asset_for_current_platform", lambda: ("macos-arm64", asset))
+    monkeypatch.setattr(pandoc_runtime, "PANDOC_RUNTIME_DIR", runtime_root)
+    monkeypatch.setattr(pandoc_runtime, "PANDOC_DOWNLOAD_DIR", download_root)
+    monkeypatch.setattr(pandoc_runtime, "PANDOC_INSTALL_LOG", install_log)
+    monkeypatch.setattr(pandoc_runtime, "PANDOC_VERSION", "test-version")
+    monkeypatch.setattr(pandoc_runtime, "_asset_for_current_platform", lambda: ("macos-arm64", asset))
     monkeypatch.setattr(
-        runtime_components,
+        pandoc_runtime,
         "_source_urls",
         lambda _filename: (("official", "https://official.invalid/pandoc.zip"), ("sourceforge", "https://mirror.invalid/pandoc.zip")),
     )
@@ -152,12 +152,12 @@ def test_install_falls_back_to_sourceforge_and_keeps_verified_component(monkeypa
         destination.write_bytes(payload)
         progress(88)
 
-    monkeypatch.setattr(runtime_components, "_download", fake_download)
-    monkeypatch.setattr(runtime_components, "_smoke_pandoc", lambda _binary, **_kwargs: None)
-    monkeypatch.setattr(runtime_components, "_probe_pandoc", lambda _binary, **_kwargs: "pandoc test")
+    monkeypatch.setattr(pandoc_runtime, "_download", fake_download)
+    monkeypatch.setattr(pandoc_runtime, "_smoke_pandoc", lambda _binary, **_kwargs: None)
+    monkeypatch.setattr(pandoc_runtime, "_probe_pandoc", lambda _binary, **_kwargs: "pandoc test")
     states = []
 
-    binary = runtime_components._install_pandoc(
+    binary = pandoc_runtime._install_pandoc(
         lambda progress, stage, source: states.append((progress, stage, source))
     )
 
@@ -181,19 +181,19 @@ def test_install_rejects_wrong_sha256(monkeypatch, tmp_path):
         "size": len(payload),
         "binary": "pandoc",
     }
-    monkeypatch.setattr(runtime_components, "PANDOC_RUNTIME_DIR", runtime_root)
-    monkeypatch.setattr(runtime_components, "PANDOC_DOWNLOAD_DIR", runtime_root / "downloads")
-    monkeypatch.setattr(runtime_components, "PANDOC_INSTALL_LOG", runtime_root / "install.log")
-    monkeypatch.setattr(runtime_components, "_asset_for_current_platform", lambda: ("macos-arm64", asset))
-    monkeypatch.setattr(runtime_components, "_source_urls", lambda _filename: (("official", "https://official.invalid/pandoc.zip"),))
+    monkeypatch.setattr(pandoc_runtime, "PANDOC_RUNTIME_DIR", runtime_root)
+    monkeypatch.setattr(pandoc_runtime, "PANDOC_DOWNLOAD_DIR", runtime_root / "downloads")
+    monkeypatch.setattr(pandoc_runtime, "PANDOC_INSTALL_LOG", runtime_root / "install.log")
+    monkeypatch.setattr(pandoc_runtime, "_asset_for_current_platform", lambda: ("macos-arm64", asset))
+    monkeypatch.setattr(pandoc_runtime, "_source_urls", lambda _filename: (("official", "https://official.invalid/pandoc.zip"),))
     monkeypatch.setattr(
-        runtime_components,
+        pandoc_runtime,
         "_download",
         lambda _url, destination, **_kwargs: destination.write_bytes(payload),
     )
 
-    with pytest.raises(runtime_components.PandocInstallError, match="SHA-256 校验失败"):
-        runtime_components._install_pandoc(lambda *_args: None)
+    with pytest.raises(pandoc_runtime.PandocInstallError, match="SHA-256 校验失败"):
+        pandoc_runtime._install_pandoc(lambda *_args: None)
 
     assert not list(runtime_root.rglob("*.partial"))
 
@@ -204,45 +204,45 @@ def isolated_installer(monkeypatch, tmp_path):
     payload = _pandoc_archive()
     asset = {"filename": "pandoc-test.zip", "sha256": hashlib.sha256(payload).hexdigest(),
              "size": len(payload), "binary": "pandoc"}
-    monkeypatch.setattr(runtime_components, "PANDOC_RUNTIME_DIR", root)
-    monkeypatch.setattr(runtime_components, "PANDOC_DOWNLOAD_DIR", root / "downloads")
-    monkeypatch.setattr(runtime_components, "PANDOC_INSTALL_LOG", root / "install.log")
-    monkeypatch.setattr(runtime_components, "_asset_for_current_platform", lambda: ("test-platform", asset))
-    monkeypatch.setattr(runtime_components, "_source_urls", lambda _: (("official", "https://example.invalid"),))
-    monkeypatch.setattr(runtime_components, "_download", lambda _url, dest, **_kw: dest.write_bytes(payload))
-    monkeypatch.setattr(runtime_components, "_smoke_pandoc", lambda _binary, **_kw: None)
-    monkeypatch.setattr(runtime_components, "_probe_pandoc", lambda _binary, **_kw: "pandoc test")
+    monkeypatch.setattr(pandoc_runtime, "PANDOC_RUNTIME_DIR", root)
+    monkeypatch.setattr(pandoc_runtime, "PANDOC_DOWNLOAD_DIR", root / "downloads")
+    monkeypatch.setattr(pandoc_runtime, "PANDOC_INSTALL_LOG", root / "install.log")
+    monkeypatch.setattr(pandoc_runtime, "_asset_for_current_platform", lambda: ("test-platform", asset))
+    monkeypatch.setattr(pandoc_runtime, "_source_urls", lambda _: (("official", "https://example.invalid"),))
+    monkeypatch.setattr(pandoc_runtime, "_download", lambda _url, dest, **_kw: dest.write_bytes(payload))
+    monkeypatch.setattr(pandoc_runtime, "_smoke_pandoc", lambda _binary, **_kw: None)
+    monkeypatch.setattr(pandoc_runtime, "_probe_pandoc", lambda _binary, **_kw: "pandoc test")
     return root, asset, payload
 
 
 def test_validation_failure_retains_verified_archive_for_offline_retry(isolated_installer, monkeypatch):
     root, asset, payload = isolated_installer
     def fail_smoke(_binary, **_kwargs):
-        raise runtime_components.PandocInstallError("Word verification failed")
-    monkeypatch.setattr(runtime_components, "_smoke_pandoc", fail_smoke)
-    with pytest.raises(runtime_components.PandocInstallError, match="Word verification"):
-        runtime_components._install_pandoc(lambda *_: None)
+        raise pandoc_runtime.PandocInstallError("Word verification failed")
+    monkeypatch.setattr(pandoc_runtime, "_smoke_pandoc", fail_smoke)
+    with pytest.raises(pandoc_runtime.PandocInstallError, match="Word verification"):
+        pandoc_runtime._install_pandoc(lambda *_: None)
     assert (root / "downloads" / asset["filename"]).read_bytes() == payload
-    assert not (root / runtime_components.PANDOC_VERSION / "test-platform").exists()
+    assert not (root / pandoc_runtime.PANDOC_VERSION / "test-platform").exists()
     def no_network(*_args, **_kwargs):
         pytest.fail("A verified cached archive must work without network access")
-    monkeypatch.setattr(runtime_components, "_download", no_network)
-    monkeypatch.setattr(runtime_components, "_smoke_pandoc", lambda _binary, **_kwargs: None)
-    binary = runtime_components._install_pandoc(lambda *_: None)
+    monkeypatch.setattr(pandoc_runtime, "_download", no_network)
+    monkeypatch.setattr(pandoc_runtime, "_smoke_pandoc", lambda _binary, **_kwargs: None)
+    binary = pandoc_runtime._install_pandoc(lambda *_: None)
     assert binary.read_bytes() == b"fake-pandoc"
 
 
 @pytest.mark.parametrize("corruption", ["size", "hash"])
 def test_cached_archive_is_reverified_before_reuse(isolated_installer, monkeypatch, corruption):
     root, asset, payload = isolated_installer
-    cache = runtime_components._verified_archive(asset, lambda *_: None)
+    cache = pandoc_runtime._verified_archive(asset, lambda *_: None)
     cache.write_bytes(b"x" if corruption == "size" else b"x" * len(payload))
     downloads = []
     def download(_url, dest, **_kwargs):
         downloads.append(dest)
         dest.write_bytes(payload)
-    monkeypatch.setattr(runtime_components, "_download", download)
-    binary = runtime_components._install_pandoc(lambda *_: None)
+    monkeypatch.setattr(pandoc_runtime, "_download", download)
+    binary = pandoc_runtime._install_pandoc(lambda *_: None)
     assert len(downloads) == 1
     assert cache.read_bytes() == payload
     assert binary.read_bytes() == b"fake-pandoc"
@@ -250,13 +250,13 @@ def test_cached_archive_is_reverified_before_reuse(isolated_installer, monkeypat
 
 def test_cleanup_failure_does_not_reverse_success(isolated_installer, monkeypatch):
     root, _, _ = isolated_installer
-    real_rmtree = runtime_components.shutil.rmtree
+    real_rmtree = pandoc_runtime.shutil.rmtree
     def locked_staging(path, *args, **kwargs):
         if str(path).endswith(".staging"):
             raise PermissionError("simulated Windows sharing violation")
         return real_rmtree(path, *args, **kwargs)
-    monkeypatch.setattr(runtime_components.shutil, "rmtree", locked_staging)
-    manager = runtime_components.PandocInstallManager()
+    monkeypatch.setattr(pandoc_runtime.shutil, "rmtree", locked_staging)
+    manager = pandoc_runtime.PandocInstallManager()
     manager._state.update(task_id="test", status="queued")
     try:
         manager._run("test")
@@ -272,16 +272,16 @@ def test_cleanup_failure_does_not_reverse_success(isolated_installer, monkeypatc
 def test_unwritable_log_cannot_change_terminal_state(isolated_installer, monkeypatch, fail_install):
     real_open = Path.open
     def open_except_log(path, *args, **kwargs):
-        if path == runtime_components.PANDOC_INSTALL_LOG:
+        if path == pandoc_runtime.PANDOC_INSTALL_LOG:
             raise PermissionError("log unavailable")
         return real_open(path, *args, **kwargs)
     monkeypatch.setattr(Path, "open", open_except_log)
     if fail_install:
         def fail_smoke(_binary, *, progress):
             progress(96, "checking_word", None)
-            raise runtime_components.PandocInstallError("specific conversion error")
-        monkeypatch.setattr(runtime_components, "_smoke_pandoc", fail_smoke)
-    manager = runtime_components.PandocInstallManager()
+            raise pandoc_runtime.PandocInstallError("specific conversion error")
+        monkeypatch.setattr(pandoc_runtime, "_smoke_pandoc", fail_smoke)
+    manager = pandoc_runtime.PandocInstallManager()
     manager._state.update(task_id="test", status="queued")
     try:
         manager._run("test")
@@ -298,7 +298,7 @@ def test_unwritable_log_cannot_change_terminal_state(isolated_installer, monkeyp
 @pytest.mark.parametrize("failure", ["publish", "final_probe"])
 def test_failed_publish_or_final_probe_restores_previous_component(isolated_installer, monkeypatch, failure):
     root, asset, _ = isolated_installer
-    final = root / runtime_components.PANDOC_VERSION / "test-platform"
+    final = root / pandoc_runtime.PANDOC_VERSION / "test-platform"
     final.mkdir(parents=True)
     (final / "pandoc").write_bytes(b"previous component")
     real_replace = os.replace
@@ -308,12 +308,12 @@ def test_failed_publish_or_final_probe_restores_previous_component(isolated_inst
         return real_replace(source, destination)
     def probe(path, **_kwargs):
         if failure == "final_probe" and path.parent == final:
-            raise runtime_components.PandocInstallError("final probe failed")
+            raise pandoc_runtime.PandocInstallError("final probe failed")
         return "pandoc test"
-    monkeypatch.setattr(runtime_components.os, "replace", replace)
-    monkeypatch.setattr(runtime_components, "_probe_pandoc", probe)
-    with pytest.raises((PermissionError, runtime_components.PandocInstallError)):
-        runtime_components._install_pandoc(lambda *_: None)
+    monkeypatch.setattr(pandoc_runtime.os, "replace", replace)
+    monkeypatch.setattr(pandoc_runtime, "_probe_pandoc", probe)
+    with pytest.raises((PermissionError, pandoc_runtime.PandocInstallError)):
+        pandoc_runtime._install_pandoc(lambda *_: None)
     assert (final / "pandoc").read_bytes() == b"previous component"
     assert (root / "downloads" / asset["filename"]).is_file()
     assert not list(final.parent.glob("*.backup"))
@@ -321,7 +321,7 @@ def test_failed_publish_or_final_probe_restores_previous_component(isolated_inst
 
 def test_failed_rollback_preserves_previous_component_backup(isolated_installer, monkeypatch):
     root, _, _ = isolated_installer
-    final = root / runtime_components.PANDOC_VERSION / "test-platform"
+    final = root / pandoc_runtime.PANDOC_VERSION / "test-platform"
     final.mkdir(parents=True)
     (final / "pandoc").write_bytes(b"previous component")
     real_replace = os.replace
@@ -329,16 +329,16 @@ def test_failed_rollback_preserves_previous_component_backup(isolated_installer,
         if destination == final:
             raise PermissionError("destination locked during publish and rollback")
         return real_replace(source, destination)
-    monkeypatch.setattr(runtime_components.os, "replace", replace)
-    with pytest.raises(runtime_components.PandocInstallError, match="恢复旧组件失败"):
-        runtime_components._install_pandoc(lambda *_: None)
+    monkeypatch.setattr(pandoc_runtime.os, "replace", replace)
+    with pytest.raises(pandoc_runtime.PandocInstallError, match="恢复旧组件失败"):
+        pandoc_runtime._install_pandoc(lambda *_: None)
     backups = list(final.parent.glob("*.backup"))
     assert len(backups) == 1
     assert (backups[0] / "pandoc").read_bytes() == b"previous component"
 
 
 def test_manager_does_not_report_ready_or_start_another_task_during_finalization(monkeypatch):
-    manager = runtime_components.PandocInstallManager()
+    manager = pandoc_runtime.PandocInstallManager()
     manager._state.update(task_id="test", status="queued")
     def install(progress):
         progress(100, "ready", None)
@@ -346,11 +346,11 @@ def test_manager_does_not_report_ready_or_start_another_task_during_finalization
         assert manager.snapshot()["progress"] == 99
         assert manager.ensure()["task_id"] == "test"
         return Path("/test/pandoc")
-    monkeypatch.setattr(runtime_components, "_install_pandoc", install)
-    monkeypatch.setattr(runtime_components, "_append_install_log", lambda _: None)
+    monkeypatch.setattr(pandoc_runtime, "_install_pandoc", install)
+    monkeypatch.setattr(pandoc_runtime, "_append_install_log", lambda _: None)
     def must_not_probe():
         pytest.fail("Active installation must be joined before probing the published directory")
-    monkeypatch.setattr(runtime_components, "pandoc_status", must_not_probe)
+    monkeypatch.setattr(pandoc_runtime, "pandoc_status", must_not_probe)
     try:
         manager._run("test")
         assert manager.snapshot()["status"] == "completed"
@@ -369,20 +369,20 @@ def test_strict_probe_preserves_startup_diagnostics(monkeypatch, tmp_path, failu
         if failure == "timeout":
             raise subprocess.TimeoutExpired([str(binary)], RUNTIME_PROBE_TIMEOUT_SECONDS, output=b"startup stalled")
         return subprocess.CompletedProcess([], 23, stdout=b"runtime missing")
-    monkeypatch.setattr(runtime_components.subprocess, "run", run)
-    assert runtime_components._probe_pandoc(binary) is None
+    monkeypatch.setattr(pandoc_runtime.subprocess, "run", run)
+    assert pandoc_runtime._probe_pandoc(binary) is None
     expected = {"exit": "23.*runtime missing", "permission": "access denied", "timeout": "startup stalled"}
-    with pytest.raises(runtime_components.PandocInstallError, match=expected[failure]):
-        runtime_components._probe_pandoc(binary, strict=True)
+    with pytest.raises(pandoc_runtime.PandocInstallError, match=expected[failure]):
+        pandoc_runtime._probe_pandoc(binary, strict=True)
 
 
 @pytest.mark.parametrize("failure", ["exit", "timeout", "missing_omml", "cleanup"])
 def test_word_smoke_reports_conversion_errors_and_tolerates_cleanup(monkeypatch, tmp_path, failure):
-    monkeypatch.setattr(runtime_components, "_probe_pandoc", lambda _binary, **_kwargs: "pandoc test")
+    monkeypatch.setattr(pandoc_runtime, "_probe_pandoc", lambda _binary, **_kwargs: "pandoc test")
     temp = tmp_path / "smoke"
     temp.mkdir()
-    monkeypatch.setattr(runtime_components.tempfile, "mkdtemp", lambda **_kwargs: str(temp))
-    monkeypatch.setattr(runtime_components, "_append_install_log", lambda _: None)
+    monkeypatch.setattr(pandoc_runtime.tempfile, "mkdtemp", lambda **_kwargs: str(temp))
+    monkeypatch.setattr(pandoc_runtime, "_append_install_log", lambda _: None)
     def run(args, **_kwargs):
         assert _kwargs["timeout"] == WORD_CONVERSION_TIMEOUT_SECONDS
         if failure == "exit":
@@ -392,16 +392,16 @@ def test_word_smoke_reports_conversion_errors_and_tolerates_cleanup(monkeypatch,
         with zipfile.ZipFile(args[-1], "w") as docx:
             docx.writestr("word/document.xml", b"<oMath/>" if failure == "cleanup" else b"<document/>")
         return subprocess.CompletedProcess(args, 0, stdout=b"", stderr=b"")
-    monkeypatch.setattr(runtime_components.subprocess, "run", run)
+    monkeypatch.setattr(pandoc_runtime.subprocess, "run", run)
     if failure == "cleanup":
         def locked(*_args, **_kwargs):
             raise PermissionError("locked validation document")
-        monkeypatch.setattr(runtime_components.shutil, "rmtree", locked)
-        runtime_components._smoke_pandoc(Path("/test/pandoc"))
+        monkeypatch.setattr(pandoc_runtime.shutil, "rmtree", locked)
+        pandoc_runtime._smoke_pandoc(Path("/test/pandoc"))
     else:
         expected = {"exit": "42.*cannot write docx", "timeout": "conversion stalled", "missing_omml": "未生成 Word 可编辑公式"}
-        with pytest.raises(runtime_components.PandocInstallError, match=expected[failure]):
-            runtime_components._smoke_pandoc(Path("/test/pandoc"))
+        with pytest.raises(pandoc_runtime.PandocInstallError, match=expected[failure]):
+            pandoc_runtime._smoke_pandoc(Path("/test/pandoc"))
         assert not temp.exists()
 
 
@@ -410,19 +410,19 @@ def test_word_smoke_reports_conversion_errors_and_tolerates_cleanup(monkeypatch,
     reason="Opt-in real platform download and OMML smoke",
 )
 def test_native_pandoc_install_in_unicode_path(monkeypatch, tmp_path):
-    assert runtime_components._platform_key() is not None, "Native test needs Windows x64 or macOS"
+    assert pandoc_runtime._platform_key() is not None, "Native test needs Windows x64 or macOS"
     root = tmp_path / "中文 空格" / "pandoc"
-    monkeypatch.setattr(runtime_components, "PANDOC_RUNTIME_DIR", root)
-    monkeypatch.setattr(runtime_components, "PANDOC_DOWNLOAD_DIR", root / "downloads")
-    monkeypatch.setattr(runtime_components, "PANDOC_INSTALL_LOG", root / "install.log")
+    monkeypatch.setattr(pandoc_runtime, "PANDOC_RUNTIME_DIR", root)
+    monkeypatch.setattr(pandoc_runtime, "PANDOC_DOWNLOAD_DIR", root / "downloads")
+    monkeypatch.setattr(pandoc_runtime, "PANDOC_INSTALL_LOG", root / "install.log")
     stages = []
-    binary = runtime_components._install_pandoc(lambda _value, stage, _source: stages.append(stage))
-    assert runtime_components._managed_binary() == binary
-    assert runtime_components.PANDOC_VERSION in runtime_components._probe_pandoc(binary, strict=True)
-    runtime_components._smoke_pandoc(binary)
+    binary = pandoc_runtime._install_pandoc(lambda _value, stage, _source: stages.append(stage))
+    assert pandoc_runtime._managed_binary() == binary
+    assert pandoc_runtime.PANDOC_VERSION in pandoc_runtime._probe_pandoc(binary, strict=True)
+    pandoc_runtime._smoke_pandoc(binary)
     assert {"extracting", "checking_binary", "checking_word", "installing", "checking_install", "ready"} <= set(stages)
     def no_network(*_args, **_kwargs):
         pytest.fail("Reinstallation must reuse the verified archive")
-    monkeypatch.setattr(runtime_components, "_download", no_network)
-    assert runtime_components._install_pandoc(lambda *_: None) == binary
-    runtime_components._smoke_pandoc(binary)
+    monkeypatch.setattr(pandoc_runtime, "_download", no_network)
+    assert pandoc_runtime._install_pandoc(lambda *_: None) == binary
+    pandoc_runtime._smoke_pandoc(binary)

@@ -67,9 +67,9 @@
         document.body.dataset.workspace = workspaceId;
         window.QSmithState?.update('workspace', {id: workspaceId, name: workspaceName});
         try {
-            localStorage.setItem('qsmith_active_workspace', workspaceId);
+            localStorage.setItem('qsmith_v4_active_workspace', workspaceId);
             if (window.__serverInstanceId) {
-                localStorage.setItem('qsmith_server_instance_id', window.__serverInstanceId);
+                localStorage.setItem('qsmith_v4_server_instance_id', window.__serverInstanceId);
             }
         } catch (error) {
             // Navigation also works when the browser blocks local storage.

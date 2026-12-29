@@ -36,14 +36,14 @@ def search_browser(tmp_path_factory):
         shutil.copytree(ROOT / directory, root / directory, ignore=shutil.ignore_patterns(
             "__pycache__", "*.pyc", "uploads", "test_uploads", ".env*", "*.db*", "*.sqlite*"))
     assert not (root / ".env").exists()
-    assert not (root / "math_question_bank.db").exists()
+    assert not (root / "qsmith.db").exists()
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     url = f"http://127.0.0.1:{port}"
-    env = dict(os.environ, MATHBANK_LAUNCH_ID=uuid.uuid4().hex)
+    env = dict(os.environ, QSMITH_LAUNCH_ID=uuid.uuid4().hex)
     env.pop("PYTHONPATH", None)
-    browser = Browser(executable, "mathbank-search-" + uuid.uuid4().hex[:12])
+    browser = Browser(executable, "qsmith-search-" + uuid.uuid4().hex[:12])
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     owned_pids = set()
     with (root / "server.log").open("w") as log:

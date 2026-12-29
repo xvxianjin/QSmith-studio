@@ -85,9 +85,9 @@ python3 -m scripts.search_questions --ids 123 --assets --format json
 
 生成教案或课件时，应将采用且有权使用的图片复制到产物自己的资源目录，验证文件存在、图文对应和链接可用。图片缺失时保留缺失事实，回查原资料或选择其他题目，不补造原图。接口默认返回资产信息，避免无条件将全部图片以 Base64 塞入上下文。
 
-## 5. 原命令继续兼容
+## 5. 既有命令行参数
 
-旧参数 `-q/-n/-a/-t/-d/-r` 继续可用。默认 Markdown 模式保留完整题干的阅读方式，默认最多返回 50 题；`-a` 显示答案与评析。新 Agent 流程建议显式使用 JSON 和分页。
+既有参数 `-q/-n/-a/-t/-d/-r` 继续可用。默认 Markdown 模式保留完整题干的阅读方式，默认最多返回 50 题；`-a` 显示答案与评析。新 Agent 流程建议显式使用 JSON 和分页。
 
 ```sh
 # 原有文字检索：完整题干，默认不显示答案
@@ -100,7 +100,7 @@ python3 -m scripts.search_questions -q "三角函数" -n 3 -a
 python3 -m scripts.search_questions -r 123 -n 5 -a
 ```
 
-旧 `-n -1` 显式不限量和大于100的数量要求为兼容保留，内部仍分批读取；日常 Agent 检索应使用每页不超过100题的有界分页。变式组查询和正文中的有向题间引用不是同一种关系；需要读懂“见例某某”时，应查看详情中的引用状态，不能仅凭原题号猜目标。
+`-n -1` 显式不限量和大于 100 的数量要求继续保留，内部仍分批读取；日常 Agent 检索应使用每页不超过 100 题的有界分页。变式组查询和正文中的有向题间引用不是同一种关系；需要读懂“见例某某”时，应查看详情中的引用状态，不能仅凭原题号猜目标。
 
 ## 6. 参数速查
 
@@ -143,7 +143,7 @@ CLI 输出使用 UTF-8。无命中是正常结果，退出码为 0；执行错�
 | `/api/agent/assets?ids=123,456` | 多题资产清单 |
 | `/api/agent/questions/123/assets` | 单题资产清单 |
 
-CLI 同步支持 `--inventory`、`--profile card`、`--complexity-tier`、`--role`、`--roles-mode`、`--source-tier`、`--source-exam-kind`、`--source-slot-band`、`--topic-id` 和 `--exclude-adapted`。详见 [knowledge-retrieval-assembly.md](architecture/knowledge-retrieval-assembly.md)。
+CLI 同步支持 `--inventory`、`--profile card`、`--complexity-tier`、`--role`、`--roles-mode`、`--source-tier`、`--source-exam-kind`、`--source-slot-band`、`--topic-id` 和 `--exclude-adapted`。详见 [knowledge-retrieval-assembly.md](../architecture/knowledge-retrieval-assembly.md)。
 
 搜索参数包括 `q`、`source`、`compulsory`、`chapter`、`knowledge`、`version_code`、`qtype`、`difficulty`、`knowledge_query`、重复的 `knowledge_point_codes`、`knowledge_point_mode`、`knowledge_point_role`、`knowledge_point_status`、`related_to`、`sort`、`page`、`page_size`、`profile` 和 `include_answers`。文字搜索按字面匹配，百分号和下划线不作为 SQL 通配符；显式 ID 与显示序号应区别理解。
 

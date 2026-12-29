@@ -15,8 +15,8 @@ from qsmith.runtime.update_source import get_update_source
 from scripts import apply_update
 
 ROOT = Path(__file__).resolve().parents[1]
-PROTECTED = [".env", ".system_generated", "data_backup", "math_question_bank.db",
-             "math_question_bank.db-wal", "math_question_bank.db-shm",
+PROTECTED = [".env", ".system_generated", "data_backup", "qsmith.db",
+             "qsmith.db-wal", "qsmith.db-shm",
              "static/uploads", "venv"]
 
 
@@ -31,7 +31,7 @@ def _release_tree(base: Path, version: str, marker: str) -> Path:
         ).read_text("utf-8"),
         "QSmith Studio.exe": "fake desktop host",
         "scripts/windows_launcher.py": "# launcher\n",
-        "启动题库系统.bat": "@echo off\r\n",
+        "启动QSmith Studio.bat": "@echo off\r\n",
         "python/python.exe": "fake",
         "python/python310.zip": "fake stdlib archive",
     }
@@ -78,7 +78,7 @@ def _release_tree(base: Path, version: str, marker: str) -> Path:
         },
         "overlay": {"schema_version": 1, "protected_paths": PROTECTED,
                     "managed_roots": [
-                        "main.py", "scripts", "static", "python", "qsmith", "启动题库系统.bat",
+                        "main.py", "scripts", "static", "python", "qsmith", "启动QSmith Studio.bat",
                         "QSmith Studio.exe", "desktop-runtime",
                     ]},
     }
@@ -140,12 +140,12 @@ def test_prepare_update_stages_verified_release(tmp_path, monkeypatch):
 
 def test_apply_replaces_program_files_and_keeps_data(tmp_path):
     install = _release_tree(tmp_path / "install", "1.0.0", "old")
-    (install / "math_question_bank.db").write_bytes(b"user data")
+    (install / "qsmith.db").write_bytes(b"user data")
     (install / ".env").write_text("KEY=1")
     staged = _release_tree(tmp_path / "updates" / "staged-9.0.0", "9.0.0", "new")
     apply_update.apply(install, staged, lambda message: None)
     assert (install / "main.py").read_text() == "# new\n"
-    assert (install / "math_question_bank.db").read_bytes() == b"user data"
+    assert (install / "qsmith.db").read_bytes() == b"user data"
     assert (install / ".env").read_text() == "KEY=1"
     assert json.loads((install / "RELEASE-MANIFEST.json").read_text())["app_version"] == "9.0.0"
 
@@ -711,7 +711,7 @@ def test_launch_updater_browser_marker_flags_and_handshake(tmp_path, monkeypatch
     root = tmp_path / "install"
     root.mkdir()
     (root / "QSmith Studio.exe").write_text("exe")
-    (root / "启动题库系统.bat").write_text("bat")
+    (root / "启动QSmith Studio.bat").write_text("bat")
     plan = _manual_plan(root)
     inner_lock = plan["_lock"]
     marker_path = self_update.pending_restart_path(root)
@@ -808,7 +808,7 @@ def test_launch_updater_browser_marker_flags_and_handshake(tmp_path, monkeypatch
     marker = marker_path.read_text(encoding="utf-8")
     marker_seen.update(json.loads(marker))
     assert marker_seen["source_mode"] == "browser"
-    assert marker_seen["target"] == "启动题库系统.bat"
+    assert marker_seen["target"] == "启动QSmith Studio.bat"
     assert marker_seen["desktop"] is False
     assert marker_seen["version"] == "9.0.0"
     assert marker_seen["pid"] == os.getpid()
@@ -848,7 +848,7 @@ def test_apply_update_route_honors_explicit_source_header(monkeypatch):
     monkeypatch.setattr(
         runtime_routes,
         "shutdown_server",
-        lambda launch_id, legacy: shutdowns.append((launch_id, legacy)),
+        lambda launch_id: shutdowns.append(launch_id),
     )
     monkeypatch.setattr(runtime_routes._core, "SERVER_INSTANCE_ID", "inst-1")
 
@@ -859,13 +859,13 @@ def test_apply_update_route_honors_explicit_source_header(monkeypatch):
     assert calls[-1] == {"source": "browser"}
     runtime_routes.apply_version_update("inst-1", "bogus")
     assert calls[-1] == {"source": None}
-    assert len(shutdowns) == 3
+    assert shutdowns == ["inst-1", "inst-1", "inst-1"]
 
 
 def test_launch_updater_marker_waits_until_locked_stage(tmp_path, monkeypatch):
     root = tmp_path / "install"
     root.mkdir()
-    (root / "启动题库系统.bat").write_text("bat")
+    (root / "启动QSmith Studio.bat").write_text("bat")
     plan = _manual_plan(root)
     marker_path = self_update.pending_restart_path(root)
     observed = []
@@ -893,7 +893,7 @@ def test_launch_updater_desktop_env_and_breakaway_flag(tmp_path, monkeypatch):
     root = tmp_path / "install"
     root.mkdir()
     (root / "QSmith Studio.exe").write_text("exe")
-    (root / "启动题库系统.bat").write_text("bat")
+    (root / "启动QSmith Studio.bat").write_text("bat")
     plan = _manual_plan(root)
     calls = []
 

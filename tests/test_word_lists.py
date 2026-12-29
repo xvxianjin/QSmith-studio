@@ -104,7 +104,7 @@ def test_balanced_optional_labels_are_preserved_exactly(label):
     lambda source: "![" + source + "](/static/uploads/a.png)",
     lambda source: "[链接](https://example.test/" + source + ")",
     lambda source: "https://example.test/" + source.replace(" ", ""),
-    lambda source: '<mathbank-math id="MBM_0001">' + source + '</mathbank-math>',
+    lambda source: '<qsmith-math id="QSMITH_0001">' + source + '</qsmith-math>',
     lambda source: "{" + source + "}",
     lambda source: r"\textbf{" + source + "}",
 ])

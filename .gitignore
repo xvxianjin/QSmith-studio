@@ -81,17 +81,20 @@ Release_Output/
 # 桌面宿主构建产物只在 dist/ 或发布包中生成，根目录副本不进入源码库
 /QSmith Studio.exe
 /desktop-runtime/
-media/promo/.hyperframes/
-media/promo/.thumbnails/
-media/promo/.transcode-cache/
-media/promo/.waveform-cache/
+/media/
+/design/
+/output/
+/AGENTS.md
+/SCRIPT.md
+/SPEC.md
+/STORYBOARD.md
+/STORYLINES.md
+/.superpowers/
 
 # 9. 忽略组卷导出的本地 PDF 与 ZIP 归档文件（防误保存至项目目录）
 *.pdf
 # 固定的非用户PDF字形证据fixture；tests仍由发布包统一排除。
 !/tests/fixtures/pdf_source_scopes/supported_cm_script.pdf
-# 宣传片 README 明确交付的实际导出样例。
-!/media/promo/assets/exported-paper.pdf
 *.zip
 *.tar
 *.tar.gz
@@ -119,16 +122,15 @@ tests/artifacts/*
 *.blg
 
 # 12. 内部计划与维护文档只在本地保留
-# 公开保留 AI 题库检索指南及 README 使用的图片资源
+# 公开保留面向用户与架构约束的两个文档目录及 README 使用的图片资源
 /docs/*
-!/docs/AI_DATABASE_GUIDE.md
 !/docs/images/
 # 只精确放行面向用户与架构约束的两个文档目录，其余 docs/ 继续忽略
 !/docs/user/
 !/docs/architecture/
 
 # 13. 本机批量处理工具及专用测试，不属于公开题库功能
-# 精确限定路径；正常运行模块、教材资源和产品回归测试继续跟踪
+# 精确限定路径；正常运行模块、教材资源、公开 CLI（如 scripts/annotation_batches.py）和产品回归测试继续跟踪
 /qsmith/association_batch.py
 /qsmith/classification_proposals.py
 /qsmith/difficulty_batch.py

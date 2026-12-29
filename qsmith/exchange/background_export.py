@@ -52,7 +52,7 @@ class DatabaseExportQueue:
             self._pending = True
             if self._worker is None:
                 worker = threading.Thread(
-                    target=self._run, name="mathbank-database-export", daemon=True
+                    target=self._run, name="qsmith-database-export", daemon=True
                 )
                 self._worker = worker
                 try:

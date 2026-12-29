@@ -24,7 +24,7 @@ SCHEMA = "qsmith.pdf-local-structure.v2"
 MAX_BLOCKS = 4000
 MAX_SOURCE_CHARACTERS = 500_000
 MAX_QUESTIONS = 1000
-_PAGE = re.compile(r"<!-- MATHBANK_PDF_PAGE:\d+ -->")
+_PAGE = re.compile(r"<!-- QSMITH_PDF_PAGE:\d+ -->")
 _ROLES = frozenset({"heading", "notice", "footer", "section_rules", "answer_table", "appendix", "shared_context", "unknown"})
 _FIELDS = frozenset({"id", "source_number", "stem", "answer", "answer_cells", "question_type", "difficulty",
                      "category_compulsory", "category_chapter", "category_knowledge", "teaching"})
@@ -299,7 +299,7 @@ def prepare_pdf_local_structure(source_content, source_pages, *, source_document
     atomic, blocked_scopes, page_issues = _structure_scopes(source, scan, plan["pages"], literals)
     plan.update(blocked_scopes=blocked_scopes, page_issues=page_issues)
     protected = [*atomic, *literals, *[(f.start, f.end) for f in _formulas(scan)]]
-    protected.extend((m.start(), m.end()) for m in re.finditer(r"!\[[^\]\n]*\]\([^\n)]*\)|<mathbank-math\b[^>]*>[\s\S]*?</mathbank-math>", source))
+    protected.extend((m.start(), m.end()) for m in re.finditer(r"!\[[^\]\n]*\]\([^\n)]*\)|<qsmith-math\b[^>]*>[\s\S]*?</qsmith-math>", source))
     cuts = {0, len(source), *(scope["start"] for scope in blocked_scopes), *(scope["end"] for scope in blocked_scopes)}
     # Lines allow independent answer/notice roles; atomic objects remain whole.
     candidates = [m.end() for m in re.finditer(r"\n", source)] + [p["end"] for p in plan["pages"]]

@@ -16,8 +16,8 @@ from .document_projects import DocumentProjectError, ProjectConflict, ProjectCor
 from qsmith.questions.source_review_results import parse_review_response
 from qsmith.runtime.task_manager import TaskCancelled
 
-SCHEMA = "mathbank.document-project-legacy-parse.v1"
-RAW_SCHEMA = "mathbank.document-project-legacy-raw.v1"
+SCHEMA = "qsmith.document-project-legacy-parse.v1"
+RAW_SCHEMA = "qsmith.document-project-legacy-raw.v1"
 DEFAULT_ALGORITHM_VERSION = "legacy-pdf-parse.v1"
 DEFAULT_PROMPT_VERSION = "legacy-prompts.v1"
 DEFAULT_VALIDATION_VERSION = "legacy-source-validation.v1"

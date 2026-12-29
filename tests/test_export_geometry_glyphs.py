@@ -105,8 +105,8 @@ def test_table_prose_and_math_cells_remain_distinct():
     r"<pre>△ ∠</pre>",
     r"<!-- △ ∠ -->",
     r"% △ ∠ $∠A$",
-    r'<mathbank-math id="MBM_TEST_0001">$△+\text{∠}$</mathbank-math>',
-    r"[[MBM_TEST_0001]]",
+    r'<qsmith-math id="QSMITH_TEST_0001">$△+\text{∠}$</qsmith-math>',
+    r"[[QSMITH_TEST_0001]]",
     r"\△ \∠",
 ])
 def test_literal_assets_drawings_comments_and_source_locks_are_unchanged(protected):
@@ -145,7 +145,7 @@ def test_word_export_keeps_its_existing_unicode_behavior(source):
 
 
 def test_clean_content_entry_adapts_prose_and_text_but_preserves_math():
-    from qsmith.rendering.paper_helper import clean_content_for_latex
+    from qsmith.rendering.paper_latex_export import clean_content_for_latex
 
     source = r"在△ABC中，∠A=30°，$△DEF+∠D+\text{∠E}$。"
     expected = (r"在\ensuremath{\triangle}ABC中，\ensuremath{\angle}A=30°，"
@@ -155,7 +155,7 @@ def test_clean_content_entry_adapts_prose_and_text_but_preserves_math():
 
 
 def test_latex_stem_and_answer_export_does_not_mutate_question_source():
-    from qsmith.rendering.paper_helper import build_latex_document
+    from qsmith.rendering.paper_latex_export import build_latex_document
 
     questions = [{"question": {"id": 1, "question_type": "fill_in_blank",
         "content": "在△ABC中，∠A已知。", "answer_markdown": "由∠A可得△ABC的面积。",

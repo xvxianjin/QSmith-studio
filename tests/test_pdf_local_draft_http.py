@@ -46,7 +46,7 @@ if CASE.startswith("provider_"):
 def metadata_post(config,payload,**kwargs):
     data=json.loads(payload["messages"][1]["content"])
     assert set(data)=={"input_sha256","document_sha256","items"}
-    assert "<mathbank-math" not in payload["messages"][1]["content"]
+    assert "<qsmith-math" not in payload["messages"][1]["content"]
     assert all("answer_markdown" not in row for row in data["items"])
     assert payload.get("max_tokens",payload.get("max_completion_tokens"))<=6000
     manifest=json.loads((main.DOCUMENT_PROJECTS.root/pid/"manifest.json").read_text())

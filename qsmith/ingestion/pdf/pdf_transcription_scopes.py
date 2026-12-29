@@ -13,7 +13,7 @@ import re
 import secrets
 
 _SECRET = secrets.token_bytes(32)
-_MARKER = re.compile(r"<!-- MATHBANK_PDF_PAGE:\d+ -->")
+_MARKER = re.compile(r"<!-- QSMITH_PDF_PAGE:\d+ -->")
 _DIAG_KEYS = ("pdf_extraction", "pdf_native_quality", "pdf_native_repair", "pdf_layout", "pdf_failed_pages")
 
 def _diagnostic_snapshot(value):
@@ -120,7 +120,7 @@ def finalize_pdf_transcription_snapshot(source,diagnostics,*,source_document_sha
                 if initial is None or any(initial.get(key) != figure.get(key)
                         for key in ("candidate_ids", "model_bbox_raw", "native_box")):
                     return None
-            before=f"<!-- MATHBANK_PDF_PAGE:{number} -->\n"+transcript_normalizer(data["markdown"]).strip()
+            before=f"<!-- QSMITH_PDF_PAGE:{number} -->\n"+transcript_normalizer(data["markdown"]).strip()
             anchored=apply_figure_anchors(before,state.get("figures",[]))
             expected=clear_resolved_figure_placeholders(anchored["markdown"],
                 [f for f in state.get("figures",[]) if f.get("id") in set(anchored["attached"])])

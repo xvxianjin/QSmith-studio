@@ -9,7 +9,7 @@ import subprocess
 
 import pytest
 
-from qsmith.rendering.paper_helper import build_latex_document, build_restricted_tex_environment
+from qsmith.rendering.paper_latex_export import build_latex_document, build_restricted_tex_environment
 
 
 def _item(number, content, *, qtype="fill_in_blank", space=0):
@@ -42,16 +42,16 @@ def test_graphic_body_is_typeset_once_and_answer_space_is_outside_its_box():
     body = _body(tex, 42)
     assert item == original
     assert r"\tracinglostchars=3" in tex
-    assert body.count(r"\mathbankbeginquestionbody") == 1
+    assert body.count(r"\qsmithbeginquestionbody") == 1
     assert body.count("SHORTSTEM") == 1
-    assert body.index(r"\end{problem}") < body.index(r"\mathbankendquestionbody")
-    assert body.index(r"\mathbankendquestionbody") < body.index(r"\mathbanksolutionspace")
-    assert r"\mathbanksolutionspace{26.0cm}" in body
-    assert r"\unvbox\mathbankquestionbox" in tex
+    assert body.index(r"\end{problem}") < body.index(r"\qsmithendquestionbody")
+    assert body.index(r"\qsmithendquestionbody") < body.index(r"\qsmithsolutionspace")
+    assert r"\qsmithsolutionspace{26.0cm}" in body
+    assert r"\unvbox\qsmithquestionbox" in tex
     assert r"\ifdim\dimen0>\textheight" in tex
     # Streaming capture retains native source line numbers and verbatim scanning.
-    assert r"\setbox\mathbankquestionbox=\vbox\bgroup" in tex
-    assert r"\newcommand{\mathbankbeginquestionbody}[" not in tex
+    assert r"\setbox\qsmithquestionbox=\vbox\bgroup" in tex
+    assert r"\newcommand{\qsmithbeginquestionbody}[" not in tex
 
 
 @pytest.mark.parametrize("page_aware", [
@@ -62,16 +62,16 @@ def test_graphic_body_is_typeset_once_and_answer_space_is_outside_its_box():
 ])
 def test_page_aware_content_keeps_its_existing_outer_page_flow(page_aware):
     tex = _tex([_item(2, page_aware + "\n\n![](/static/uploads/figure.png)")])
-    assert r"\mathbankbeginquestionbody" not in _body(tex, 2)
+    assert r"\qsmithbeginquestionbody" not in _body(tex, 2)
 
 
 def test_inline_graphics_and_choices_are_part_of_the_measured_body():
     content = ("INLINESTART\n\n![](/static/uploads/figure.png)\n\nINLINEEND\n"
                r"\begin{choices}\item A\item B\item C\item D\end{choices}")
     body = _body(_tex([_item(3, content, qtype="single_choice")]), 3)
-    assert body.index(r"\mathbankbeginquestionbody") < body.index("INLINESTART")
-    assert body.index("INLINEEND") < body.index(r"\mathbankendquestionbody")
-    assert body.index(r"\end{choices}") < body.index(r"\mathbankendquestionbody")
+    assert body.index(r"\qsmithbeginquestionbody") < body.index("INLINESTART")
+    assert body.index("INLINEEND") < body.index(r"\qsmithendquestionbody")
+    assert body.index(r"\end{choices}") < body.index(r"\qsmithendquestionbody")
 
 
 def test_question_and_field_markers_follow_actual_template_numbering():
@@ -138,7 +138,7 @@ def test_native_short_stem_figure_and_options_move_to_the_same_next_page(tmp_pat
     if qtype == "single_choice":
         content += (r"\begin{choices}\item CHOICEONE\item CHOICETWO"
                     r"\item CHOICETHREE\item CHOICEFOUR\end{choices}")
-    content = r"\typeout{MATHBANKLAYOUTONCE}" + content + "\n\n![](/static/uploads/figure.png)"
+    content = r"\typeout{QSMITHLAYOUTONCE}" + content + "\n\n![](/static/uploads/figure.png)"
     items = [_item(1, "PRECEDING", qtype=qtype), _item(2, content, qtype=qtype)]
     tex = _tex(items)
     tex = tex.replace("% QSmith-Question-ID: 2\n",
@@ -151,11 +151,11 @@ def test_native_short_stem_figure_and_options_move_to_the_same_next_page(tmp_pat
     assert "PRECEDING" in pages[0]
     if qtype == "single_choice":
         assert "CHOICEONE" in pages[1] and "CHOICEFOUR" in pages[1]
-    assert log.count("MATHBANKLAYOUTONCE") == 1
+    assert log.count("QSMITHLAYOUTONCE") == 1
     if qtype == "fill_in_blank":
         # The identical old flow demonstrates the original stem/figure split.
-        old_flow = tex.replace("\\mathbankbeginquestionbody\n", "").replace(
-            "\\mathbankendquestionbody\n", "")
+        old_flow = tex.replace("\\qsmithbeginquestionbody\n", "").replace(
+            "\\qsmithendquestionbody\n", "")
         baseline, _ = _native_compile(old_flow, tmp_path / "baseline-unbound")
         assert "SHORTSTEM" in baseline[0].get_text()
         assert not baseline[0].get_images() and baseline[1].get_images()
@@ -221,11 +221,11 @@ def test_section_heading_is_measured_with_first_graphic_question():
     ]
     tex = _tex(items, paper_type="exam")
     doc_body = tex[tex.index(r"\begin{document}"):]
-    assert doc_body.count(r"\mathbankbeginsection") == 1
-    assert doc_body.index(r"\mathbankbeginsection") < doc_body.index("填空题：")
-    assert doc_body.index("填空题：") < doc_body.index(r"\mathbankendsection")
-    assert doc_body.index(r"\mathbankendsection") < doc_body.index("% QSmith-Question-ID: 2\n")
-    assert r"\mathbankbeginsection" not in _body(tex, 3)
+    assert doc_body.count(r"\qsmithbeginsection") == 1
+    assert doc_body.index(r"\qsmithbeginsection") < doc_body.index("填空题：")
+    assert doc_body.index("填空题：") < doc_body.index(r"\qsmithendsection")
+    assert doc_body.index(r"\qsmithendsection") < doc_body.index("% QSmith-Question-ID: 2\n")
+    assert r"\qsmithbeginsection" not in _body(tex, 3)
 
 
 @NATIVE
@@ -237,8 +237,8 @@ def test_native_section_heading_moves_together_with_first_graphic_question(tmp_p
     ]
     tex = _tex(items, paper_type="exam")
     tex = tex.replace(
-        "\\mathbankbeginsection\n",
-        "\\par\\vspace*{14cm}\\par\n\\mathbankbeginsection\n",
+        "\\qsmithbeginsection\n",
+        "\\par\\vspace*{14cm}\\par\n\\qsmithbeginsection\n",
         1,
     )
     document, _ = _native_compile(tex, tmp_path)

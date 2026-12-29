@@ -350,7 +350,7 @@ def machine_snapshot(tmp_path, parts=None, *, warning_pages=(), missing_witness=
         if i not in missing_witness:
             witnesses[number - 1] = finish_pdf_transcription_witness(first, returned)
         public.append({'page_number': number, 'origin': 'joint_vision',
-                       'markdown': f'<!-- MATHBANK_PDF_PAGE:{number} -->\n' + text})
+                       'markdown': f'<!-- QSMITH_PDF_PAGE:{number} -->\n' + text})
         pages.append({'page_index': number - 1, 'page_number': number, 'figures': [], 'rotation': 0,
                       'status': 'checked', 'warnings': ['局部已有核对提示。'] if i in warning_pages else []})
     source = '\n\n'.join('\n' + text for text in parts)

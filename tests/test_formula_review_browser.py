@@ -89,7 +89,7 @@ uvicorn.run(core.app, host='127.0.0.1', port=int(sys.argv[1]))
             else:
                 pytest.fail((root / 'server.log').read_text(encoding='utf-8'))
             with sync_playwright() as driver:
-                chromium = driver.chromium.launch(executable_path=os.environ.get('MATHBANK_BROWSER_EXECUTABLE'),
+                chromium = driver.chromium.launch(executable_path=os.environ.get('QSMITH_BROWSER_EXECUTABLE'),
                                                   headless=True)
                 page = chromium.new_page(viewport={'width': 1500, 'height': 1000})
                 errors = []

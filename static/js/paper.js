@@ -1,5 +1,5 @@
 /**
- * paper.js - 本地化数学题库组卷系统 (Paper Studio)
+ * paper.js - QSmith Studio 组卷系统 (Paper Studio)
  * 纯 Vanilla JS + 渐进式级联架构
  * 严禁使用 JavaScript 正则后行断言（lookbehind，旧浏览器不支持）。
  */
@@ -8,9 +8,9 @@
     'use strict';
 
     // Local Storage Keys
-    const STORAGE_KEY_CART = 'qsmith_paper_cart';
-    const STORAGE_KEY_META = 'qsmith_paper_meta';
-    const STORAGE_KEY_AGENT_CONVERSATION = 'qsmith_paper_agent_conversation';
+    const STORAGE_KEY_CART = 'qsmith_v4_paper_cart';
+    const STORAGE_KEY_META = 'qsmith_v4_paper_meta';
+    const STORAGE_KEY_AGENT_CONVERSATION = 'qsmith_v4_paper_agent_conversation';
     const PAPER_AGENT_HISTORY_LIMIT = 30;
     const PAPER_AGENT_MESSAGE_LIMIT = 80;
     const PAPER_STREAM_PAGE_SIZE = 15;
@@ -721,7 +721,7 @@
         Array.from(getPaperReferenceRefreshIds()).forEach(qid => loadPaperQuestionAnswer(qid, true));
     }
     window.addEventListener('focus', refreshExpandedPaperReferences);
-    window.addEventListener('mathbank-question-mutated', refreshExpandedPaperReferences);
+    window.addEventListener('qsmith-question-mutated', refreshExpandedPaperReferences);
 
     async function loadPaperQuestionAnswer(qid, refresh = false) {
         qid = parseInt(qid, 10);
@@ -966,7 +966,7 @@
         renderBankBasket();
     };
 
-    document.addEventListener('mathbank:course-changed', () => {
+    document.addEventListener('qsmith:course-changed', () => {
         if (document.body.dataset.workspace === 'bank') window.refreshBankBasket();
     });
     document.getElementById('bankBasketList')?.addEventListener('click', event => {
@@ -2253,7 +2253,7 @@
         ['routine', '常规通法'], ['pitfall', '易错辨析'], ['synthesis', '综合融合'],
         ['novel_extension', '新情境拓展'], ['experiment', '实验探究']
     ];
-    function paperBlueprintStorageKey(courseId) { return `qsmith.custom-paper-blueprints.v1.${courseId}`; }
+    function paperBlueprintStorageKey(courseId) { return `qsmith_v4_custom_paper_blueprints_v1.${courseId}`; }
     function readPaperCustomBlueprints(courseId) {
         try {
             const value = JSON.parse(localStorage.getItem(paperBlueprintStorageKey(courseId)) || '[]');

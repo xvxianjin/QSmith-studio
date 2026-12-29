@@ -556,7 +556,7 @@ class TieredStorage:
                     self.cycle(allow_evict=not busy())
                 except Exception as exc:
                     self.last_error = type(exc).__name__
-        self.thread = threading.Thread(target=run, name="mathbank-tiered-storage", daemon=True)
+        self.thread = threading.Thread(target=run, name="qsmith-tiered-storage", daemon=True)
         self.thread.start()
 
     def close(self):

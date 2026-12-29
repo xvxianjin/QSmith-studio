@@ -24,14 +24,14 @@ def dispose_test_engine_after_session():
     test_engine.dispose()
 
 
-# Patch sync_helper output paths globally during testing to avoid overwriting or clearing real data_backup files
-from qsmith.exchange import sync_helper
+# Patch question_file_export output paths globally during testing to avoid overwriting or clearing real data_backup files
+from qsmith.exchange import question_file_export
 import tempfile
 import os
 test_backup_dir = tempfile.mkdtemp()
-sync_helper.BACKUP_DIR = test_backup_dir
-sync_helper.JSON_BACKUP_PATH = os.path.join(test_backup_dir, "questions_backup.json")
-sync_helper.MD_BACKUP_PATH = os.path.join(test_backup_dir, "questions_library.md")
+question_file_export.BACKUP_DIR = test_backup_dir
+question_file_export.JSON_BACKUP_PATH = os.path.join(test_backup_dir, "questions_backup.json")
+question_file_export.MD_BACKUP_PATH = os.path.join(test_backup_dir, "questions_library.md")
 
 @pytest.fixture(scope="function")
 def db_session():

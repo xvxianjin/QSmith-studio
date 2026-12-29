@@ -642,7 +642,7 @@ def clean_content_for_latex(
         return r"\paren" if q_type in {"single_choice", "multi_choice"} else ""
 
     text = strip_source_attribution_comment(content)
-    token_prefix = "MATHBANKTIKZ" + hashlib.sha256(text.encode()).hexdigest()
+    token_prefix = "QSMITHTIKZ" + hashlib.sha256(text.encode()).hexdigest()
     while token_prefix in text or any(token_prefix in code for code in (tikz_sources or {}).values()):
         token_prefix += "X"
     text, literal_blocks, tikz_blocks = _protect_export_literals(text, token_prefix)
@@ -946,7 +946,7 @@ def build_latex_document(
     lines.append(
         r"\ProvideDocumentCommand{\overarc}{O{1}m}{"
         r"\ifdim #1pt=1pt\overparen{#2}\else"
-        r"\PackageError{mathbank}{Unsupported optional overarc width}"
+        r"\PackageError{qsmith}{Unsupported optional overarc width}"
         r"{Use overarc without an option or with [1].}\fi}"
     )
     lines.append(r"\providecommand{\degree}{\ensuremath{{}^\circ}}")
@@ -981,7 +981,7 @@ def build_latex_document(
     # Keep the first large detached figure away from the physical page edge
     # without adding another TeX package to the portable runtime contract.
     lines.append(
-        r"\newcommand{\mathbankneedspace}[1]{\par\begingroup\dimen0=#1\relax"
+        r"\newcommand{\qsmithneedspace}[1]{\par\begingroup\dimen0=#1\relax"
         r"\ifinner\else\ifdim\pagegoal<\maxdimen\ifdim\dimexpr\pagegoal-\pagetotal\relax<\dimen0"
         r"\newpage\fi\fi\fi\endgroup}"
     )
@@ -990,35 +990,35 @@ def build_latex_document(
     # box; an oversize body is unboxed so TeX retains its normal break points.
     # These streaming commands deliberately do not collect a macro argument:
     # native errors must retain the line of the offending question/figure.
-    lines.append(r"\newbox\mathbankquestionbox")
-    lines.append(r"\newbox\mathbanksectionbox")
-    lines.append(r"\newbox\mathbankvoidbox")
+    lines.append(r"\newbox\qsmithquestionbox")
+    lines.append(r"\newbox\qsmithsectionbox")
+    lines.append(r"\newbox\qsmithvoidbox")
     lines.append(
-        r"\newcommand{\mathbankbeginsection}{\par\begingroup"
-        r"\global\setbox\mathbanksectionbox=\vbox\bgroup\hsize=\linewidth}"
+        r"\newcommand{\qsmithbeginsection}{\par\begingroup"
+        r"\global\setbox\qsmithsectionbox=\vbox\bgroup\hsize=\linewidth}"
     )
-    lines.append(r"\newcommand{\mathbankendsection}{\par\egroup\endgroup}")
+    lines.append(r"\newcommand{\qsmithendsection}{\par\egroup\endgroup}")
     lines.append(
-        r"\newcommand{\mathbankbeginquestionbody}{\par\begingroup"
-        r"\setbox\mathbankquestionbox=\vbox\bgroup\hsize=\linewidth}"
+        r"\newcommand{\qsmithbeginquestionbody}{\par\begingroup"
+        r"\setbox\qsmithquestionbox=\vbox\bgroup\hsize=\linewidth}"
     )
     lines.append(
-        r"\newcommand{\mathbankendquestionbody}{\par\egroup"
-        r"\dimen0=\dimexpr\ht\mathbankquestionbox+\dp\mathbankquestionbox"
-        r"+\ht\mathbanksectionbox+\dp\mathbanksectionbox\relax"
+        r"\newcommand{\qsmithendquestionbody}{\par\egroup"
+        r"\dimen0=\dimexpr\ht\qsmithquestionbox+\dp\qsmithquestionbox"
+        r"+\ht\qsmithsectionbox+\dp\qsmithsectionbox\relax"
         r"\ifdim\dimen0>\textheight"
-        r"\ifvoid\mathbanksectionbox\else\unvbox\mathbanksectionbox"
-        r"\global\setbox\mathbanksectionbox=\box\mathbankvoidbox\fi"
-        r"\unvbox\mathbankquestionbox"
-        r"\else\mathbankneedspace{\dimen0}"
-        r"\ifvoid\mathbanksectionbox\else\nointerlineskip\box\mathbanksectionbox"
-        r"\global\setbox\mathbanksectionbox=\box\mathbankvoidbox\fi"
-        r"\nointerlineskip\box\mathbankquestionbox\fi\endgroup}"
+        r"\ifvoid\qsmithsectionbox\else\unvbox\qsmithsectionbox"
+        r"\global\setbox\qsmithsectionbox=\box\qsmithvoidbox\fi"
+        r"\unvbox\qsmithquestionbox"
+        r"\else\qsmithneedspace{\dimen0}"
+        r"\ifvoid\qsmithsectionbox\else\nointerlineskip\box\qsmithsectionbox"
+        r"\global\setbox\qsmithsectionbox=\box\qsmithvoidbox\fi"
+        r"\nointerlineskip\box\qsmithquestionbox\fi\endgroup}"
     )
     # Small, non-discardable empty boxes preserve the requested physical space
     # across page breaks. A single vspace or tall minipage cannot do that.
     lines.append(
-        r"\newcommand{\mathbanksolutionspace}[1]{\par\begingroup\dimen0=#1\relax"
+        r"\newcommand{\qsmithsolutionspace}[1]{\par\begingroup\dimen0=#1\relax"
         r"\loop\ifdim\dimen0>0pt\dimen2=.25cm\relax"
         r"\ifdim\dimen0<\dimen2\dimen2=\dimen0\fi"
         r"\nointerlineskip\vbox to\dimen2{\vfil}\penalty0"
@@ -1056,8 +1056,8 @@ def build_latex_document(
     lines.append(r"}")
     # Keep the native Unicode math accent and also allow the editor's bare
     # shortcut (or an accent inside \text) to enter math mode safely.
-    lines.append(r"\let\mathbankoverparen\overparen")
-    lines.append(r"\RenewDocumentCommand{\overparen}{m}{\ensuremath{\mathbankoverparen{#1}}}")
+    lines.append(r"\let\qsmithoverparen\overparen")
+    lines.append(r"\RenewDocumentCommand{\overparen}{m}{\ensuremath{\qsmithoverparen{#1}}}")
     lines.append(r"\newcommand{\customcurve}[1][1]{%")
     lines.append(r"  \tikz[baseline,yshift=3,scale=0.05,thick,line width=0.8pt,")
     lines.append(r"        line cap=round, domain=-1:2.832, samples=300]{")
@@ -1386,9 +1386,9 @@ def build_latex_document(
             measure_question_body = bool(fig_body or preserve_inline_images) and not page_aware_body
             if pending_section_lines:
                 if measure_question_body:
-                    lines.append(r"\mathbankbeginsection")
+                    lines.append(r"\qsmithbeginsection")
                     lines.extend(pending_section_lines)
-                    lines.append(r"\mathbankendsection")
+                    lines.append(r"\qsmithendsection")
                     lines.append("")
                 else:
                     lines.extend(pending_section_lines)
@@ -1401,7 +1401,7 @@ def build_latex_document(
             if question_id is not None:
                 lines.append(rf"\typeout{{QSmith-Question-Start: {question_id} {question_number} content}}")
             if measure_question_body:
-                lines.append(r"\mathbankbeginquestionbody")
+                lines.append(r"\qsmithbeginquestionbody")
             lines.append(f"\\begin{{{env_name}}}{points_arg}")
             if fig_body:
                 choices_part = ""
@@ -1438,7 +1438,7 @@ def build_latex_document(
                     if split_large_figures:
                         lines.append("% QSmith-Field: figure")
                         lines.append(
-                            rf"\mathbankneedspace{{{figure_height_reserve_cm + 0.5:.1f}cm}}"
+                            rf"\qsmithneedspace{{{figure_height_reserve_cm + 0.5:.1f}cm}}"
                         )
                         for figure_element in fig_elements:
                             lines.append(rf"\begin{{{lower_environment}}}")
@@ -1482,7 +1482,7 @@ def build_latex_document(
             # a thirty-centimetre answer area in it would defeat normal paging.
             if measure_question_body:
                 lines.append(f"\\end{{{env_name}}}")
-                lines.append(r"\mathbankendquestionbody")
+                lines.append(r"\qsmithendquestionbody")
 
             # Inject solution space for detailed_answer questions on papers
             if written_type and not include_answers:
@@ -1491,7 +1491,7 @@ def build_latex_document(
                     remaining_space = max(0.0, space_val - figure_solution_box_height) if (
                         fig_body and figure_in_solution_box) else space_val
                     if remaining_space > 0:
-                        lines.append(f"\\mathbanksolutionspace{{{remaining_space:.1f}cm}}")
+                        lines.append(f"\\qsmithsolutionspace{{{remaining_space:.1f}cm}}")
 
             if not measure_question_body:
                 lines.append(f"\\end{{{env_name}}}")

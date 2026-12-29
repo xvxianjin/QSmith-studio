@@ -88,10 +88,10 @@ def build_option_pdf(path: Path) -> None:
 
 
 PAGE_TEXTS = [
-    "<!-- MATHBANK_PDF_PAGE:1 -->\n"
+    "<!-- QSMITH_PDF_PAGE:1 -->\n"
     "10. A car rounds a flat curve of radius R at speed v.\n"
     "(A) Rgv2\n(B) Mv2R\n(C) v2g\n(D) v2Rg\n(E) v22Rg",
-    "<!-- MATHBANK_PDF_PAGE:2 -->\n"
+    "<!-- QSMITH_PDF_PAGE:2 -->\n"
     "20. A wheel of moment of inertia I is acted on by a force.\n"
     "(A) Fwm\n(B) FrI\n(C) w2r\n(D) Iw\n(E) wr",
 ]
@@ -206,10 +206,10 @@ def test_single_line_option_row_keeps_each_slot_apart(tmp_path, monkeypatch):
     build_option_pdf(pdf_path)
     images = render_pages(tmp_path, pdf_path)
     pages = [
-        "<!-- MATHBANK_PDF_PAGE:1 -->\n"
+        "<!-- QSMITH_PDF_PAGE:1 -->\n"
         "10. A car rounds a flat curve of radius R at speed v.\n"
         "(A) Rgv2   (B) Mv2R   (C) v2g   (D) v2Rg   (E) v22Rg",
-        "<!-- MATHBANK_PDF_PAGE:2 -->\n"
+        "<!-- QSMITH_PDF_PAGE:2 -->\n"
         "20. A wheel of moment of inertia I is acted on by a force.\n"
         "(A) Fwm  (B) FrI  (C) w2r  (D) Iw  (E) wr",
     ]

@@ -23,7 +23,7 @@ _WIDE_GAP = re.compile(r"(?:[ \t]{3,}|\t+)")
 _ALIGN_BLOCK_END = re.compile(
     r"\\begin\{(center|flushleft|flushright)\}[ \t]*\n?[ \t]*([^\n]*\S[^\n]*)\n?[ \t]*\\end\{\1\}[ \t\n]*$"
 )
-_HEADER_FORBIDDEN = re.compile(r"!\[|\[\[MBM_|\\(?:begin|end|item)\b|https?://", re.IGNORECASE)
+_HEADER_FORBIDDEN = re.compile(r"!\[|\[\[QSMITH_|\\(?:begin|end|item)\b|https?://", re.IGNORECASE)
 _HEADER_BAD_END = re.compile(r"[.?!。？！;；,，:：]$")
 _HEADER_LETTER = re.compile(r"[A-Za-z\u3400-\u9fff]")
 _QUESTION = re.compile(r"^(\d{1,3})[.．、][ \t]*")

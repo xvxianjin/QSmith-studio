@@ -197,7 +197,7 @@ def test_only_the_dropped_notice_position_is_recorded():
 
 
 def test_unassigned_notice_uses_covering_source_range_as_blocking():
-    source = ("<!-- MATHBANK_PDF_PAGE:69 -->\n"
+    source = ("<!-- QSMITH_PDF_PAGE:69 -->\n"
               "1. 题干甲 $x=1$[公式待核对] 后续内容。\n"
               "2. 题干乙 $y=2$ 后续内容。")
     first = source.index("1.")
@@ -221,7 +221,7 @@ def test_unassigned_notice_uses_covering_source_range_as_blocking():
 
 def test_unassigned_notice_uses_nearest_same_page_card_as_blocking():
     filler = "说明文字" * 80
-    source = ("<!-- MATHBANK_PDF_PAGE:69 -->\n"
+    source = ("<!-- QSMITH_PDF_PAGE:69 -->\n"
               "1. 第一题独有内容甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲\n"
               f"[公式待核对]{filler}\n"
               "2. 第二题独有内容乙乙乙乙乙乙乙乙乙乙乙乙乙乙乙乙\n"
@@ -241,10 +241,10 @@ def test_unassigned_notice_uses_nearest_same_page_card_as_blocking():
 
 
 def test_unassigned_notice_uses_previous_page_card_with_formula_anchor():
-    source = ("<!-- MATHBANK_PDF_PAGE:69 -->\n"
+    source = ("<!-- QSMITH_PDF_PAGE:69 -->\n"
               "1. 甲组完成实验记录，测得 $F_{EG}$ 随时间变化。\n"
               f"{'说明文字' * 40}\n"
-              "<!-- MATHBANK_PDF_PAGE:70 -->\n"
+              "<!-- QSMITH_PDF_PAGE:70 -->\n"
               "$F_{EG}$[公式待核对] 的读数如下。")
     questions = [{"content": "1. 甲组完成实验记录，测得 $F_{EG}$ 随时间变化。",
                   "answer_markdown": ""}]
@@ -259,10 +259,10 @@ def test_unassigned_notice_uses_previous_page_card_with_formula_anchor():
 
 
 def test_unassigned_notice_uses_next_page_card_with_formula_anchor():
-    source = ("<!-- MATHBANK_PDF_PAGE:69 -->\n"
+    source = ("<!-- QSMITH_PDF_PAGE:69 -->\n"
               "1. 甲组完成实验记录，测得 $F_{EG}$ 随时间变化。\n"
               f"$F_{{EG}}$[公式待核对]{'说明文字' * 40}\n"
-              "<!-- MATHBANK_PDF_PAGE:70 -->\n"
+              "<!-- QSMITH_PDF_PAGE:70 -->\n"
               "2. 后续记录 $F_{EG}$ 的读数。")
     questions = [{"content": "2. 后续记录 $F_{EG}$ 的读数。", "answer_markdown": ""}]
     diagnostics = {}
@@ -276,10 +276,10 @@ def test_unassigned_notice_uses_next_page_card_with_formula_anchor():
 
 
 def test_unassigned_notice_does_not_cross_to_unrelated_previous_page():
-    source = ("<!-- MATHBANK_PDF_PAGE:69 -->\n"
+    source = ("<!-- QSMITH_PDF_PAGE:69 -->\n"
               "1. 第一题独有内容甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲\n"
               f"{'说明文字' * 40}\n"
-              "<!-- MATHBANK_PDF_PAGE:70 -->\n"
+              "<!-- QSMITH_PDF_PAGE:70 -->\n"
               "说明文字[公式待核对]说明文字")
     questions = [{"content": "1. 第一题独有内容甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲",
                   "answer_markdown": ""}]
@@ -291,10 +291,10 @@ def test_unassigned_notice_does_not_cross_to_unrelated_previous_page():
 
 
 def test_unassigned_notice_does_not_cross_to_distant_previous_page():
-    source = ("<!-- MATHBANK_PDF_PAGE:69 -->\n"
+    source = ("<!-- QSMITH_PDF_PAGE:69 -->\n"
               "1. 甲组完成实验记录，测得 $F_{EG}$ 随时间变化。\n"
               f"{'说明文字' * 400}\n"
-              "<!-- MATHBANK_PDF_PAGE:70 -->\n"
+              "<!-- QSMITH_PDF_PAGE:70 -->\n"
               "$F_{EG}$[公式待核对] 的读数如下。")
     questions = [{"content": "1. 甲组完成实验记录，测得 $F_{EG}$ 随时间变化。",
                   "answer_markdown": ""}]
@@ -306,10 +306,10 @@ def test_unassigned_notice_does_not_cross_to_distant_previous_page():
 
 
 def test_unassigned_notice_uses_previous_page_text_anchor():
-    source = ("<!-- MATHBANK_PDF_PAGE:69 -->\n"
+    source = ("<!-- QSMITH_PDF_PAGE:69 -->\n"
               "1. 弹簧与细绳夹角实验记录完整，读数稳定。\n"
               f"{'说明文字' * 40}\n"
-              "<!-- MATHBANK_PDF_PAGE:70 -->\n"
+              "<!-- QSMITH_PDF_PAGE:70 -->\n"
               "弹簧与细绳夹角实验记录需要补核。[公式待核对]")
     questions = [{"content": "1. 弹簧与细绳夹角实验记录完整，读数稳定。", "answer_markdown": ""}]
     diagnostics = {}
@@ -321,9 +321,9 @@ def test_unassigned_notice_uses_previous_page_text_anchor():
 
 
 def test_unassigned_notice_without_same_page_card_stays_diagnostic_only():
-    source = ("<!-- MATHBANK_PDF_PAGE:69 -->\n"
+    source = ("<!-- QSMITH_PDF_PAGE:69 -->\n"
               f"说明文字{'说明文字' * 60}[公式待核对]{'说明文字' * 60}\n"
-              "<!-- MATHBANK_PDF_PAGE:70 -->\n"
+              "<!-- QSMITH_PDF_PAGE:70 -->\n"
               "1. 第一题独有内容甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲")
     questions = [{"content": "1. 第一题独有内容甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲",
                   "answer_markdown": ""}]
@@ -336,7 +336,7 @@ def test_unassigned_notice_without_same_page_card_stays_diagnostic_only():
 
 def test_unassigned_notice_already_retained_still_blocks_without_duplicate():
     filler = "说明文字" * 80
-    source = ("<!-- MATHBANK_PDF_PAGE:69 -->\n"
+    source = ("<!-- QSMITH_PDF_PAGE:69 -->\n"
               "1. 第一题独有内容甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲\n"
               f"[公式待核对]{filler}\n"
               "2. 第二题独有内容乙乙乙乙乙乙乙乙乙乙乙乙乙乙乙乙")

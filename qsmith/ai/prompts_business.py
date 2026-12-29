@@ -398,7 +398,7 @@ FORMULA_ONLY_OCR_PROMPT = (
 COMMON_OCR_PROMPT = (
     "转录文字、公式、括号、来源，只输出结果；不输出代码块、前言。仅原图确实看不清公式/符号时标[公式待核对]，不得猜数字、正负号、条件或字形。"
     "不能因公式复杂或不熟悉记号就标记；诊断标记须在公式结束后的正文，不得写进数学环境。\n"
-    "【LaTeX】数学片段在`$...$`或`$$...$$`中，中文在外；已有定界符不得重复包裹。锁定ID `[[MBM_...]]`、结构和协议原样保留；独立 equation/align/gather/multline、tabular 原样；cases/aligned/array 整体置于数学环境。\n"
+    "【LaTeX】数学片段在`$...$`或`$$...$$`中，中文在外；已有定界符不得重复包裹。锁定ID `[[QSMITH_...]]`、结构和协议原样保留；独立 equation/align/gather/multline、tabular 原样；cases/aligned/array 整体置于数学环境。\n"
     "变量、坐标、上下标、函数、方程、不等式、集合、区间、分式、几何符号均为数学：`$f(x_1) \\leqslant f(x_2)$`、`$\\triangle PQR$`。\n"
     f"{FRACTION_STYLE_RULE}"
     f"{FILLIN_STYLE_RULE}"
@@ -1085,7 +1085,7 @@ def build_pdf_parse_system_prompt(
         "【核心拆题与分类规范】:\n"
         f"{classification_rule}"
         "2. 文字与插图忠实保留：100% 完整保留题干所有汉字，绝对禁止删除“（如图）”、“如图所示”、“如右图所示”等几何指代描述！绝对保留 Markdown/LaTeX 原有的图片链接（如 `![](/static/uploads/...)` 或 `\\includegraphics{...}`），并将其 URL/文件名提取至 `referenced_images` 数组中。如输入中出现 `[公式待核对]`、`[公式结构待核对]`、`[特殊字符待核对]` 或“公式无法安全提取”，必须原样保留标记及紧随的预览图，绝不得猜测、补写或替换公式。\n"
-        "2.1 公式锁定协议：若正文出现 `<mathbank-math id=\"MBM_...\">完整公式</mathbank-math>`，标签内公式在原位置完整可见，可用于理解、分类和解题，但它是只读来源。输出题干或原版答案时，优先在同一语义位置将每个标签替换为且仅替换为一次 `[[对应的完整 id]]`，例如 `[[MBM_xxx_0001]]`；ID 必须从 `MBM_` 起完整输出，禁止只写末尾四位数字（如 `[[0021]]`）；禁止遗漏、重复、改名或把同一 id 放入多个题目。ID引用已代表原公式连同原有数学定界符，只原样放入正文，不得写成`$[[MBM_xxx_0001]]$`、`$$[[MBM_xxx_0001]]$$`或另加其他数学外壳；普通数学的定界排版规则不适用于这些协议引用。若未使用 ID 引用，则必须在原位置逐字保留标签内的完整公式和定界符，不得省略、化简、合并或改写公式；重复出现的相同公式也须分别保留。若需要生成新解析，可另写普通 LaTeX 公式，但不得在新解析中重复这些锁定 id。\n"
+        "2.1 公式锁定协议：若正文出现 `<qsmith-math id=\"QSMITH_...\">完整公式</qsmith-math>`，标签内公式在原位置完整可见，可用于理解、分类和解题，但它是只读来源。输出题干或原版答案时，优先在同一语义位置将每个标签替换为且仅替换为一次 `[[对应的完整 id]]`，例如 `[[QSMITH_xxx_0001]]`；ID 必须从 `QSMITH_` 起完整输出，禁止只写末尾四位数字（如 `[[0021]]`）；禁止遗漏、重复、改名或把同一 id 放入多个题目。ID引用已代表原公式连同原有数学定界符，只原样放入正文，不得写成`$[[QSMITH_xxx_0001]]$`、`$$[[QSMITH_xxx_0001]]$$`或另加其他数学外壳；普通数学的定界排版规则不适用于这些协议引用。若未使用 ID 引用，则必须在原位置逐字保留标签内的完整公式和定界符，不得省略、化简、合并或改写公式；重复出现的相同公式也须分别保留。若需要生成新解析，可另写普通 LaTeX 公式，但不得在新解析中重复这些锁定 id。\n"
         "2.2 题号与区块归属：原卷题号只写入 `source_number`，不得留在 `content` 开头；`例1`、`角度1`、"
         "`变式训练`、`即学即练`、`知识点一`、`专题强化1` 等区块标签写入 `section_path`，不要当成出处或题干。"
         "同一题号在不同区块重复出现时，以区块加题号共同区分。\n"
@@ -1094,11 +1094,11 @@ def build_pdf_parse_system_prompt(
         "`易错辨析`中的判断题组（含 ×/√）和讨论小问必须保留；以`提示`给出答案的讨论小问、"
         "求合力/求大小的推导题也必须保留。纯提示、结论或只有答案没有题干的片段不生成题目；"
         "真实选择题、判断题、填空题和解答题必须保留。\n"
-        "3. 公式格式化与排版环境：选择题选项统一格式化为 `\\begin{choices} \\item ... \\end{choices}` 环境；填空题下划线统一使用标准的 `\\fillin` 宏；文本加粗必须使用 `\\textbf{...}`（严禁双星号 `**`）。`content` 与 `answer_markdown` 中的数学片段须完整置于行内 `$...$` 或独立 `$$...$$` 中，中文留在外部；保留已有定界符，不得重复包裹。公式锁定 ID `[[MBM_...]]`、完整数学/表格结构和协议标记保持原样。正确示例：`$x_1$`、`$y^2$`、`当 $x \\geqslant 0$ 时`、`$f(x_1) \\leqslant f(x_2)$`、`$C: \\dfrac{x^2}{a^2}+\\dfrac{y^2}{b^2}=1$`、`$\\triangle PQR$ 的面积`；禁止输出裸露的 `x_1`、`y^2`、`\\frac`、`\\dfrac`、`\\geqslant`、`\\subseteq` 或 `\\triangle`。\n"
+        "3. 公式格式化与排版环境：选择题选项统一格式化为 `\\begin{choices} \\item ... \\end{choices}` 环境；填空题下划线统一使用标准的 `\\fillin` 宏；文本加粗必须使用 `\\textbf{...}`（严禁双星号 `**`）。`content` 与 `answer_markdown` 中的数学片段须完整置于行内 `$...$` 或独立 `$$...$$` 中，中文留在外部；保留已有定界符，不得重复包裹。公式锁定 ID `[[QSMITH_...]]`、完整数学/表格结构和协议标记保持原样。正确示例：`$x_1$`、`$y^2$`、`当 $x \\geqslant 0$ 时`、`$f(x_1) \\leqslant f(x_2)$`、`$C: \\dfrac{x^2}{a^2}+\\dfrac{y^2}{b^2}=1$`、`$\\triangle PQR$ 的面积`；禁止输出裸露的 `x_1`、`y^2`、`\\frac`、`\\dfrac`、`\\geqslant`、`\\subseteq` 或 `\\triangle`。\n"
         f"{FRACTION_STYLE_RULE}"
         "3.1 向量字形必须忠实原文：粗体斜体使用 `$\\boldsymbol{a}$`，明确的粗体正体保留 `$\\mathbf{a}$`，箭头形式保留 `\\vec` 或 `\\overrightarrow`；不得仅凭题意改变字形。\n"
         "4. 符号与公式规范：仅对含义明确的 Unicode 数学字符与结构（如 √、∈、α、β以及分子/分母边界清晰的分式）规范化为等价 LaTeX 语法（如 `\\sqrt{...}`, `\\dfrac{...}{...}`, `\\in`, `\\alpha`），分式大小按上述分式规则。不得将普通字母 `j`、`p` 等根据语境猜成希腊字母或分式；不得根据题意自行重建原文中已损坏、缺失或标记待核对的公式。\n"
-        "4.1 PDF 跨页协议：`<!-- MATHBANK_PDF_PAGE:N -->` 仅表示后续原文来自 PDF 第 N 页，用于来源追踪，不是题目边界，也不得出现在输出题干中。若一道题的题干、公式、表格、选项或解析跨越页标，必须按上下文合并为同一道完整题目，禁止按页拆成两题。\n"
+        "4.1 PDF 跨页协议：`<!-- QSMITH_PDF_PAGE:N -->` 仅表示后续原文来自 PDF 第 N 页，用于来源追踪，不是题目边界，也不得出现在输出题干中。若一道题的题干、公式、表格、选项或解析跨越页标，必须按上下文合并为同一道完整题目，禁止按页拆成两题。\n"
         "5. 换行与段落规范：不同小问（如 (1)、(2)、(i)、(ii)）、证明推导步骤与自然段落之间，必须使用双换行/空行（`\\n\\n`）分隔！\n"
         "6. 题干净化与客观题答案：若题干/括号/下划线中夹带了答案，必须擦除还原为纯净的空占位符；仅在答案规则允许提取或生成时，客观题（选择题/填空题）才在 `answer_markdown` 第一行输出最终答案；若规则要求空字符串则保持空白，不得自行生成。\n"
         "6.1 原版评分信息：卷面分值的排版净化仅限content题号旁的“本小题若干分”等元信息。answer_markdown中的原版评分点、评分说明以及推导末尾“……3分”“……6分”“……13分”“……15分”等必须在原位置逐字保留，不得把它们当作页脚、题号旁元信息或多余解释删去；这些不是要求重新推导的答案。题干或答案中作为数学条件、单位的“分”也必须保留，禁止按包含“分”一概清理。原文没有的评分点不得推测或补写。\n"
@@ -1153,9 +1153,9 @@ def build_import_parse_system_prompt(
         "\n【单文件 TeX 源码专项规则】:\n"
         "1. 输入已由本地预处理器提取 document 正文并清除普通注释；不得把 documentclass、usepackage、页眉页脚或宏定义上下文当成题目。\n"
         "2. 识别 question/problem/exercise/enumerate/item、parts/subparts/part、choices/choice/CorrectChoice、tasks/task 等常见结构。每个顶层题目只输出一次，小问必须保留在所属大题内。\n"
-        "3. `[MATHBANK_ORIGINAL_CORRECT]` 只表示原卷标注的正确选项：将其转换为带 `[EXTRACTED_ORIGINAL]` 的答案字母，题干 choices 中不得保留该标记。\n"
+        "3. `[QSMITH_ORIGINAL_CORRECT]` 只表示原卷标注的正确选项：将其转换为带 `[EXTRACTED_ORIGINAL]` 的答案字母，题干 choices 中不得保留该标记。\n"
         "4. solution/answer/analysis/proof 等原卷答案环境必须关联到前一道题并标记 `[EXTRACTED_ORIGINAL]`，不得把答案误拆成新题。\n"
-        "5. `[MATHBANK_TEX_MACRO_CONTEXT_BEGIN/END]` 之间仅是未展开宏的定义上下文。应将正文中的自定义宏转换为等价标准 LaTeX，不得把上下文或未定义宏原样写进题干。\n"
+        "5. `[QSMITH_TEX_MACRO_CONTEXT_BEGIN/END]` 之间仅是未展开宏的定义上下文。应将正文中的自定义宏转换为等价标准 LaTeX，不得把上下文或未定义宏原样写进题干。\n"
         "6. 完整保留 tabular/array/matrix/cases/aligned 等数学和表格结构；TikZ 源码不得擅自改写，若无法安全转为题干插图则原样保留并提示人工核对。\n"
         "7. includegraphics 的原始文件名必须同时放入 referenced_images；不要虚构、改名或丢弃图片引用。\n"
         "8. input/include 指向的外部子文件在单文件模式下不可读取，不得根据文件名猜测缺失题目。\n"
@@ -1190,7 +1190,7 @@ def build_latex_error_explanation_prompts(diagnostic: dict) -> tuple[str, str]:
 
 _TIKZ_GEOMETRY_PLAN = """【平面几何可交给本地程序计算】
 新画的平面图若能完整表达为下列图元和构造，优先只输出一个 JSON 对象。下列数字和点名只是格式示例，按本题替换：
-{"mathbank_geometry":1,"axes":false,"points":[["A","below left","xy",0,0],["B","below right","xy",4,0],["C","above","isosceles_apex","A","B",30,"left"]],"draw":[["segment","A","B"],["segment","B","C"],["segment","C","A"],["angle","A","C","B"]],"checks":[["angle","A","C","B",30,"题中含30度的原文短句"]]}
+{"qsmith_geometry":1,"axes":false,"points":[["A","below left","xy",0,0],["B","below right","xy",4,0],["C","above","isosceles_apex","A","B",30,"left"]],"draw":[["segment","A","B"],["segment","B","C"],["segment","C","A"],["angle","A","C","B"]],"checks":[["angle","A","C","B",30,"题中含30度的原文短句"]]}
 points 每项为 [点名,标签位置,构造,参数...]，前面的点才可引用。每个点都会可见标注；点名用如 A、T1 的 ASCII 字母数字，位置用 above、below、left、right 或如 above left。
 能用点、线段、坐标轴和圆完整复现的图，特别是三角形、等腰梯形等的外接圆，使用此 JSON。圆心用 circumcenter(A,B,C) 由三个不共线顶点求得，写 ["circle_through","E","A"] 绘制圆 E，使圆心、半径与顶点共享单位。用 equal_length(E,A,E,D) 等验算其余顶点。无需为原图未画出的动点切换为普通 TikZ。
 构造参数：xy(x,y) 仅用于已知点、坐标系原点或自由基点，不能手填可构造的派生点；midpoint(A,B)；foot(P,A,B)、reflect(P,A,B) 关于直线 AB；intersection(A,B,C,D) 为两直线 AB/CD 交点；sss(B,C,AB,AC,left/right) 与 isosceles_apex(B,C,顶角度数,left/right) 均构造相对 B→C 左/右侧的顶点；incenter(A,B,C)；bisector(A,B,C) 为 A 的内角平分线与 BC 交点；tangent(P,O,半径,left/right) 相对 O→P 选切点；conic(P,dx,dy,O,横半轴,纵半轴,first/last) 为 P+t(dx,dy) 与轴向椭圆的较小/较大 t 交点，圆的两半轴相等。
@@ -1203,7 +1203,7 @@ checks 每项为 [检查名,参数...,题干或绘图要求中的逐字短引文
 
 _TIKZ_SPATIAL_PLAN = """【三维几何交给本地程序计算】
 如果目标图是一座长方体、正方体、凸棱柱或凸棱锥，且能完整表达为以下几何计划，优先只输出 JSON，勿生成 TikZ 或推导说明。坐标必须是三维空间坐标，竖直方向为 z。程序会验算立体和条件、自动补齐棱、投影并确定遮挡虚线。
-格式为 {"mathbank_geometry":2,"view":"auto","solid":[类型,底面点名数组,上底点名数组或顶点名,题干中的立体类型原文短句],"points":[[点名,标注方位,构造,参数...]],"draw":[["segment",点名,点名]],"checks":[[检查,参数...,原文短句]]}。例如 solid 为 ["box",["A","B","C","D"],["A1","B1","C1","D1"],"长方体"]，最后一项必须是本题原文。box 用于长方体和正方体，prism 用于棱柱，pyramid 用于棱锥和四面体。底面按边界顺序列出 3 至 8 点，棱柱和长方体的上下底点须一一对应。view 用 auto 或 front_left/front_right/back_left/back_right，以 z 向上且从 x 正侧看为 right，从 y 负侧看为 front。有原图时选与原图可见面相符的视角。
+格式为 {"qsmith_geometry":2,"view":"auto","solid":[类型,底面点名数组,上底点名数组或顶点名,题干中的立体类型原文短句],"points":[[点名,标注方位,构造,参数...]],"draw":[["segment",点名,点名]],"checks":[[检查,参数...,原文短句]]}。例如 solid 为 ["box",["A","B","C","D"],["A1","B1","C1","D1"],"长方体"]，最后一项必须是本题原文。box 用于长方体和正方体，prism 用于棱柱，pyramid 用于棱锥和四面体。底面按边界顺序列出 3 至 8 点，棱柱和长方体的上下底点须一一对应。view 用 auto 或 front_left/front_right/back_left/back_right，以 z 向上且从 x 正侧看为 right，从 y 负侧看为 front。有原图时选与原图可见面相符的视角。
 points 先定义被引用点，使用 A、A1 等字母数字名。标注方位用 above、below、left、right 或如 above left。构造支持 xyz(x,y,z)、translate(P,dx,dy,dz)、midpoint(A,B)、divide(A,B,t) 表示 A+t(B-A)、foot_line(P,A,B)、foot_plane(P,A,B,C)、reflect_plane(P,A,B,C)、intersection(A,B,C,D) 两条空间直线交点、line_plane(A,B,C,D,E) 直线 AB 与平面 CDE 的交点。用构造计算派生点，坐标系中自由的比例可取便于验算的值。数值须是 JSON 数字。
 有参考图时先核对哪些面在前方，再选视向。选一至三对明显分开的外轮廓点填写 "reference_left_to_right":[["B","C"]]（例表示 B 在 C 左侧）。优先选底边左右端点，勿把内点或近乎竖直对齐的点都列入。程序在原视向的面显隐下微调，并优先保留这几个左右提示。
 有参考图时再填关键的本体棱线，例如 "reference_edge_visibility":[["A","C","dashed"],["A","B","solid"]]，最多 24 项。抄录原图明确的虚棱和实棱，不填写辅助线、不猜测被遮住而根本没画的棱。程序根据这些提示保留原图从哪一侧观察，左右点序其次。
@@ -1396,7 +1396,7 @@ def build_source_repair_prompt(items, verdicts):
 
 
 # Original 2.7.0 PDF OCR protocol; other document prompts retain their own updates.
-PDF_ORIGINAL_COMMON_OCR_PROMPT = '转录文字、公式、括号、来源，只输出结果；不输出代码块、前言。看不清公式/符号标[公式待核对]，不得猜数字、正负号、条件或字形。\n【LaTeX】数学片段在`$...$`或`$$...$$`中，中文在外；已有定界符不得重复包裹。锁定ID `[[MBM_...]]`、结构和协议原样保留；独立 equation/align/gather/multline、tabular 原样；cases/aligned/array 整体置于数学环境。\n变量、坐标、上下标、函数、方程、不等式、集合、区间、分式、几何符号均为数学：`$f(x_1) \\leqslant f(x_2)$`、`$\\triangle PQR$`。\n【分式】新生成或未锁定的转录公式：主体分式用 `\\dfrac`；上标（含指数）、下标和嵌套内层分式用 `\\frac`。例：`$\\dfrac{x+1}{x-1}$`、`$2^{\\frac{n+1}{2}}$`、`$\\dfrac{1+\\frac{1}{x}}{2}$`。原文显式 `\\tfrac`/`\\cfrac` 保留；锁定公式及其 ID 优先原样保留，不受本规则改写。\n向量字形按图：粗体斜体用 `\\boldsymbol`，明确的粗体正体保留 `\\mathbf`，箭头保留 `\\vec` 或 `\\overrightarrow`；不凭题意改字形。\n选择题用完整 `\\begin{choices}...\\end{choices}`，每项以 `\\item` 开头并去掉原 A/B/C/D 标号；填空用 `\\fillin`；小问和推导以空行分段。\n表格用 `tabular` 保留行列，合并格用 `multicolumn/multirow`；整表不包$或$$，格内数学保留定界符；标题、小问和图号顺序不变。\n多图/表内图在原位写 `[插图待补: 图1]`（无图号按阅读顺序编号），表格内占位留在所属单元格；勿描述、猜测或重绘。过滤 \\, 与 \\!。'
+PDF_ORIGINAL_COMMON_OCR_PROMPT = '转录文字、公式、括号、来源，只输出结果；不输出代码块、前言。看不清公式/符号标[公式待核对]，不得猜数字、正负号、条件或字形。\n【LaTeX】数学片段在`$...$`或`$$...$$`中，中文在外；已有定界符不得重复包裹。锁定ID `[[QSMITH_...]]`、结构和协议原样保留；独立 equation/align/gather/multline、tabular 原样；cases/aligned/array 整体置于数学环境。\n变量、坐标、上下标、函数、方程、不等式、集合、区间、分式、几何符号均为数学：`$f(x_1) \\leqslant f(x_2)$`、`$\\triangle PQR$`。\n【分式】新生成或未锁定的转录公式：主体分式用 `\\dfrac`；上标（含指数）、下标和嵌套内层分式用 `\\frac`。例：`$\\dfrac{x+1}{x-1}$`、`$2^{\\frac{n+1}{2}}$`、`$\\dfrac{1+\\frac{1}{x}}{2}$`。原文显式 `\\tfrac`/`\\cfrac` 保留；锁定公式及其 ID 优先原样保留，不受本规则改写。\n向量字形按图：粗体斜体用 `\\boldsymbol`，明确的粗体正体保留 `\\mathbf`，箭头保留 `\\vec` 或 `\\overrightarrow`；不凭题意改字形。\n选择题用完整 `\\begin{choices}...\\end{choices}`，每项以 `\\item` 开头并去掉原 A/B/C/D 标号；填空用 `\\fillin`；小问和推导以空行分段。\n表格用 `tabular` 保留行列，合并格用 `multicolumn/multirow`；整表不包$或$$，格内数学保留定界符；标题、小问和图号顺序不变。\n多图/表内图在原位写 `[插图待补: 图1]`（无图号按阅读顺序编号），表格内占位留在所属单元格；勿描述、猜测或重绘。过滤 \\, 与 \\!。'
 PDF_ORIGINAL_COMMON_OCR_PROMPT += (
     "【高风险字形】逐字对照原页，不得按题意猜测：特别检查 "
     "θ/ϑ 与 q、μ 与 m、ν 与 v、ρ 与 p、χ 与 x、l/ℓ、O/0、I/1、"

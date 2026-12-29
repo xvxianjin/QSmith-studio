@@ -21,7 +21,7 @@ MAX_PAGES = 100
 MAX_SOURCE_CHARACTERS = 500_000
 MAX_GLYPHS = 10_000
 _SECRET = secrets.token_bytes(32)
-_PAGE_MARKER = re.compile(r"<!-- MATHBANK_PDF_PAGE:(\d+) -->")
+_PAGE_MARKER = re.compile(r"<!-- QSMITH_PDF_PAGE:(\d+) -->")
 _BUILTIN_FONTS = {"Helvetica": "helv", "Times-Roman": "tiro", "Courier": "cour",
                   "Heiti": "china-s", "Song": "china-ss"}
 _DIAGNOSTIC_KEYS = ("pdf_native_repair", "pdf_native_regions", "pdf_layout")

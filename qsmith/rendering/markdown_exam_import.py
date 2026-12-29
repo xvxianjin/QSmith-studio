@@ -10,7 +10,7 @@ from qsmith.questions.content_locks import (
 )
 from qsmith.storage.question_assets import image_reference_spans, unsupported_markdown_image_references
 from qsmith.storage.question_assets import markdown_literal_ranges
-from qsmith.rendering.tex_helper import MAX_TEX_BYTES, decode_tex_bytes, tex_asset_basename, tex_asset_references_match
+from qsmith.rendering.tex_exam_import import MAX_TEX_BYTES, decode_tex_bytes, tex_asset_basename, tex_asset_references_match
 
 
 MAX_MARKDOWN_BYTES = MAX_TEX_BYTES

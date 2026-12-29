@@ -5,7 +5,7 @@
 # Keep their hashes meaningful instead of changing expectations on Windows.
 *.py text eol=lf
 *.js text eol=lf
-覆盖升级说明.txt text eol=lf
+"QSmith Studio 覆盖升级说明.txt" text eol=lf
 
 # Desktop host release binaries are not text.
 *.exe binary

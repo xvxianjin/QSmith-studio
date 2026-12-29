@@ -35,7 +35,7 @@ from qsmith.ingestion.pdf.pdf_vision_request import (
 from qsmith.runtime.task_manager import TaskCancelled
 
 
-LAYOUT_SCHEMA = "mathbank.pdf-layout.v1"
+LAYOUT_SCHEMA = "qsmith.pdf-layout.v1"
 MAX_FIGURES_PER_PAGE = 32
 MAX_SOURCE_CHARS = 50000
 PDF_STRATEGIES = frozenset({"native_preferred", "force_ocr", "layout_aware"})
@@ -455,7 +455,7 @@ def _move_figure_slots_to_question_headings(
     insertions = {}
     removals = {}
     for index, slot in enumerate(slots):
-        sentinel = f"\x00MATHBANK_FIGURE_SLOT_{index}\x00"
+        sentinel = f"\x00QSMITH_FIGURE_SLOT_{index}\x00"
         sentinels[sentinel] = slot
         insertions.setdefault(moves.get(slot["id"], slot["start"]), []).append(
             (sentinel, slot["id"] in moves)
@@ -1108,7 +1108,7 @@ def _request_independent_layouts(
         if not future.cancelled():
             future.exception()
 
-    executor = ThreadPoolExecutor(max_workers=min(4, len(jobs)), thread_name_prefix="mathbank-pdf-layout")
+    executor = ThreadPoolExecutor(max_workers=min(4, len(jobs)), thread_name_prefix="qsmith-pdf-layout")
     futures = []
     cancelled = False
     try:
@@ -1478,7 +1478,7 @@ def _pdf_review_origins(result: dict, diagnostics: dict) -> tuple[dict, dict]:
     # originate in the same source used by formula reconciliation, not a guess
     # based on output order or a model-supplied question number.
     for page, source in zip(result["pages"], result.get("page_texts", [])):
-        value = re.sub(r"<!-- MATHBANK_PDF_PAGE:\d+ -->", "", str(source or "").strip())
+        value = re.sub(r"<!-- QSMITH_PDF_PAGE:\d+ -->", "", str(source or "").strip())
         if not str(source or "").strip():
             continue
         if source_ranges:

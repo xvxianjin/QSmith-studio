@@ -10,7 +10,7 @@ from dataclasses import asdict, dataclass
 import os
 import warnings
 
-from qsmith.runtime.env_compat import env_value
+from qsmith.runtime.env_settings import env_value
 
 MIB = 1024 * 1024
 

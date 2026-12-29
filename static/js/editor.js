@@ -199,7 +199,7 @@ function applyBankBatchDeleteResult(deletedIds, message, failedIds = [], toastTy
     else loadQuestions();
     loadCategories();
     refreshRelatedDropdown(undefined, {refreshAfterDelete: true});
-    window.dispatchEvent(new Event('mathbank-question-mutated'));
+    window.dispatchEvent(new Event('qsmith-question-mutated'));
 }
 
 async function deleteQuestionsThroughSingleEndpoint(questionIds) {
@@ -2161,7 +2161,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
         window.showBankDetail = showBankDetail;
         window.closeBankDetail = closeBankDetail;
 
-        const BANK_VIEW_STORAGE_KEY = 'qsmith_bank_view_mode';
+        const BANK_VIEW_STORAGE_KEY = 'qsmith_v4_bank_view_mode';
 
         function resolveBankViewMode(mode) {
             return ['card', 'compact', 'table'].includes(mode) ? mode : 'card';
@@ -2400,14 +2400,14 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
 
         function getLocalStorageDrafts() {
             try {
-                return JSON.parse(localStorage.getItem('qsmith_local_drafts')) || [];
+                return JSON.parse(localStorage.getItem('qsmith_v4_local_drafts')) || [];
             } catch(e) {
                 return [];
             }
         }
 
         function setLocalStorageDrafts(drafts) {
-            localStorage.setItem('qsmith_local_drafts', JSON.stringify(drafts));
+            localStorage.setItem('qsmith_v4_local_drafts', JSON.stringify(drafts));
         }
 
         function updateDraftCountBadge() {
@@ -4095,12 +4095,12 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             // leave KaTeX's untrusted-command policy unchanged.
             const { Span, SvgNode, PathNode } = renderer.__domTree;
             renderer.__defineFunction({
-                type: 'mathbankParallelogram',
+                type: 'qsmithParallelogram',
                 names: ['\\parallelogram'],
                 props: { numArgs: 0, allowedInText: true, allowedInArgument: true },
-                handler: ({ parser }) => ({ type: 'mathbankParallelogram', mode: parser.mode }),
+                handler: ({ parser }) => ({ type: 'qsmithParallelogram', mode: parser.mode }),
                 htmlBuilder: (group, options) => {
-                    const path = new PathNode('mathbankParallelogram',
+                    const path = new PathNode('qsmithParallelogram',
                         'M230 0H930L700 600H0Z M266 50L70 550H665L860 50Z');
                     const svg = new SvgNode([path], {
                         width: '0.93em', height: '0.6em', viewBox: '0 0 930 600',
@@ -4129,11 +4129,11 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             renderer.__defineMacro('\\ensuremath', context =>
                 context.mode === 'text' ? '\\({#1}\\)' : '{#1}');
             renderer.__defineFunction({
-                type: 'mathbankArcAccent', names: ['\\mathbankArcAccent'],
+                type: 'qsmithArcAccent', names: ['\\qsmithArcAccent'],
                 props: { numArgs: 0, allowedInArgument: true },
-                handler: ({ parser }) => ({ type: 'mathbankArcAccent', mode: parser.mode }),
+                handler: ({ parser }) => ({ type: 'qsmithArcAccent', mode: parser.mode }),
                 htmlBuilder: (group, options) => {
-                    const path = new PathNode('mathbankArcAccent',
+                    const path = new PathNode('qsmithArcAccent',
                         'M0 280 Q500 -200 1000 280 L1000 330 Q500 -150 0 330 Z');
                     const svg = new SvgNode([path], {
                         width: '100%', height: '0.33em', viewBox: '0 0 1000 330',
@@ -4153,7 +4153,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                 mathmlBuilder: () => createMathMLSymbol('⏜', { stretchy: 'true', accent: 'true' })
             });
             ['wideparen', 'overparen', 'widearc'].forEach(name => {
-                renderer.__defineMacro('\\' + name, '\\overset{\\mathbankArcAccent}{#1}');
+                renderer.__defineMacro('\\' + name, '\\overset{\\qsmithArcAccent}{#1}');
             });
             renderer.__defineMacro('\\overarc', context => {
                 context.consumeSpaces();
@@ -4169,13 +4169,13 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                 return '\\wideparen';
             });
             renderer.__defineFunction({
-                type: 'mathbankPerThousand', names: ['\\perthousand', '\\textperthousand', '\\permil'],
+                type: 'qsmithPerThousand', names: ['\\perthousand', '\\textperthousand', '\\permil'],
                 props: { numArgs: 0, allowedInText: true, allowedInArgument: true },
-                handler: ({ parser }) => ({ type: 'mathbankPerThousand', mode: parser.mode }),
+                handler: ({ parser }) => ({ type: 'qsmithPerThousand', mode: parser.mode }),
                 htmlBuilder: (group, options) => {
                     const ring = (x, y) => `M${x} ${y - 110}a110 110 0 1 1 0 220a110 110 0 1 1 0 -220Z`
                         + `M${x} ${y - 70}a70 70 0 1 0 0 140a70 70 0 1 0 0 -140Z`;
-                    const path = new PathNode('mathbankPerThousand',
+                    const path = new PathNode('qsmithPerThousand',
                         ring(140, 140) + ring(530, 555) + ring(810, 555) + 'M570 30H625L245 665H190Z');
                     const svg = new SvgNode([path], {
                         width: '0.95em', height: '0.7em', viewBox: '0 0 950 700',
@@ -4248,8 +4248,8 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                 /\\begin\{tikzpicture\}[\s\S]*?\\end\{tikzpicture\}/g,
                 /!\[[^\]\n]*\]\([^\n)]*\)/g,
                 /\]\([^\n)]*\)/g,
-                /<mathbank-math\b[^>]*>[\s\S]*?<\/mathbank-math\s*>/g,
-                /\[\[MBM_[A-Za-z0-9_:-]+\]\]/g,
+                /<qsmith-math\b[^>]*>[\s\S]*?<\/qsmith-math\s*>/g,
+                /\[\[QSMITH_[A-Za-z0-9_:-]+\]\]/g,
                 // Formula-review placeholders are inserted by
                 // import-formula-review.js before this preprocessor runs.
                 /@@QSMITH_FORMULA_REVIEW_\d+@@/g,
@@ -4344,7 +4344,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
         }
 
         function previewLiteralPattern() {
-            return /```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)|(`+)[\s\S]*?\1(?!`)|\\begin\{(tikzpicture|verbatim\*?|Verbatim\*?|lstlisting|minted|comment)\}[\s\S]*?(?:\\end\{\2\}|$)|\\(?:verb|Verb|lstinline)\*?(?:\[[^\]\n]*\])?([^\w\s{])[^\n]*?(?:\3|(?=\r?\n)|$)|\\mintinline(?:\[[^\]\n]*\])?\{[^{}\n]*\}([^\w\s{])[^\n]*?(?:\4|(?=\r?\n)|$)|\\(?:detokenize|url|path|lstinline\*?(?:\[[^\]\n]*\])?|mintinline(?:\[[^\]\n]*\])?\{[^{}\n]*\})\s*\{|<(?:[cC][oO][dD][eE]|[pP][rR][eE])\b[^>]*>[\s\S]*?(?:<\/(?:[cC][oO][dD][eE]|[pP][rR][eE])\s*>|$)|!\[[^\]\n]*\]\([^\n)]*\)|\]\([^\n)]*\)|[hH][tT][tT][pP][sS]?:\/\/[^\s<>"']+|<mathbank-math\b[^>]*>[\s\S]*?<\/mathbank-math\s*>|<\/?[A-Za-z][^>\n]*>|\[\[MBM_[A-Za-z0-9_:-]+\]\]/g;
+            return /```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)|(`+)[\s\S]*?\1(?!`)|\\begin\{(tikzpicture|verbatim\*?|Verbatim\*?|lstlisting|minted|comment)\}[\s\S]*?(?:\\end\{\2\}|$)|\\(?:verb|Verb|lstinline)\*?(?:\[[^\]\n]*\])?([^\w\s{])[^\n]*?(?:\3|(?=\r?\n)|$)|\\mintinline(?:\[[^\]\n]*\])?\{[^{}\n]*\}([^\w\s{])[^\n]*?(?:\4|(?=\r?\n)|$)|\\(?:detokenize|url|path|lstinline\*?(?:\[[^\]\n]*\])?|mintinline(?:\[[^\]\n]*\])?\{[^{}\n]*\})\s*\{|<(?:[cC][oO][dD][eE]|[pP][rR][eE])\b[^>]*>[\s\S]*?(?:<\/(?:[cC][oO][dD][eE]|[pP][rR][eE])\s*>|$)|!\[[^\]\n]*\]\([^\n)]*\)|\]\([^\n)]*\)|[hH][tT][tT][pP][sS]?:\/\/[^\s<>"']+|<qsmith-math\b[^>]*>[\s\S]*?<\/qsmith-math\s*>|<\/?[A-Za-z][^>\n]*>|\[\[QSMITH_[A-Za-z0-9_:-]+\]\]/g;
         }
 
         function previewLiteralEnd(text, match) {
@@ -4850,7 +4850,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
         }
 
         function stripSourceAttributionComment(text) {
-            const prefix = '<!-- MathBank source attribution:\n';
+            const prefix = '<!-- QSmith Studio source attribution:\n';
             if (!text.startsWith(prefix)) return text;
             const closing = text.indexOf('-->', prefix.length);
             if (closing < 0) return text;
@@ -5523,7 +5523,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                     if (Number(owner.id) !== sourceId || String(owner[reference.field] || '') !== entry.originalSource
                             || !current || current.status !== 'resolved'
                             || Number(current.target_question_id) !== entry.target) {
-                        window.dispatchEvent(new Event('mathbank-question-mutated'));
+                        window.dispatchEvent(new Event('qsmith-question-mutated'));
                         showToast('此处引用已变化，已刷新引用信息，请重新查看', 'info');
                         return;
                     }

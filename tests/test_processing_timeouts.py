@@ -31,7 +31,7 @@ def test_word_conversion_and_formula_fallback_receive_different_budgets(monkeypa
 
 
 def test_latex_timeout_message_matches_current_per_pass_budget(monkeypatch):
-    from qsmith.rendering import paper_helper as paper
+    from qsmith.rendering import paper_latex_export as paper
     with paper._PDF_CACHE_LOCK:
         paper._PDF_CACHE.clear()
     def run(command, **options):

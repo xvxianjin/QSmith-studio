@@ -36,8 +36,8 @@ _CONTENT_HEADING = re.compile(
     r"^[ \t]*(?:#{1,6}[ \t]*)?(?:\*\*|__)?[ \t]*[（(]?[ \t]*(\d{1,3})[ \t]*"
     r"(?:[.．、](?!\d)|[)）])"
 )
-_LOCK_ID = re.compile(r"""<mathbank-math\s+id\s*=\s*(["'])(MBM_[A-Za-z0-9_-]+)\1\s*>""")
-_LOCK_BLOCK = re.compile(r"<mathbank-math\b[^>]*>.*?</mathbank-math\s*>", re.DOTALL)
+_LOCK_ID = re.compile(r"""<qsmith-math\s+id\s*=\s*(["'])(QSMITH_[A-Za-z0-9_-]+)\1\s*>""")
+_LOCK_BLOCK = re.compile(r"<qsmith-math\b[^>]*>.*?</qsmith-math\s*>", re.DOTALL)
 _URL = re.compile(r"!\[[^\]]*\]\(\s*<?([^)\s>]+)")
 _SLOT = re.compile(r"\[(?:插图|图片|figure)[^\]]*待补[^\]]*\]|\[\[FIGURE[^\]]*\]\]", re.IGNORECASE)
 _CHOICE_CUT = re.compile(r"\\begin\{choices\}|(?m:^[ \t]*[A-E][.．、)])")

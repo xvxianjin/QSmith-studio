@@ -462,7 +462,7 @@ def first_pass_cache(setup):
         sources = [match["source_excerpt"] for match in setup.diagnostics["source_matches"]
                    if setup.diagnostics["pdf_review_items"][match["question_index"]]["source_pages"] == [number]]
         cached.append({"page_number": number, "origin": "ocr", "figures": [],
-                       "markdown": f"<!-- MATHBANK_PDF_PAGE:{number} -->\n" + "\n\n".join(sources)
+                       "markdown": f"<!-- QSMITH_PDF_PAGE:{number} -->\n" + "\n\n".join(sources)
                                    + f"\n\nUNRELATED_CACHE_MUST_NOT_SEND_{number}"})
     baseline = verify._source_baseline(cached, setup.numbers)
     for match in setup.diagnostics["source_matches"]:
@@ -495,7 +495,7 @@ def test_incomplete_or_mismatched_cache_never_qualifies_a_referee_call(setup, ch
     elif change == "reordered_page": cache[0], cache[1] = cache[1], cache[0]
     elif change == "wrong_number": cache[0]["page_number"] = 2
     elif change == "wrong_marker": cache[0]["markdown"] = cache[0]["markdown"].replace("PAGE:1", "PAGE:2")
-    elif change == "duplicate_marker": cache[0]["markdown"] += "<!-- MATHBANK_PDF_PAGE:1 -->"
+    elif change == "duplicate_marker": cache[0]["markdown"] += "<!-- QSMITH_PDF_PAGE:1 -->"
     elif change == "missing_origin": cache[0].pop("origin")
     elif change == "missing_figures": cache[0].pop("figures")
     elif change == "truncated": cache[0]["truncated"] = True
@@ -547,7 +547,7 @@ def test_skipped_reasons_explain_the_block_without_exposing_source_text(setup, m
 
 
 @pytest.mark.parametrize("source,output", [
-    ("14. 已知 $x=1$，求值。", "给出 [[MBM_unknown]]，求值。"),
+    ("14. 已知 $x=1$，求值。", "给出 [[QSMITH_unknown]]，求值。"),
     ("14. 已知 $x=1$，求值。", "给出 [公式待核对]，求值。"),
     ("14. 已知 $x=1$，求值。", "给出 [公式结构待核对]，求值。"),
     ("14. 已知 $x=1$。![图](/static/uploads/a.png)", "给出 $x=1$。![图](/static/uploads/b.png)"),
@@ -722,7 +722,7 @@ def test_source_only_formula_placeholder_is_checked_against_original_page(setup,
     assert setup.prompt_items[0][0]["local_suspicions"]["content"] == "formula_difference"
 
 
-@pytest.mark.parametrize("blocked", ["[公式待核对]", "[公式结构待核对]", "无法识别的公式", "[[MBM_unknown]]"])
+@pytest.mark.parametrize("blocked", ["[公式待核对]", "[公式结构待核对]", "无法识别的公式", "[[QSMITH_unknown]]"])
 def test_source_placeholder_does_not_allow_incomplete_output_or_unknown_identity(setup, blocked):
     setup.questions.clear()
     setup.diagnostics = {"source_matches": [], "pdf_review_items": []}
@@ -733,7 +733,7 @@ def test_source_placeholder_does_not_allow_incomplete_output_or_unknown_identity
     assert setup.questions == original
 
 
-@pytest.mark.parametrize("source_tail", ["[插图待补: 图1]", '<img src="a.png">', "[[MBM_unknown]]"])
+@pytest.mark.parametrize("source_tail", ["[插图待补: 图1]", '<img src="a.png">', "[[QSMITH_unknown]]"])
 def test_source_only_formula_placeholder_does_not_bypass_image_or_identity_guard(setup, source_tail):
     setup.questions.clear()
     setup.diagnostics = {"source_matches": [], "pdf_review_items": []}

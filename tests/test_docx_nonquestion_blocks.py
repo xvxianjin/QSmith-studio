@@ -38,7 +38,7 @@ def test_context_intro_and_fill_block_do_not_become_five_questions():
                 "formula_lock_review": {
                     "blocking": True,
                     "missing_count": 1,
-                    "items": [{"lock_id": "MBM_nqblock_0001", "question_number": 2, "formula": "$F=ma$"}],
+                    "items": [{"lock_id": "QSMITH_nqblock_0001", "question_number": 2, "formula": "$F=ma$"}],
                 },
             },
         },

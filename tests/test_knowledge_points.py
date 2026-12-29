@@ -144,7 +144,7 @@ def test_resource_rejects_inconsistent_counts_identities_and_paths(tmp_path, mon
 
 def test_resource_rejects_duplicate_json_keys(tmp_path, monkeypatch):
     target = tmp_path / "catalog.json"
-    target.write_text('{"schema_version":"mathbank-knowledge-points-v1","points":[],"points":[]}', encoding="utf-8")
+    target.write_text('{"schema_version":"qsmith-knowledge-points-v1","points":[],"points":[]}', encoding="utf-8")
     monkeypatch.setattr(knowledge_points, "CATALOG_FILE", target)
     knowledge_points._resource_points.cache_clear()
     try:

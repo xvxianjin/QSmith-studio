@@ -31,11 +31,11 @@ from qsmith.storage.database import SessionLocal, Question, engine
 
 ROOT = Path.cwd().resolve()
 assert Path(main.PROJECT_ROOT).resolve() == ROOT
-assert Path(engine.url.database).resolve() == ROOT / "math_question_bank.db"
+assert Path(engine.url.database).resolve() == ROOT / "qsmith.db"
 assert not (ROOT / ".env").exists()
 assert main.PDF_CLOUD_ONLY is True
-STRATEGY = os.environ["MATHBANK_ISOLATED_PDF_STRATEGY"]
-RETRY = os.environ.get("MATHBANK_ISOLATED_PDF_RETRY", "")
+STRATEGY = os.environ["QSMITH_ISOLATED_PDF_STRATEGY"]
+RETRY = os.environ.get("QSMITH_ISOLATED_PDF_RETRY", "")
 CURRICULUM = {"必修二": {"9. 统计": ["9.2 用样本估计总体"]}}
 main.METADATA_CACHE = {"curriculum_version": "A", "curriculum": CURRICULUM}
 main.schedule_database_export = lambda *_a, **_k: None
@@ -112,7 +112,7 @@ class Reply:
 api_calls = []
 def post(config, payload, **kwargs):
     assert config is provider
-    expected_source = source if STRATEGY == "layout_aware" else "<!-- MATHBANK_PDF_PAGE:1 -->\n" + source
+    expected_source = source if STRATEGY == "layout_aware" else "<!-- QSMITH_PDF_PAGE:1 -->\n" + source
     assert payload["messages"][1]["content"].strip() == expected_source
     assert "content" in payload["messages"][0]["content"]
     assert "answer_markdown" in payload["messages"][0]["content"]
@@ -272,8 +272,8 @@ def run_cloud_upload(tmp_path, strategy, retry=""):
     (workspace / "static").mkdir()
     runner = workspace / "isolated_cloud_upload.py"
     runner.write_text(SCENARIO, encoding="utf-8")
-    environment = dict(os.environ, PYTHONPATH=str(workspace), MATHBANK_ISOLATED_PDF_STRATEGY=strategy,
-                       MATHBANK_ISOLATED_PDF_RETRY=retry)
+    environment = dict(os.environ, PYTHONPATH=str(workspace), QSMITH_ISOLATED_PDF_STRATEGY=strategy,
+                       QSMITH_ISOLATED_PDF_RETRY=retry)
     result = subprocess.run([sys.executable, str(runner)], cwd=workspace, env=environment,
                             capture_output=True, text=True, timeout=60)
     assert result.returncode == 0, result.stdout[-7000:] + "\n" + result.stderr[-7000:]

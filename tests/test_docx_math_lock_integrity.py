@@ -32,7 +32,7 @@ def test_complete_lock_id_is_verified_even_when_surrounding_typesetting_changed(
 
 def test_wrong_lock_id_is_missing_and_creates_blocking_review_with_formula():
     source, locks = _source_and_question()
-    wrong_id = "MBM_wordlock_9999"
+    wrong_id = "QSMITH_wordlock_9999"
     question, report = _reconcile(
         f"1. 已知速度为 [[{wrong_id}]]，求结果。",
         source,

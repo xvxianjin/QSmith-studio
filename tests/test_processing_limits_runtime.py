@@ -15,7 +15,7 @@ import pymupdf as fitz
 from fastapi.testclient import TestClient
 import qsmith.app as main
 from qsmith.storage.asset_security import MAX_PDF_BYTES,MAX_SINGLE_IMAGE_BYTES,MAX_IMAGE_PIXELS
-from qsmith.rendering.tex_helper import MAX_TEX_BYTES
+from qsmith.rendering.tex_exam_import import MAX_TEX_BYTES
 from qsmith.storage.database import SessionLocal,Question,engine
 assert Path(engine.url.database).resolve().parent==Path.cwd()
 assert not Path('.env').exists()

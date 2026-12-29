@@ -10,7 +10,7 @@ import pytest
 from lxml import etree
 
 from qsmith.rendering.geometry_symbols import normalize_parallelogram_symbols
-from qsmith.rendering.paper_helper import build_latex_document, clean_content_for_latex, compile_tex_to_pdf
+from qsmith.rendering.paper_latex_export import build_latex_document, clean_content_for_latex, compile_tex_to_pdf
 from qsmith.rendering.word_export_helper import MathToken, build_word_document, tokenize_mixed_content
 
 
@@ -56,8 +56,8 @@ def test_forms_become_word_math_without_touching_adjacent_delimiters(source):
     r"\begin{tikzpicture}\node {$▱\parallelogram$};\end{tikzpicture}",
     r"\tikz[baseline]{\node {$▱\parallelogram$};}",
     r"\begin{verbatim}$▱\parallelogram$\end{verbatim}",
-    r'<mathbank-math id="MBM_TEST_0001">$▱\parallelogram$</mathbank-math>',
-    r"[[MBM_TEST_0001]]",
+    r'<qsmith-math id="QSMITH_TEST_0001">$▱\parallelogram$</qsmith-math>',
+    r"[[QSMITH_TEST_0001]]",
     r"![▱\parallelogram](/static/uploads/▱(1).png)",
     r"[source](https://example.org/▱(1).png)",
     r"\includegraphics[width=3cm]{/static/uploads/▱.png}",

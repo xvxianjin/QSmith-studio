@@ -75,7 +75,7 @@ OVERLAY_STATE_FILES = (
     "installed-release-manifest.sha256",
 )
 OVERLAY_STATE_BACKUP_DIRECTORY = "_overlay_state"
-LAUNCHER_BAT = "启动题库系统.bat"
+LAUNCHER_BAT = "启动QSmith Studio.bat"
 DESKTOP_EXE = "QSmith Studio.exe"
 WAIT_SECONDS = 180
 LOCK_TIMEOUT_SECONDS = 90
@@ -83,6 +83,13 @@ COPY_RETRIES = 20
 COPY_RETRY_DELAY = 0.5
 POLL_INTERVAL = 0.1
 MAX_JSON_BYTES = 1024 * 1024
+LEGACY_SQLITE_SUFFIXES = (".db", ".sqlite", ".sqlite3")
+LEGACY_UPGRADE_MESSAGE = (
+    "检测到旧版 3.x 安装目录，QSmith Studio 4.0.0 不能原地一键更新。\n\n"
+    "本次更新已取消，未修改程序文件或题库数据。\n"
+    "请先完整备份旧目录并关闭旧版服务，再把新版安装包解压到全新的空目录运行；"
+    "旧目录请原样保留用于回滚。"
+)
 ACTIVE_PHASES = frozenset(
     {"prepared", "backed-up", "replacing", "verifying", "rollback"}
 )
@@ -98,6 +105,10 @@ class UpdateError(RuntimeError):
 
 class UpdateRollbackError(UpdateError):
     """The old version could not be restored; the backup path is kept."""
+
+
+class LegacyUpdateBlocked(UpdateError):
+    """A pre-4.0 installation cannot be updated in place."""
 
 
 def _now() -> str:
@@ -1442,7 +1453,7 @@ def resolve_restart_entry(
             if getattr(lifecycle_entry, "exists", True):
                 return lifecycle_entry
             raise UpdateError(
-                "找不到可启动的 QSmith Studio 入口（QSmith Studio.exe 或 启动题库系统.bat）。"
+                "找不到可启动的 QSmith Studio 入口（QSmith Studio.exe 或 启动QSmith Studio.bat）。"
             )
     effective_source = source_mode
     if pending_restart is None:
@@ -1472,7 +1483,7 @@ def resolve_restart_entry(
     if has_bat:
         return SimpleRestartEntry(bat, "bat", effective_source, True, False)
     raise UpdateError(
-        "找不到可启动的 QSmith Studio 入口（QSmith Studio.exe 或 启动题库系统.bat）。"
+        "找不到可启动的 QSmith Studio 入口（QSmith Studio.exe 或 启动QSmith Studio.bat）。"
     )
 
 
@@ -1484,7 +1495,7 @@ def _launch_entry(root: Path, source_mode: str, log, modules=None, entry=None):
     kind = getattr(entry, "kind", "exe" if path.suffix.lower() == ".exe" else "bat")
     if not getattr(entry, "exists", True) or not path.is_file():
         raise UpdateError(
-            "找不到可启动的 QSmith Studio 入口（QSmith Studio.exe 或 启动题库系统.bat）。"
+            "找不到可启动的 QSmith Studio 入口（QSmith Studio.exe 或 启动QSmith Studio.bat）。"
         )
     if kind == "exe":
         command = [str(path)]
@@ -1589,6 +1600,8 @@ def apply(
         raise UpdateError(f"安装目录不存在：{root}")
     if not staged.is_dir():
         raise UpdateError(f"新版解压目录不存在：{staged}")
+    if _legacy_upgrade_blocked(root):
+        raise LegacyUpdateBlocked(LEGACY_UPGRADE_MESSAGE)
     wait_timeout = WAIT_SECONDS if wait_timeout is None else wait_timeout
     lock_timeout = LOCK_TIMEOUT_SECONDS if lock_timeout is None else lock_timeout
     runner_dir = Path(__file__).resolve().parent
@@ -1781,6 +1794,27 @@ def _installed_version(root: Path) -> str:
         return ""
 
 
+def _legacy_upgrade_blocked(root: Path) -> bool:
+    root = Path(root)
+    version = _installed_version(root).strip()
+    match = re.match(r"v?(\d+)(?:[.\-+]|$)", version)
+    if match and int(match.group(1)) == 3:
+        return True
+    # A pre-4.0 directory whose manifest is missing or unreadable still has
+    # a legacy SQLite database beside the program, unlike a clean 4.x tree.
+    try:
+        for entry in root.iterdir():
+            if (
+                entry.is_file()
+                and entry.name != "qsmith.db"
+                and entry.suffix.lower() in LEGACY_SQLITE_SUFFIXES
+            ):
+                return True
+    except OSError:
+        pass
+    return False
+
+
 def _copy_release_file(
     modules: UpdaterModules,
     staged: Path,
@@ -1906,6 +1940,10 @@ def main(argv: list[str] | None = None) -> int:
     source = "desktop" if args.desktop else args.source
     if not args.recover and args.staged is None:
         parser.error("--staged is required unless --recover is used")
+    if not args.recover and _legacy_upgrade_blocked(root):
+        # Refuse before creating an update log or touching any old 3.x file.
+        _report_error(LEGACY_UPGRADE_MESSAGE, root, None, no_dialog=no_dialog)
+        return 1
 
     log_path = update_log_path(root)
     secrets = _load_redaction_secrets(root)

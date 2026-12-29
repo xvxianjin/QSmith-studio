@@ -9,7 +9,7 @@ import subprocess
 import pytest
 
 from qsmith.rendering.geometry_symbols import normalize_school_math_symbols
-from qsmith.rendering.paper_helper import build_latex_document, clean_content_for_latex
+from qsmith.rendering.paper_latex_export import build_latex_document, clean_content_for_latex
 
 
 @pytest.mark.parametrize("source,expected", [
@@ -37,7 +37,7 @@ def test_reasoning_signs_follow_existing_math_and_text_modes(source, expected):
     r"\url{https://example.test/∵∴}", r"\path{images/∵∴.png}", "/static/uploads/∵∴.png",
     "/static/test_uploads/∵∴.png", r"\verb|∵∴|",
     r"\begin{tikzpicture}\node {$∵$ ∴};\end{tikzpicture}", r"\tikz{\node {∵∴};}",
-    r'<mathbank-math id="MBM_REASON_0001">$∵$ ∴</mathbank-math>',
+    r'<qsmith-math id="QSMITH_REASON_0001">$∵$ ∴</qsmith-math>',
     r"\begin{verbatim}∵ ∴\end{verbatim}", r"\∵ \∴",
 ])
 def test_reasoning_adapter_preserves_code_tikz_paths_comments_and_formula_locks(source):

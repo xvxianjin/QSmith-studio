@@ -2,7 +2,7 @@
 
 The imported fixture starts a source-only disposable app: no real database,
 uploads, token, or user settings. Run with QSMITH_TEST_BROWSER=1 and
---noconftest. Evidence goes to MATHBANK_QA_ARTIFACTS or ../artifacts/qa.
+--noconftest. Evidence goes to QSMITH_QA_ARTIFACTS or ../artifacts/qa.
 """
 
 import json
@@ -25,7 +25,7 @@ PROBABILITY = {
 OLD_KNOWLEDGE = "8. 立体几何初步"
 OLD_TAGS = "旧标签,高掌"
 EVIDENCE = Path(os.environ.get(
-    "MATHBANK_QA_ARTIFACTS", str(Path(__file__).resolve().parents[2] / "artifacts" / "qa")
+    "QSMITH_QA_ARTIFACTS", str(Path(__file__).resolve().parents[2] / "artifacts" / "qa")
 ))
 
 

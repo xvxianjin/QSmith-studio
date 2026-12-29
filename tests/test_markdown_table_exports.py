@@ -8,7 +8,7 @@ from PIL import Image
 from qsmith.rendering.markdown_tables import (
     find_markdown_tables, normalize_table_cell_math, split_markdown_row,
 )
-from qsmith.rendering.paper_helper import clean_content_for_latex, _normalize_display_array_tags
+from qsmith.rendering.paper_latex_export import clean_content_for_latex, _normalize_display_array_tags
 from qsmith.rendering import word_export_helper as word
 
 

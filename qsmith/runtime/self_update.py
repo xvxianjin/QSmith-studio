@@ -68,7 +68,7 @@ REQUIRED_STAGED_FILES = (
     "scripts/windows_launcher.py",
     "scripts/release_overlay.py",
     "static/index.html",
-    "启动题库系统.bat",
+    "启动QSmith Studio.bat",
     "python/python.exe",
     "python/python310.zip",
 )
@@ -103,7 +103,7 @@ def default_update_repo(root: Path = PROJECT_ROOT) -> str:
 
 def update_capability(root: Path = PROJECT_ROOT) -> dict:
     if os.name != "nt":
-        return {"supported": False, "reason": "macOS 请下载新版 ZIP 后按覆盖升级说明操作。"}
+        return {"supported": False, "reason": "macOS 请下载新版 ZIP 后按 QSmith Studio 覆盖升级说明操作。"}
     if not is_release_install(root) or not (root / "python" / "python.exe").is_file():
         return {"supported": False, "reason": "源码运行请使用 git pull 更新；一键更新仅用于正式 Windows 便携包。"}
     return {"supported": True, "reason": ""}
@@ -921,12 +921,12 @@ def launch_updater(
         target = (
             "QSmith Studio.exe"
             if (root / "QSmith Studio.exe").is_file()
-            else "启动题库系统.bat"
+            else "启动QSmith Studio.bat"
         )
     else:
         target = (
-            "启动题库系统.bat"
-            if (root / "启动题库系统.bat").is_file()
+            "启动QSmith Studio.bat"
+            if (root / "启动QSmith Studio.bat").is_file()
             else "QSmith Studio.exe"
         )
     marker = {

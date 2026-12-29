@@ -76,13 +76,13 @@ def build_pdf(path: Path) -> None:
 
 
 PAGE_ONE = (
-    "<!-- MATHBANK_PDF_PAGE:1 -->\n"
+    "<!-- QSMITH_PDF_PAGE:1 -->\n"
     "19. An arrow moves with a speed of when it collides.\n"
     "(A)\n"
     "20. A force is given by F = -kx3, where it is defined."
 )
 PAGE_TWO = (
-    "<!-- MATHBANK_PDF_PAGE:2 -->\n"
+    "<!-- QSMITH_PDF_PAGE:2 -->\n"
     "21. A second force is G = -cx2, where it is defined."
 )
 

@@ -21,14 +21,14 @@ find_supported_python() {
 
 PYTHON_BIN=$(find_supported_python)
 if [ -z "$PYTHON_BIN" ]; then
-    echo "未找到 Python 3.10 或更高版本，请安装 Python 后再启动题库。"
+    echo "未找到 Python 3.10 或更高版本，请安装 Python 后再启动 QSmith Studio。"
     LAUNCHER_EXIT=1
 else
     "$PYTHON_BIN" -B -m scripts.local_launcher
     LAUNCHER_EXIT=$?
 fi
 if [ "$LAUNCHER_EXIT" -ne 0 ] && [ -t 0 ] \
-    && [ "${QSMITH_NO_PAUSE:-${MATHBANK_NO_PAUSE:-}}" != "1" ]; then
+    && [ "${QSMITH_NO_PAUSE:-}" != "1" ]; then
     read -r -n 1 -p "按任意键退出..." _unused
     echo ""
 fi

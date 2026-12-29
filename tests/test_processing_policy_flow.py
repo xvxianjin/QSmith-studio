@@ -10,9 +10,9 @@ from qsmith.storage.database import Question
 def test_settings_quality_round_trip_preserves_legacy_client_mode(client, monkeypatch, tmp_path, db_session):
     import qsmith.app as main
     monkeypatch.setattr(os, 'environ', dict(os.environ))
-    monkeypatch.setenv('MATHBANK_CLASSIFY_MODE', 'quick')
+    monkeypatch.setenv('QSMITH_CLASSIFY_MODE', 'quick')
     path = tmp_path / '.env'
-    path.write_text('UNRELATED_SETTING=keep\nMATHBANK_CLASSIFY_MODE=quick\n')
+    path.write_text('UNRELATED_SETTING=keep\nQSMITH_CLASSIFY_MODE=quick\n')
     monkeypatch.setattr(main, 'ENV_FILE', path)
     monkeypatch.setattr(main, 'post_chat_completion', lambda *a, **k: pytest.fail('Settings must not call AI'))
     headers = {'X-Local-Token':main.LOCAL_TOKEN}
@@ -34,7 +34,7 @@ def test_settings_quality_round_trip_preserves_legacy_client_mode(client, monkey
 @pytest.mark.parametrize('quality,expected', [(None,4096),('quick',4096),('precise',8192)])
 def test_single_question_profile_reaches_real_request_without_database_writes(client, monkeypatch, db_session, quality, expected):
     import qsmith.app as main
-    monkeypatch.setenv('MATHBANK_CLASSIFY_MODE', 'quick')
+    monkeypatch.setenv('QSMITH_CLASSIFY_MODE', 'quick')
     monkeypatch.setenv('PREFER_CLASSIFY_MODEL', 'SILICONFLOW/deepseek-ai/DeepSeek-V4.1-Flash')
     monkeypatch.setenv('SILICONFLOW_API_KEY', 'test-only')
     monkeypatch.setattr(main, 'get_current_curriculum', lambda: {'必修一': {'函数': ['函数值']}})

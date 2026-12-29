@@ -16,8 +16,8 @@ window.ClassificationReview = (() => {
     const axes = {reasoning_depth: '推理深度', calc_load: '运算负荷', synthesis_span: '综合跨度', condition_opacity: '条件隐蔽度'};
     const facets = {core: '核心考点', condition: '关键条件', method: '解题方法', pitfall: '易错点'};
     const states = {failed: '分类失败', pending: '待复核', missing: '分类不全', ready: '已分类', confirmed: '已确认'};
-    const PANEL_WIDTH_KEY = 'qsmith_cr_panel_width';
-    const FOCUS_MODE_KEY = 'qsmith_cr_focus_mode';
+    const PANEL_WIDTH_KEY = 'qsmith_v4_cr_panel_width';
+    const FOCUS_MODE_KEY = 'qsmith_v4_cr_focus_mode';
     const MIN_PANEL_WIDTH = 260;
     const MAX_PANEL_WIDTH = 620;
     const MIN_PREVIEW_WIDTH = 320;

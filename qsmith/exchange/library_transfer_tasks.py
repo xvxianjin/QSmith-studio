@@ -500,7 +500,7 @@ class LibraryTransferTasks:
                     replace_file_atomic(archive, directory / "input.zip")
                     harden_private_path(directory / "input.zip")
                 if self._worker is None:
-                    worker = threading.Thread(target=self._run, name="mathbank-library-transfer", daemon=True)
+                    worker = threading.Thread(target=self._run, name="qsmith-library-transfer", daemon=True)
                     try:
                         worker.start()
                     except BaseException:

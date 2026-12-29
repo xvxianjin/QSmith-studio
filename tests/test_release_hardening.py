@@ -526,7 +526,7 @@ def test_windows_launcher_helper_exists_and_imports():
     assert result.returncode == 0, result.stderr
 
 
-def test_paper_helper_direct_import_is_safe_with_legacy_windows_stdio():
+def test_paper_latex_export_direct_import_is_safe_with_legacy_windows_stdio():
     # Release-guard CI deliberately installs only pytest, so stub the imported
     # application dependencies and isolate this check to module-level output.
     code = """
@@ -570,7 +570,7 @@ security.SAFE_IMAGE_EXTENSIONS = frozenset({".png", ".jpg", ".jpeg", ".gif", ".w
 security.resolve_upload_asset = lambda *_args, **_kwargs: None
 sys.modules["qsmith.storage.asset_security"] = security
 
-import qsmith.rendering.paper_helper
+import qsmith.rendering.paper_latex_export
 """
     result = subprocess.run(
         [sys.executable, "-c", code],
@@ -607,7 +607,7 @@ def _make_minimal_windows_tree(
         *build_release.COURSE_RUNTIME_FILES,
         "main.py",
         "requirements.txt",
-        "覆盖升级说明.txt",
+        "QSmith Studio 覆盖升级说明.txt",
         "qsmith/__init__.py",
         *build_release.RUNTIME_REQUIRED_SCRIPTS,
         "static/index.html",
@@ -672,18 +672,18 @@ def _make_minimal_macos_tree(root):
         *build_release.COURSE_RUNTIME_FILES,
         "main.py",
         "requirements.txt",
-        "覆盖升级说明.txt",
+        "QSmith Studio 覆盖升级说明.txt",
         "qsmith/__init__.py",
         *build_release.RUNTIME_REQUIRED_SCRIPTS,
         "static/index.html",
         "static/uploads/.gitkeep",
-        "启动题库系统.command",
+        "启动QSmith Studio.command",
         *build_release.RUNTIME_POLICY_FILES,
     ):
         path = root / relative_path
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("safe\n", encoding="utf-8")
-    (root / "启动题库系统.command").chmod(0o755)
+    (root / "启动QSmith Studio.command").chmod(0o755)
 
 
 def test_release_allowlist_uses_only_the_canonical_prompts_module():
@@ -706,7 +706,7 @@ def test_release_copy_excludes_internal_tools_and_preserves_runtime_imports(
     staged = tmp_path / "staged"
     for relative_path in (
         *build_release.ROOT_FILE_ALLOWLIST,
-        "启动题库系统.command",
+        "启动QSmith Studio.command",
         "scripts/__init__.py",
         "scripts/backup.py",
         "scripts/restore.py",
@@ -720,7 +720,7 @@ def test_release_copy_excludes_internal_tools_and_preserves_runtime_imports(
         "qsmith/storage/backup.py",
         "qsmith/storage/db_migrations.py",
         "qsmith/storage/database.py",
-        "qsmith/exchange/sync_helper.py",
+        "qsmith/exchange/question_file_export.py",
         "qsmith/ingestion/image/ocr_illustrations.py",
         "qsmith/ingestion/image/ocr_figure_review.py",
         "qsmith/ingestion/image/ocr_raster_layout.py",
@@ -813,7 +813,7 @@ def test_release_copy_excludes_internal_tools_and_preserves_runtime_imports(
 
     safe_modules = (
         "qsmith.paths",
-        "qsmith.runtime.env_compat",
+        "qsmith.runtime.env_settings",
         "qsmith.runtime.release_policy",
         # A release branch may precede the optional product module. Test it
         # only when this branch contains it; never borrow uncommitted sources.
@@ -848,7 +848,7 @@ def test_release_copy_excludes_internal_tools_and_preserves_runtime_imports(
         path.write_text(json.dumps(curriculum, ensure_ascii=False), encoding="utf-8")
 
     monkeypatch.setattr(build_release, "BASE_DIR", str(source))
-    build_release.copy_app_files(staged, "启动题库系统.command")
+    build_release.copy_app_files(staged, "启动QSmith Studio.command")
 
     for relative_path in (*INTERNAL_TOOL_MODULE_PATHS, *NON_RUNTIME_RELEASE_SCRIPT_PATHS):
         assert not (staged / relative_path).exists(), relative_path
@@ -874,7 +874,7 @@ def test_release_copy_excludes_internal_tools_and_preserves_runtime_imports(
         "qsmith/storage/backup.py",
         "qsmith/storage/db_migrations.py",
         "qsmith/storage/database.py",
-        "qsmith/exchange/sync_helper.py",
+        "qsmith/exchange/question_file_export.py",
         "qsmith/ingestion/image/ocr_illustrations.py",
         "qsmith/ingestion/image/ocr_figure_review.py",
         "qsmith/ingestion/image/ocr_raster_layout.py",
@@ -1012,7 +1012,7 @@ def test_release_tree_rejects_internal_tool_files_and_directories(
         ".pytest_cache/v/cache/nodeids",
         "qsmith/__pycache__/module.pyc",
         ".env",
-        "math_question_bank.db",
+        "qsmith.db",
         "data_backup/custom_metadata.json",
         ".system_generated/local_token",
         "static/uploads/user.png",
@@ -1108,7 +1108,7 @@ def test_finished_archive_crc_manifest_and_sidecar(tmp_path):
         staging,
         str(tmp_path / "QSmith-Studio-macOS"),
         "macos",
-        "启动题库系统.command",
+        "启动QSmith Studio.command",
     )
     checksum_path = Path(archive_path + ".sha256")
     assert checksum_path.is_file()
@@ -1117,8 +1117,8 @@ def test_finished_archive_crc_manifest_and_sidecar(tmp_path):
     )
     with zipfile.ZipFile(archive_path, "r") as archive:
         names = {info.filename.rstrip("/") for info in archive.infolist()}
-        launcher = archive.getinfo("启动题库系统.command")
-    assert {"main.py", "覆盖升级说明.txt", "RELEASE-MANIFEST.json"}.issubset(names)
+        launcher = archive.getinfo("启动QSmith Studio.command")
+    assert {"main.py", "QSmith Studio 覆盖升级说明.txt", "RELEASE-MANIFEST.json"}.issubset(names)
     assert not any(name.startswith("QSmith-") for name in names)
     if launcher.create_system == 3:
         assert launcher.external_attr >> 16 & 0o111
@@ -1142,7 +1142,7 @@ def test_finished_archive_rejects_documentation_and_test_artifacts(
         staging,
         str(tmp_path / "QSmith-Studio-macOS"),
         "macos",
-        "启动题库系统.command",
+        "启动QSmith Studio.command",
     )
     with zipfile.ZipFile(archive_path, "a") as archive:
         archive.writestr(forbidden_path, b"must not ship")
@@ -1150,7 +1150,7 @@ def test_finished_archive_rejects_documentation_and_test_artifacts(
     with pytest.raises(RuntimeError, match="forbidden artifacts"):
         build_release.verify_zip_archive(
             archive_path,
-            {"RELEASE-MANIFEST.json", "main.py", "启动题库系统.command"},
+            {"RELEASE-MANIFEST.json", "main.py", "启动QSmith Studio.command"},
         )
 
 
@@ -1164,7 +1164,7 @@ def test_finished_archive_rejects_internal_tool_files_and_directories(
         staging,
         str(tmp_path / "QSmith-Studio-macOS"),
         "macos",
-        "启动题库系统.command",
+        "启动QSmith Studio.command",
     )
     with zipfile.ZipFile(archive_path, "a") as archive:
         archive.writestr(forbidden_path, b"" if forbidden_path.endswith("/") else b"must not ship\n")
@@ -1173,7 +1173,7 @@ def test_finished_archive_rejects_internal_tool_files_and_directories(
     with pytest.raises(RuntimeError, match="forbidden artifacts"):
         build_release.verify_zip_archive(
             archive_path,
-            {"RELEASE-MANIFEST.json", "main.py", "启动题库系统.command"},
+            {"RELEASE-MANIFEST.json", "main.py", "启动QSmith Studio.command"},
         )
 
 
@@ -1196,7 +1196,7 @@ def test_failed_final_verification_removes_archive_and_checksum(
             staging,
             str(archive_stem),
             "macos",
-            "启动题库系统.command",
+            "启动QSmith Studio.command",
         )
 
     assert not archive_stem.with_suffix(".zip").exists()
@@ -1217,7 +1217,7 @@ def test_failed_release_preflight_also_removes_stale_outputs(tmp_path):
             staging,
             str(archive_stem),
             "macos",
-            "启动题库系统.command",
+            "启动QSmith Studio.command",
         )
 
     assert not archive.exists()
@@ -1283,9 +1283,9 @@ def test_clean_directories_preserves_unrelated_dist_artifacts(tmp_path, monkeypa
     unrelated = dist / "teacher-notes.txt"
     unrelated.parent.mkdir()
     unrelated.write_text("keep", encoding="utf-8")
-    build_dir = dist / "mathbank-windows"
+    build_dir = dist / "qsmith-windows"
     wheels_dir = dist / "wheels"
-    macos_dir = dist / "mathbank-macos"
+    macos_dir = dist / "qsmith-macos"
     for directory in (build_dir, wheels_dir, macos_dir):
         directory.mkdir()
         (directory / "old").write_text("remove", encoding="utf-8")
@@ -1317,7 +1317,7 @@ def test_finished_archive_rejects_crc_valid_member_tampering(tmp_path):
             staging,
             str(tmp_path / "QSmith-Studio-macOS"),
             "macos",
-            "启动题库系统.command",
+            "启动QSmith Studio.command",
         )
     )
     rewritten = tmp_path / "tampered.zip"
@@ -1337,7 +1337,7 @@ def test_finished_archive_rejects_crc_valid_member_tampering(tmp_path):
     with pytest.raises(RuntimeError, match="SHA-256 does not match manifest"):
         build_release.verify_zip_archive(
             rewritten,
-            {"RELEASE-MANIFEST.json", "main.py", "启动题库系统.command"},
+            {"RELEASE-MANIFEST.json", "main.py", "启动QSmith Studio.command"},
         )
 
 
@@ -1349,7 +1349,7 @@ def test_finished_macos_archive_rejects_non_executable_launcher(tmp_path):
             staging,
             str(tmp_path / "QSmith-Studio-macOS"),
             "macos",
-            "启动题库系统.command",
+            "启动QSmith Studio.command",
         )
     )
     rewritten = tmp_path / "non-executable.zip"
@@ -1361,7 +1361,7 @@ def test_finished_macos_archive_rejects_non_executable_launcher(tmp_path):
             info.compress_type = zipfile.ZIP_DEFLATED
             info.create_system = source_info.create_system
             info.external_attr = source_info.external_attr
-            if info.filename == "启动题库系统.command":
+            if info.filename == "启动QSmith Studio.command":
                 info.create_system = 3
                 info.external_attr = 0o100644 << 16
             target.writestr(info, source.read(source_info.filename))
@@ -1369,7 +1369,7 @@ def test_finished_macos_archive_rejects_non_executable_launcher(tmp_path):
     with pytest.raises(RuntimeError, match="launcher is not executable"):
         build_release.verify_zip_archive(
             rewritten,
-            {"RELEASE-MANIFEST.json", "main.py", "启动题库系统.command"},
+            {"RELEASE-MANIFEST.json", "main.py", "启动QSmith Studio.command"},
         )
 
 
@@ -1382,8 +1382,8 @@ def test_static_release_allowlist_excludes_uploads_and_test_assets():
 
 
 def test_launchers_use_shared_environment_and_startup_flow():
-    mac = (PROJECT_ROOT / "启动题库系统.command").read_text(encoding="utf-8")
-    windows = (PROJECT_ROOT / "启动题库系统.bat").read_text(encoding="utf-8")
+    mac = (PROJECT_ROOT / "启动QSmith Studio.command").read_text(encoding="utf-8")
+    windows = (PROJECT_ROOT / "启动QSmith Studio.bat").read_text(encoding="utf-8")
     shared = (PROJECT_ROOT / "scripts/local_launcher.py").read_text(encoding="utf-8")
     assert "scripts.local_launcher" in mac
     assert "scripts.windows_launcher" in windows
@@ -1459,7 +1459,7 @@ def test_target_requirements_fail_closed_on_markers_includes_duplicates_or_drift
 
 def _make_copyable_source(tmp_path):
     source = tmp_path / "source"
-    for relative_path in (*build_release.ROOT_FILE_ALLOWLIST, "启动题库系统.command"):
+    for relative_path in (*build_release.ROOT_FILE_ALLOWLIST, "启动QSmith Studio.command"):
         path = source / relative_path
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(b"pass\n")
@@ -1498,7 +1498,7 @@ def test_copy_app_files_skips_qsmith_docs_and_fails_closed_on_unknown_assets(
     resource.write_text("{}", encoding="utf-8")
     monkeypatch.setattr(build_release, "BASE_DIR", str(source))
     staged = tmp_path / "staged"
-    build_release.copy_app_files(staged, "启动题库系统.command")
+    build_release.copy_app_files(staged, "启动QSmith Studio.command")
     assert (staged / "qsmith" / "resources" / "courses.json").is_file()
     assert not (staged / "qsmith" / "README.md").exists()
     assert not (staged / "qsmith" / "contract.md").exists()
@@ -1507,11 +1507,11 @@ def test_copy_app_files_skips_qsmith_docs_and_fails_closed_on_unknown_assets(
     unknown_resource = source / "qsmith" / "resources" / "unknown.bin"
     unknown_resource.write_bytes(b"unknown")
     with pytest.raises(RuntimeError, match="unreviewed qsmith resource type"):
-        build_release.copy_app_files(tmp_path / "staged-2", "启动题库系统.command")
+        build_release.copy_app_files(tmp_path / "staged-2", "启动QSmith Studio.command")
     unknown_resource.unlink()
     (source / "qsmith" / "notes.md").write_text("unexpected doc", encoding="utf-8")
     with pytest.raises(RuntimeError, match="unreviewed qsmith release file"):
-        build_release.copy_app_files(tmp_path / "staged-3", "启动题库系统.command")
+        build_release.copy_app_files(tmp_path / "staged-3", "启动QSmith Studio.command")
 
 
 @pytest.mark.parametrize(
@@ -1528,7 +1528,7 @@ def test_copy_app_files_requires_every_allowlisted_runtime_script(
         RuntimeError, match="missing allowlisted runtime scripts"
     ) as exc_info:
         build_release.copy_app_files(
-            tmp_path / "staged", "启动题库系统.command"
+            tmp_path / "staged", "启动QSmith Studio.command"
         )
     assert missing_script in str(exc_info.value)
 
@@ -1589,7 +1589,7 @@ def test_release_assert_and_copy_reject_junction_reparse_points(
     monkeypatch.setattr(build_release, "BASE_DIR", str(source))
     with pytest.raises(RuntimeError, match="symbolic link|junction|reparse"):
         build_release.copy_app_files(
-            tmp_path / "staged", "启动题库系统.command"
+            tmp_path / "staged", "启动QSmith Studio.command"
         )
     staging = tmp_path / "junction-tree"
     _make_minimal_macos_tree(staging)
@@ -1602,7 +1602,7 @@ def test_finished_archive_rejects_zip_symlinks_and_case_collisions(tmp_path):
     required_members = {
         "RELEASE-MANIFEST.json",
         "main.py",
-        "启动题库系统.command",
+        "启动QSmith Studio.command",
     }
     staging = tmp_path / "symlink-staging"
     _make_minimal_macos_tree(staging)
@@ -1611,7 +1611,7 @@ def test_finished_archive_rejects_zip_symlinks_and_case_collisions(tmp_path):
             staging,
             str(tmp_path / "QSmith-Studio-macOS-symlink"),
             "macos",
-            "启动题库系统.command",
+            "启动QSmith Studio.command",
         )
     )
     with zipfile.ZipFile(symlink_archive, "a") as archive:
@@ -1629,7 +1629,7 @@ def test_finished_archive_rejects_zip_symlinks_and_case_collisions(tmp_path):
             staging,
             str(tmp_path / "QSmith-Studio-macOS-collision"),
             "macos",
-            "启动题库系统.command",
+            "启动QSmith Studio.command",
         )
     )
     with zipfile.ZipFile(collision_archive, "a") as archive:

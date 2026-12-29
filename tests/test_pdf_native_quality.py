@@ -480,8 +480,8 @@ def test_per_page_gate_preserves_raw_evidence_and_only_routes_bad_pages(monkeypa
     assert result["pages"][1]["needs_full_vision"] is True
     assert result["pages"][0]["quality_reasons"] == []
     assert result["pages"][0]["needs_full_vision"] is False
-    assert "MATHBANK_PDF_PAGE:3" in result["markdown"]
-    assert "MATHBANK_PDF_PAGE:5" not in result["markdown"]
+    assert "QSMITH_PDF_PAGE:3" in result["markdown"]
+    assert "QSMITH_PDF_PAGE:5" not in result["markdown"]
     assert capsys.readouterr().out == ""
 
 

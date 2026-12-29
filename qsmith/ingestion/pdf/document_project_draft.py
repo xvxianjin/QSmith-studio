@@ -12,7 +12,7 @@ from .document_projects import DocumentProjectError
 from qsmith.runtime.task_manager import TaskCancelled
 
 
-SCHEMA = "mathbank.document-project-local-draft.v1"
+SCHEMA = "qsmith.document-project-local-draft.v1"
 
 
 def _json(value):

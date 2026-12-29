@@ -47,7 +47,7 @@ def _protected_ranges(value: str) -> list[tuple[int, int]]:
     ranges = markdown_literal_ranges(value)
     ranges.extend(match.span() for match in _HTML.finditer(value))
     ranges.extend(match.span() for match in re.finditer(
-        r"<mathbank-math\b[^>]*>[\s\S]*?(?:</mathbank-math\s*>|\Z)", value, re.IGNORECASE,
+        r"<qsmith-math\b[^>]*>[\s\S]*?(?:</qsmith-math\s*>|\Z)", value, re.IGNORECASE,
     ))
     # This scanner already understands verbatim commands, TikZ, TeX comments,
     # URLs and paths. Keep offsets, including line breaks, for the audit edits.

@@ -69,7 +69,7 @@ jobs:
           import uuid
 
           root = Path.cwd()
-          target = Path(os.environ["RUNNER_TEMP"]) / ("MathBank 中文 空格 分享-" + uuid.uuid4().hex)
+          target = Path(os.environ["RUNNER_TEMP"]) / ("QSmith Studio 中文 空格 分享-" + uuid.uuid4().hex)
           target.mkdir()
           tracked = subprocess.check_output(["git", "ls-files", "-z"], cwd=root).decode("utf-8").split("\0")
           for name in filter(None, tracked):
@@ -117,7 +117,7 @@ jobs:
       - name: Verify real download, Unicode paths, OMML and cached reinstallation
         env:
           QSMITH_TEST_PANDOC_NATIVE: "1"
-        run: python -m pytest --noconftest tests/test_runtime_components.py
+        run: python -m pytest --noconftest tests/test_pandoc_runtime.py
 
   release-guards:
     name: Release guards / ${{ matrix.os }}
@@ -147,11 +147,11 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $archive = Join-Path $PWD 'dist\QSmith-Studio-Windows-x64.zip'
           $testRoot = Join-Path $env:RUNNER_TEMP (
-            'MathBank 中文 空格 启动-' + [Guid]::NewGuid().ToString('N')
+            'QSmith Studio 中文 空格 启动-' + [Guid]::NewGuid().ToString('N')
           )
           New-Item -ItemType Directory -Path $testRoot | Out-Null
           Expand-Archive -LiteralPath $archive -DestinationPath $testRoot
-          $launcher = Join-Path $testRoot '启动题库系统.bat'
+          $launcher = Join-Path $testRoot '启动QSmith Studio.bat'
           $statePath = Join-Path $testRoot '.system_generated\server-state.json'
           $env:QSMITH_NO_PAUSE = '1'
           $env:QSMITH_NO_BROWSER = '1'
@@ -265,7 +265,7 @@ jobs:
       - name: Parse macOS launcher
         if: runner.os == 'macOS'
         shell: bash
-        run: bash -n '启动题库系统.command'
+        run: bash -n '启动QSmith Studio.command'
       - name: Install macOS external storage test dependencies
         if: runner.os == 'macOS'
         run: python -m pip install --disable-pip-version-check -r requirements-dev.txt

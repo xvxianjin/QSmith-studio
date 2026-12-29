@@ -29,12 +29,12 @@ def test_parallel_partial_nineteen_results_keep_teacher_edit_and_cache_reopen_is
       const project={project_id:window.__resultProject,revision:1,status:'completed',partial:true,can_resume:false,task_id:null,
         title:'新旧拆卷结果回放',last_used_at:now,expires_at:now+7*86400,total_bytes:10000,source_pages:[],
         draft:{questions:old,baselineQuestions:old,paperTitle:'新旧拆卷结果回放'}};
-      localStorage.setItem('mathbank_project_browser_server',JSON.stringify({[project.project_id]:project}));return true;
+      localStorage.setItem('qsmith_v4_project_browser_server',JSON.stringify({[project.project_id]:project}));return true;
     })()""")
     browser.evaluate(MOCK)
     assert browser.evaluate('window.QSmithDocumentImportSession.openProject(window.__resultProject)')
     browser.command('fill','#parsed-card-1 .card-content-textarea','教师保留的第18题人工稿 $x^2$。')
-    browser.command('wait','--fn',"JSON.parse(localStorage.getItem('mathbank_project_browser_server'))[window.__resultProject].draft.questions[1].content==='教师保留的第18题人工稿 $x^2$。'")
+    browser.command('wait','--fn',"JSON.parse(localStorage.getItem('qsmith_v4_project_browser_server'))[window.__resultProject].draft.questions[1].content==='教师保留的第18题人工稿 $x^2$。'")
     report=browser.evaluate(r"""(()=>{
       const groups=[{id:'g1',source_numbers:[1,2,3,4,5,6,7],status:'pending'},
         {id:'g2',source_numbers:[8,9,10,11,12,13],status:'pending'},{id:'g3',source_numbers:[14,15,16,17,18,19],status:'pending'}];
@@ -61,14 +61,14 @@ def test_parallel_partial_nineteen_results_keep_teacher_edit_and_cache_reopen_is
     assert browser.evaluate('parsedQuestionsData[17].project_incoming_candidate.source_number')==18
     assert browser.evaluate("document.querySelectorAll('#parsedCardsContainer > .glass-card').length")==19
     assert not browser.evaluate("document.querySelector('.document-project-manual-reasons')?.textContent.includes('嵌套')||false")
-    browser.command('wait','--fn',"JSON.parse(localStorage.getItem('mathbank_project_browser_server'))[window.__resultProject].draft.questions.length===19")
+    browser.command('wait','--fn',"JSON.parse(localStorage.getItem('qsmith_v4_project_browser_server'))[window.__resultProject].draft.questions.length===19")
     browser.evaluate(r"""(()=>{
-      const store=JSON.parse(localStorage.getItem('mathbank_project_browser_server')),p=store[window.__resultProject];
+      const store=JSON.parse(localStorage.getItem('qsmith_v4_project_browser_server')),p=store[window.__resultProject];
       p.partial=true;p.latest_result=window.__resultIncoming;p.latest_result_id='cached-full-results';
       p.diagnostics={...window.__resultDiagnostic,pdf_project_legacy_parse:{mode:'legacy_executor_cache',status:'partial_manual_review',reused:true,new_calls:0,executor_calls:0},
         pdf_parallel_split:{...window.__resultDiagnostic.pdf_parallel_split,calls:0,reused_groups:3,
           groups:window.__resultDiagnostic.pdf_parallel_split.groups.map(g=>({...g,status:'reused'}))}};
-      localStorage.setItem('mathbank_project_browser_server',JSON.stringify(store));window.__projectBrowserActions=[];return true;
+      localStorage.setItem('qsmith_v4_project_browser_server',JSON.stringify(store));window.__projectBrowserActions=[];return true;
     })()""")
     assert browser.evaluate('window.QSmithDocumentImportSession.openProject(window.__resultProject)')
     assert browser.evaluate('parsedQuestionsData.length')==19

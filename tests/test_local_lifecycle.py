@@ -139,7 +139,6 @@ def legacy_routes(*, server_id="a" * 32, token=SYNTHETIC_TOKEN, ready=True):
     return {
         "/api/version": {
             "server_instance_id": server_id,
-            "repo": lifecycle.REPOSITORY,
             "current_version": "0.8.0",
         },
         "/healthz": {"ready": ready, "server_instance_id": server_id},
@@ -167,7 +166,7 @@ def free_port() -> int:
 @pytest.fixture(autouse=True)
 def clean_environment(monkeypatch):
     for name in (
-        "QSMITH_PORT", "MATHBANK_PORT", "QSMITH_PORTABLE_RUNTIME",
+        "QSMITH_PORT", "QSMITH_PORTABLE_RUNTIME",
         "QSMITH_NO_SHORTCUT", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY",
         "http_proxy", "https_proxy", "all_proxy",
     ):
@@ -290,19 +289,6 @@ def test_probe_legacy_copied_token_cannot_replace_launch_evidence(tmp_path):
         assert [request["path"] for request in requests] == ["/api/version"]
 
 
-def test_probe_legacy_repo_mismatch_is_foreign(tmp_path):
-    root = tmp_path / "legacy"
-    root.mkdir()
-    routes = {
-        "/api/version": {"server_instance_id": "a" * 32, "repo": "other/app"},
-        "/healthz": {"ready": True, "server_instance_id": "a" * 32},
-    }
-    with synthetic_service(routes) as (port, requests):
-        probe = lifecycle.probe_service(root, port)
-    assert probe.foreign and not probe.owned and not probe.unverified
-    assert [request["path"] for request in requests] == ["/api/version"]
-
-
 def test_probe_redirect_is_not_followed(tmp_path):
     root = tmp_path / "library"
     root.mkdir()
@@ -350,7 +336,7 @@ def test_probe_connection_refused_is_structured(tmp_path):
 # ---------------------------------------------------------------------------
 
 
-def test_configured_port_environment_memory_and_fallback(tmp_path):
+def test_configured_port_environment_memory_and_validation(tmp_path, monkeypatch):
     root = tmp_path / "library"
     root.mkdir()
     warnings = []
@@ -366,20 +352,15 @@ def test_configured_port_environment_memory_and_fallback(tmp_path):
     settings.write_bytes(b"x" * 9000)
     assert lifecycle.configured_port(root, warn=warnings.append) == (8000, False)
     assert warnings
-    os.environ["MATHBANK_PORT"] = "9001"
-    try:
-        assert lifecycle.configured_port(root, warn=warnings.append) == (9001, True)
-        os.environ["QSMITH_PORT"] = "9002"
-        assert lifecycle.configured_port(root, warn=warnings.append) == (9002, True)
-    finally:
-        os.environ.pop("MATHBANK_PORT", None)
-        os.environ.pop("QSMITH_PORT", None)
-    os.environ["QSMITH_PORT"] = "0"
-    try:
-        with pytest.raises(lifecycle.LauncherError, match="QSMITH_PORT"):
-            lifecycle.configured_port(root)
-    finally:
-        os.environ.pop("QSMITH_PORT", None)
+    monkeypatch.setenv("QSMITH_PORT", "9001")
+    assert lifecycle.configured_port(root, warn=warnings.append) == (9001, True)
+    monkeypatch.setenv("QSMITH_PORT", "9002")
+    assert lifecycle.configured_port(root, warn=warnings.append) == (9002, True)
+    monkeypatch.delenv("QSMITH_PORT")
+    monkeypatch.setenv("QSMITH_PORT", "0")
+    with pytest.raises(lifecycle.LauncherError, match="QSMITH_PORT"):
+        lifecycle.configured_port(root)
+    monkeypatch.delenv("QSMITH_PORT")
 
 
 def test_remember_port_atomic_and_failure_warning(tmp_path, monkeypatch):
@@ -390,7 +371,7 @@ def test_remember_port_atomic_and_failure_warning(tmp_path, monkeypatch):
     warnings = []
     monkeypatch.setattr(lifecycle.os, "replace", lambda *_: (_ for _ in ()).throw(PermissionError("synthetic")))
     assert lifecycle.remember_port(root, 8124, warn=warnings.append) is False
-    assert "题库已可用" in warnings[0]
+    assert "QSmith Studio 已可用" in warnings[0]
     assert json.loads((root / ".system_generated" / "launcher-settings.json").read_text()) == {"port": 8123}
     assert not list((root / ".system_generated").glob("*.tmp"))
 
@@ -475,7 +456,6 @@ def test_build_server_command_platform_options(tmp_path):
     host_index = config.command.index("--host")
     assert config.command[host_index + 1] == "127.0.0.1"
     assert config.env["QSMITH_LAUNCH_ID"] == launch_id
-    assert config.env["MATHBANK_LAUNCH_ID"] == launch_id
     assert config.env["KEEP"] == "1"
     assert config.cwd == tmp_path
     if os.name == "nt":
@@ -526,7 +506,6 @@ def test_start_service_spawns_handle_and_records_state(tmp_path):
     assert kwargs["cwd"] == tmp_path
     assert kwargs["stdin"] is subprocess.DEVNULL
     assert kwargs["env"]["QSMITH_LAUNCH_ID"] == launch_id
-    assert kwargs["env"]["MATHBANK_LAUNCH_ID"] == launch_id
     assert kwargs["env"]["EXTRA"] == "1"
     if os.name == "nt":
         assert kwargs["creationflags"] & subprocess.CREATE_NO_WINDOW
@@ -568,7 +547,7 @@ def test_wait_until_ready_rejects_another_service_and_never_kills_child(tmp_path
         handle = make_handle(root, port, launch_id="a" * 32, child=GrewChild())
         result = lifecycle.wait_until_ready(handle, timeout=0.25, poll_interval=0.05)
     assert result.ok is False and result.timed_out is True
-    assert "另一份题库服务" in result.detail
+    assert "另一份 QSmith Studio 服务" in result.detail
     assert "等待服务启动超过" in result.detail
     assert not result.child_exited
 
@@ -636,7 +615,7 @@ def test_wait_until_ready_child_exit_and_cancel(tmp_path):
     assert "取消" in cancelled.detail
 
 
-def test_request_shutdown_posts_token_and_both_launch_headers(tmp_path, capsys):
+def test_request_shutdown_posts_token_and_launch_header(tmp_path, capsys):
     root = tmp_path / "library"
     root.mkdir()
     write_text_record(root / ".system_generated" / "local_token", SYNTHETIC_TOKEN)
@@ -644,20 +623,19 @@ def test_request_shutdown_posts_token_and_both_launch_headers(tmp_path, capsys):
     post_routes = {
         "/api/shutdown": lambda _handler: {
             "status": "success",
-            "message": "题库系统正在关闭中...",
+            "message": "QSmith Studio 正在关闭中...",
         }
     }
     with synthetic_service({}, post_routes=post_routes) as (port, requests):
         handle = make_handle(root, port, launch_id=launch_id)
         result = lifecycle.request_shutdown(handle, root, timeout=2)
     assert result.ok and result.status == "success" and result.http_status == 200
-    assert result.response == {"status": "success", "message": "题库系统正在关闭中..."}
+    assert result.response == {"status": "success", "message": "QSmith Studio 正在关闭中..."}
     assert len(requests) == 1
     request = requests[0]
     assert request["method"] == "POST" and request["path"] == "/api/shutdown"
     assert request["headers"]["x-local-token"] == SYNTHETIC_TOKEN
     assert request["headers"]["x-qsmith-launch-id"] == launch_id
-    assert request["headers"]["x-mathbank-launch-id"] == launch_id
     captured = capsys.readouterr()
     assert SYNTHETIC_TOKEN not in str(result)
     assert SYNTHETIC_TOKEN not in json.dumps(result.response)
@@ -907,7 +885,7 @@ def test_pending_restart_roundtrip_and_extra_metadata(tmp_path):
         "v": 1,
         "source_mode": "browser",
         "version": "2.0.0",
-        "target": "启动题库系统.bat",
+        "target": "启动QSmith Studio.bat",
         "timestamp": 123456,
         "desktop": False,
         "pid": 987,
@@ -956,7 +934,7 @@ def test_resolve_restart_entry_desktop_browser_and_legacy_fallback(tmp_path):
     root = tmp_path / "library"
     root.mkdir()
     executable = root / "QSmith Studio.exe"
-    batch = root / "启动题库系统.bat"
+    batch = root / "启动QSmith Studio.bat"
     write_text_record(batch, "@echo off\r\n")
     # Old package without the desktop executable falls back to the batch file.
     legacy = lifecycle.resolve_restart_entry(root)
@@ -1261,7 +1239,7 @@ def test_recover_pending_update_failures_and_timeout_never_leak_output(tmp_path,
         lifecycle.recover_pending_update(
             root, timeout=2, python=sys.executable, run=timeout_run
         )
-    assert "已停止等待且未启动题库服务" in str(timed_out.value)
+    assert "已停止等待且未启动 QSmith Studio 服务" in str(timed_out.value)
     assert f"详细日志：{log_path}" in str(timed_out.value)
     assert SYNTHETIC_TOKEN not in str(timed_out.value)
 

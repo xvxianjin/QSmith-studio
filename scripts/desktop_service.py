@@ -839,7 +839,7 @@ class DesktopSidecar:
                     {
                         "code": "update_recovery_failed" if recovery_failed else "start_failed",
                         "message": message or (
-                            "更新恢复失败，已拒绝启动题库服务。"
+                            "更新恢复失败，已拒绝启动 QSmith Studio 服务。"
                             if recovery_failed
                             else "无法启动后台服务进程。"
                         ),

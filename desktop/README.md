@@ -50,12 +50,12 @@ desktop-runtime/
 
 发布版从 exe 所在目录作为项目根目录运行；开发版（`--dev`）未传 `--root` 时会向上查找 `main.py` 与 `scripts/desktop_service.py`。启动顺序：
 
-1. 检查 `desktop-runtime/WebView2Loader.dll` 与已安装的 WebView2 Runtime。缺失 Runtime 时弹原生提示，可选择用 `启动题库系统.bat` 以浏览器方式打开。
+1. 检查 `desktop-runtime/WebView2Loader.dll` 与已安装的 WebView2 Runtime。缺失 Runtime 时弹原生提示，可选择用 `启动QSmith Studio.bat` 以浏览器方式打开。
 2. 单实例：命名互斥量按项目根目录哈希（`Local\QSmithStudio-<hash>`）隔离；再次启动会激活已有窗口。`--dev-url` 使用独立的 `|dev` 作用域。
 3. 非开发模式先取得 `.system_generated/desktop.lock`（`FileShare.None`），并写入仅含 `pid/root/host_version/ipc_protocol_version` 的 `.system_generated/desktop-state.json`。
 4. 以挂起方式（`CREATE_SUSPENDED`）启动 `python -u scripts/desktop_service.py --root <root>`，加入带 `KILL_ON_JOB_CLOSE | BREAKAWAY_OK` 的 Job Object 后恢复线程；stdin/stdout 走 JSON-lines 协议，stderr 追加到 `.system_generated/desktop.log`，窗口不出现控制台。
 5. 边车就绪后宿主只允许打开精确来源 `http://127.0.0.1:<port>`（开发模式为 `--dev-url` 的精确来源）。
-6. 首次 `start` 请求时，边车在后台线程调用 `local_lifecycle.ensure_desktop_shortcuts()` 迁移旧版 `.bat`/exe 快捷方式；失败或异常不影响服务启动与协议（仅在测试或设置 `QSMITH_NO_SHORTCUT=1` 时跳过）。
+6. 首次 `start` 请求时，边车在后台线程调用 `local_lifecycle.ensure_desktop_shortcuts()` 创建或更新指向 `QSmith Studio.exe` / `启动QSmith Studio.bat` 的桌面和开始菜单快捷方式；失败或异常不影响服务启动与协议（仅在测试或设置 `QSMITH_NO_SHORTCUT=1` 时跳过）。
 
 ### 宿主命令行参数
 

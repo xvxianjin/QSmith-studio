@@ -216,7 +216,7 @@ class FakeLifecycle:
                 continue
             if confirm is not None and previous is not None:
                 if not confirm(previous, port):
-                    raise FakeLauncherError("已取消换端口，未启动新的题库服务。")
+                    raise FakeLauncherError("已取消换端口，未启动新的 QSmith Studio 服务。")
             return port
         raise FakeLauncherError(exhaustion_message or "没有可用端口")
 
@@ -1101,7 +1101,7 @@ def test_update_recovery_failure_blocks_start_and_reports_safe_error(tmp_path):
     )
     expected_log = root / ".system_generated" / "updates" / "update.log"
     message = (
-        "旧版本恢复失败，已拒绝启动题库服务（退出码 1）。"
+        "旧版本恢复失败，已拒绝启动 QSmith Studio 服务（退出码 1）。"
         f"详细日志：{expected_log}"
     )
     fake = FakeLifecycle()
@@ -1125,7 +1125,7 @@ def test_update_recovery_failure_blocks_start_and_reports_safe_error(tmp_path):
     custom_log = root / ".system_generated" / "updates" / "custom.log"
     fake2 = FakeLifecycle()
     fake2.start_raises = FakeUpdateRecoveryError(
-        "更新恢复超时（超过 180 秒），已停止等待且未启动题库服务。", log_path=custom_log
+        "更新恢复超时（超过 180 秒），已停止等待且未启动 QSmith Studio 服务。", log_path=custom_log
     )
     sidecar2, out2, err2 = make_sidecar(root, fake2)
     request(sidecar2, "start-1", "start", {"host_pid": 1})
@@ -1201,7 +1201,7 @@ from fastapi.responses import JSONResponse
 
 ROOT = Path(__file__).resolve().parent
 STATE = ROOT / ".system_generated"
-LAUNCH_ID = os.environ.get("QSMITH_LAUNCH_ID") or os.environ.get("MATHBANK_LAUNCH_ID") or ("0" * 32)
+LAUNCH_ID = os.environ.get("QSMITH_LAUNCH_ID") or ("0" * 32)
 PROJECT_ID = hashlib.sha256(os.path.normcase(str(ROOT.resolve())).encode("utf-8")).hexdigest()
 
 LOCK = open(STATE / "runtime.lock", "a+b")
@@ -1226,7 +1226,7 @@ def version():
         "server_instance_id": LAUNCH_ID,
         "project_instance_id": PROJECT_ID,
         "current_version": "test-version",
-        "repo": "JudgePeach/math-question-bank",
+        "repo": "",
     }
 
 
@@ -1245,10 +1245,9 @@ def shutdown(request: Request):
     expected = token_path.read_text(encoding="utf-8").strip() if token_path.exists() else ""
     provided = request.headers.get("x-local-token", "")
     launch = request.headers.get("x-qsmith-launch-id", "")
-    legacy = request.headers.get("x-mathbank-launch-id", "")
     if not expected or provided != expected:
         return JSONResponse({"detail": "forbidden"}, status_code=403)
-    if launch != LAUNCH_ID or legacy != LAUNCH_ID:
+    if launch != LAUNCH_ID:
         return JSONResponse({"detail": "conflict"}, status_code=409)
     threading.Timer(0.25, os._exit, [0]).start()
     return {"status": "shutting_down"}
@@ -1279,7 +1278,6 @@ class SidecarProcess:
         env = dict(os.environ)
         env["PYTHONUTF8"] = "1"
         env.pop("QSMITH_PORT", None)
-        env.pop("MATHBANK_PORT", None)
         cmd = [
             sys.executable,
             "-u",
@@ -1702,7 +1700,7 @@ class SyntheticHttpService:
                             "server_instance_id": service.launch_id,
                             "project_instance_id": service.project_id,
                             "current_version": "test-version",
-                            "repo": "JudgePeach/math-question-bank",
+                            "repo": "",
                         },
                     )
                 elif self.path == "/healthz":
@@ -1726,12 +1724,11 @@ class SyntheticHttpService:
                     return
                 token = self.headers.get("X-Local-Token", "")
                 launch = self.headers.get("X-QSmith-Launch-ID", "")
-                legacy = self.headers.get("X-MathBank-Launch-ID", "")
-                service.seen_headers.append((token, launch, legacy))
+                service.seen_headers.append((token, launch))
                 if token != service.token:
                     self._json(403, {"detail": "forbidden"})
                     return
-                if launch != service.launch_id or legacy != service.launch_id:
+                if launch != service.launch_id:
                     self._json(409, {"detail": "conflict"})
                     return
                 self._json(200, {"status": "shutting_down"})
@@ -1801,7 +1798,6 @@ def test_subprocess_external_service_takeover_and_shutdown(tmp_path):
             seen = external.seen_headers[-1]
             assert seen[0] == token
             assert seen[1] == launch_id
-            assert seen[2] == launch_id
             assert not (root / ".system_generated" / "desktop-owner.json").exists()
             assert token not in proc.stdout_text()
             assert token not in proc.stderr()

@@ -217,7 +217,7 @@ def test_cancellation_while_waiting_for_http_permit_starts_no_request(monkeypatc
     def check():
         if cancelled.is_set():
             raise TaskCancelled(reason)
-        if threading.current_thread().name.startswith("mathbank-pdf-layout"):
+        if threading.current_thread().name.startswith("qsmith-pdf-layout"):
             waiting.set()
 
     monkeypatch.setattr(pdf_figures, "request_pdf_layout", lambda *a, **k: calls.append(a))

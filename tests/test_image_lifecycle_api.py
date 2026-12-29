@@ -85,7 +85,7 @@ def concurrent_file_db(client, tmp_path, monkeypatch):
     """
     import qsmith.app as main
     from qsmith.storage import database
-    from qsmith.exchange import sync_helper
+    from qsmith.exchange import question_file_export
 
     file_engine = create_engine(
         f"sqlite:///{tmp_path / 'concurrent-lifecycle.sqlite'}",
@@ -109,10 +109,10 @@ def concurrent_file_db(client, tmp_path, monkeypatch):
             patch.setattr(database, "engine", file_engine)
             patch.setattr(database, "SessionLocal", sessions)
             patch.setattr(main, "engine", file_engine)
-            patch.setattr(sync_helper, "SessionLocal", sessions)
-            patch.setattr(sync_helper, "BACKUP_DIR", str(tmp_path / "exports"))
-            patch.setattr(sync_helper, "JSON_BACKUP_PATH", str(tmp_path / "exports/questions.json"))
-            patch.setattr(sync_helper, "MD_BACKUP_PATH", str(tmp_path / "exports/questions.md"))
+            patch.setattr(question_file_export, "SessionLocal", sessions)
+            patch.setattr(question_file_export, "BACKUP_DIR", str(tmp_path / "exports"))
+            patch.setattr(question_file_export, "JSON_BACKUP_PATH", str(tmp_path / "exports/questions.json"))
+            patch.setattr(question_file_export, "MD_BACKUP_PATH", str(tmp_path / "exports/questions.md"))
             main.app.dependency_overrides[get_db] = independent_session
             try:
                 with sessions() as assertion_session:
@@ -121,7 +121,7 @@ def concurrent_file_db(client, tmp_path, monkeypatch):
                 # TestClient responses await BackgroundTasks; the test's pool
                 # also joins both requests. Confirm no export is still active
                 # before restoring its session factory and output paths.
-                with sync_helper._export_lock:
+                with question_file_export._export_lock:
                     if previous_override is None:
                         main.app.dependency_overrides.pop(get_db, None)
                     else:
@@ -258,9 +258,9 @@ def test_review_image_visibility_preserves_shared_and_legacy_figures(
     assert legacy_image in created["question"]["image_paths"]
     assert (review_image in created["question"]["image_paths"]) == bool(shared_field)
 
-    from qsmith.exchange import sync_helper
-    sync_helper.export_database_to_files(db_session)
-    exported = Path(sync_helper.MD_BACKUP_PATH).read_text()
+    from qsmith.exchange import question_file_export
+    question_file_export.export_database_to_files(db_session)
+    exported = Path(question_file_export.MD_BACKUP_PATH).read_text()
     assert Path(legacy_image).name in exported
     assert (Path(review_image).name in exported) == bool(shared_field)
 

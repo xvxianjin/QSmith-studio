@@ -102,7 +102,7 @@ def test_sensitive_path_variants_are_rejected(relative_path):
         "python/python310.zip",
         "desktop-runtime/Microsoft.Web.WebView2.Core.dll",
         "QSmith Studio.exe",
-        "覆盖升级说明.txt",
+        "QSmith Studio 覆盖升级说明.txt",
         ".gitkeep",
         ".rels",
     ],
@@ -133,8 +133,8 @@ def test_protected_data_paths_match_overlay_contract():
     for protected in (
         ".env",
         ".env/anything",
-        "math_question_bank.db",
-        "math_question_bank.db-wal",
+        "qsmith.db",
+        "qsmith.db-wal",
         "data_backup/snapshots/a.json",
         "static/uploads/user.png",
         "venv/bin/python",
@@ -184,7 +184,7 @@ def test_validate_relative_path_rejects_unsafe_names(value):
 def test_validate_relative_path_accepts_canonical_posix_and_path_objects():
     assert policy.validate_relative_path("a/b.py").as_posix() == "a/b.py"
     assert policy.validate_relative_path(Path("a") / "b.py").as_posix() == "a/b.py"
-    assert policy.validate_relative_path("覆盖升级说明.txt").as_posix() == "覆盖升级说明.txt"
+    assert policy.validate_relative_path("QSmith Studio 覆盖升级说明.txt").as_posix() == "QSmith Studio 覆盖升级说明.txt"
 
 
 def test_assert_unique_paths_rejects_duplicates_case_collisions_and_prefixes():

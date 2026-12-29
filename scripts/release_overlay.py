@@ -38,6 +38,13 @@ HARD_PROTECTED_PATHS = frozenset(
 HISTORICAL_TOMBSTONES = frozenset({
     ".DS_Store", "build_release.py", "database.py", "migrate_choice_parentheses.py",
     "migrate_fillin.py", "paper_helper.py", "search_questions.py", "sync_helper.py",
+    "qsmith/exchange/sync_helper.py",
+    "qsmith/ingestion/pdf/pdf_partial.py",
+    "qsmith/rendering/markdown_helper.py",
+    "qsmith/rendering/paper_helper.py",
+    "qsmith/rendering/tex_helper.py",
+    "qsmith/runtime/env_compat.py",
+    "qsmith/runtime/runtime_components.py",
     "static/.DS_Store",
     "static/test_uploads/tmp/pdf_page_test-force-ocr-task_0.png",
 })
@@ -58,7 +65,7 @@ REQUIRED_FILES = {
         "scripts/local_launcher.py",
         "scripts/release_overlay.py",
         "static/index.html",
-        "启动题库系统.command",
+        "启动QSmith Studio.command",
     },
     "windows-x64": {
         "main.py",
@@ -69,7 +76,7 @@ REQUIRED_FILES = {
         "scripts/release_overlay.py",
         "scripts/windows_launcher.py",
         "static/index.html",
-        "启动题库系统.bat",
+        "启动QSmith Studio.bat",
         "python/python.exe",
         "python/python310.zip",
         *DESKTOP_REQUIRED_FILES,
@@ -448,7 +455,7 @@ def runtime_lock(
             break
         if time.monotonic() >= deadline:
             raise RuntimeLockBusy(
-                "题库服务仍在运行；请完全关闭服务后再执行覆盖升级。"
+                "QSmith Studio 服务仍在运行；请完全关闭服务后再执行更新或恢复。"
             )
         time.sleep(min(poll_interval, max(0.01, deadline - time.monotonic())))
     body_failed = False

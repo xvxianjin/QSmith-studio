@@ -390,7 +390,7 @@ assert.equal(validateParsedQuestionBeforeImport(0),false);
 assert.equal(confirmParsedClassificationReview(0),true);
 window.QSmithDocumentImportSession.flush();
 assert.equal(requests.length,0,'session recovery and classification decisions cannot request models or writes');
-console.log(storage.get('mathbank_document_import_session_v1'));
+console.log(storage.get('qsmith_v4_document_import_session_v1'));
 """
     confirmed = json.loads(run_node(first).splitlines()[-1])
     assert confirmed['questions'][0]['classification_review']['required'] is False

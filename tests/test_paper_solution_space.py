@@ -9,7 +9,7 @@ from docx.enum.text import WD_LINE_SPACING
 import pytest
 
 from qsmith.papers.paper_layout import item_solution_space_cm, normalize_solution_space_cm
-from qsmith.rendering.paper_helper import build_latex_document, compile_tex_to_pdf
+from qsmith.rendering.paper_latex_export import build_latex_document, compile_tex_to_pdf
 from qsmith.rendering.word_export_helper import build_word_document
 from test_paper_pagination_regressions import _node, _section
 

@@ -5,8 +5,8 @@
 (function () {
     'use strict';
 
-    const COURSE_KEY = 'qsmith_active_course';
-    const CURRICULUM_KEY_PREFIX = 'qsmith_active_curriculum:';
+    const COURSE_KEY = 'qsmith_v4_active_course';
+    const CURRICULUM_KEY_PREFIX = 'qsmith_v4_active_curriculum:';
     const listeners = new Set();
     let catalogPromise = null;
     let catalog = null;
@@ -116,7 +116,7 @@
         listeners.forEach(listener => {
             try { listener(state); } catch (error) { console.warn('course listener failed', error); }
         });
-        document.dispatchEvent(new CustomEvent('mathbank:course-changed', { detail: state }));
+        document.dispatchEvent(new CustomEvent('qsmith:course-changed', { detail: state }));
     }
 
     function renderSwitcher() {

@@ -12,9 +12,9 @@
 - 知识分层、复杂度标定、派生索引与智能组卷规范：[knowledge-retrieval-assembly.md](knowledge-retrieval-assembly.md)。
 - 治理检查怎么跑、输出怎么读：[治理检查用法](governance.md)。
 
-## 与 AGENTS.md 的分工
+## 文档分工
 
-根目录 [`AGENTS.md`](../../AGENTS.md) 只保留跨模块边界：隐私与发布授权、路径与数据安全、跨模块依赖、按需读取顺序和模块文档指针。
+仓库级边界与跨模块维护约定见[仓库级边界](repo-boundaries.md)和[模块职责与分包](modules.md)。
 
 模块内部的接口、字段、参数、配置和验证命令，由对应 `qsmith/<模块>/README.md` 或 `contract.md` 承载；同一规则只在一个文件里写完整定义。本目录只做结构地图和指针，不另写一套模块规范。
 
@@ -22,7 +22,7 @@
 
 各目录的职责如下。
 
-- `main.py` 只保留 `uvicorn main:app` 兼容入口。
+- `main.py` 只保留 `uvicorn main:app` 启动入口。
 - 业务实现位于 `qsmith/` 的领域包；顶层只保留 `__init__.py` 和 `paths.py`。
 - 前端是 `static/` 下按顺序加载的经典脚本，不引入构建链。
 - Windows 桌面窗口是 `desktop/` 的 C# WebView2 宿主加 `scripts/desktop_service.py` 边车；宿主、边车和更新边界见[仓库级边界](repo-boundaries.md)。

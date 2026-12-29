@@ -68,7 +68,7 @@ def share(tmp_path):
         local = KnowledgePoint(code="local:test", name="本地点", original_name="本地点", source="local")
         local.aliases = []
         db.add_all([platform, local])
-        first = Question(id=1, content='<!-- MathBank source attribution:\n新高掌\n-->\n\n先看图 ![图](/static/uploads/figure.png) 然后见例1.2。\n`![字面](/static/uploads/figure.png)`',
+        first = Question(id=1, content='<!-- QSmith Studio source attribution:\n新高掌\n-->\n\n先看图 ![图](/static/uploads/figure.png) 然后见例1.2。\n`![字面](/static/uploads/figure.png)`',
             source="新高掌 | 例1.1", answer_markdown="见《赵礼显》例1.3。", review="点评 ![图](/static/uploads/review.png)",
             association_group_id="shared-group", difficulty="challenge", tags="复习,图像", tikz_code=r"\begin{tikzpicture}\end{tikzpicture}",
             figure_align="center", figure_size="large", figure_align_custom=True,
@@ -264,7 +264,7 @@ def test_roundtrip_preserves_content_and_relations_without_touching_existing(sha
         assert result["imported_count"] == 2 and result["image_count"] == 3
         first, second = (db.get(Question, result["id_map"][number]) for number in (1, 2))
         assert first.id > 50 and second.id > first.id
-        assert first.content.startswith("<!-- MathBank source attribution:\n新高掌\n-->\n\n")
+        assert first.content.startswith("<!-- QSmith Studio source attribution:\n新高掌\n-->\n\n")
         assert '`![字面](/static/uploads/figure.png)`' in first.content
         assert first.category_compulsory == "B册" and first.category_knowledge == "B小节"
         assert first.curriculum_mappings[0].sub_knowledge == [{"compulsory": "旧册", "chapter": "旧章", "knowledge": "旧关系证据"}]
@@ -960,7 +960,7 @@ def test_export_streams_question_json_and_cleans_temporary_files(share, tmp_path
         output = tmp_path / "streamed.zip"
         transfer.export_library_zip(db, output, uploads_dir=uploads)
         assert transfer.inspect_library_zip(output)["question_count"] == 2
-        assert not list(tmp_path.glob(".mathbank-share-*"))
+        assert not list(tmp_path.glob(".qsmith-share-*"))
         # The current full library exceeds the old 64 MiB limit.
         assert transfer.MAX_JSON_BYTES >= 256 * 1024 * 1024
 
@@ -977,7 +977,7 @@ def test_streaming_json_limit_failure_preserves_previous_export(share, tmp_path,
         with pytest.raises(ValueError, match="上限"):
             transfer.export_library_zip(db, output, uploads_dir=uploads)
         assert output.read_bytes() == previous
-        assert not list(tmp_path.glob(".mathbank-share-*"))
+        assert not list(tmp_path.glob(".qsmith-share-*"))
 
 
 def test_export_fsync_uses_writable_handles_for_windows(tmp_path, monkeypatch):

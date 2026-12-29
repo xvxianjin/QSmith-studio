@@ -273,7 +273,7 @@ def markdown_table_to_latex(table: MarkdownTable) -> str:
             lambda match: literal(match["body"]), value)
         # Protect visible images, formula-lock tokens and complete inline TeX
         # before escaping prose. This remains independent of OCR normalization.
-        value = re.sub(r"!\[[^\]\n]*\]\([^\n)]*\)|\[\[MBM_[A-Za-z0-9_:-]+\]\]",
+        value = re.sub(r"!\[[^\]\n]*\]\([^\n)]*\)|\[\[QSMITH_[A-Za-z0-9_:-]+\]\]",
                        lambda match: save(match[0]), value)
         output: list[str] = []
         cursor = copied = 0

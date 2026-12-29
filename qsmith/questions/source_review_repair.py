@@ -25,7 +25,7 @@ MAX_EXTRA_CALLS = 12  # Shared by all batches in a document; two calls per round
 MAX_PATCHES = 8
 MAX_PATCH_CHARS = 4000
 _FIELDS = {"content", "answer_markdown"}
-_INCOMPLETE = re.compile(r"\[(?:公式[^\]\n]{0,80}待核对|特殊字符待核对|插图待补)|MATHBANKGUARDSYMBOL|MBM[0-9]+|\[EXTRACTED_ORIGINAL\]|\ufffd")
+_INCOMPLETE = re.compile(r"\[(?:公式[^\]\n]{0,80}待核对|特殊字符待核对|插图待补)|QSMITHGUARDSYMBOL|\[EXTRACTED_ORIGINAL\]|\ufffd")
 
 
 class RepairStopped(ValueError):

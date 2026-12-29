@@ -17,7 +17,7 @@ from qsmith.ai.tikz_geometry_protocol import (
 from qsmith.ai.tikz_spatial import render_spatial_plan
 from qsmith.ai.tikz_circle_review import circumcircles
 
-_PLAN_FIELDS = {"mathbank_geometry", "points", "draw", "checks", "axes"}
+_PLAN_FIELDS = {"qsmith_geometry", "points", "draw", "checks", "axes"}
 
 
 def _add(a, b):
@@ -294,10 +294,10 @@ def render_geometry_reply(raw, *, context="", instruction="", has_reference=Fals
         plan = json.loads(text, object_pairs_hook=_unique_object)
     except (ValueError, RecursionError) as exc:
         raise TikzGeometryError("几何计划不是完整 JSON。") from exc
-    if isinstance(plan, dict) and type(plan.get("mathbank_geometry")) is int and plan["mathbank_geometry"] == 2:
+    if isinstance(plan, dict) and type(plan.get("qsmith_geometry")) is int and plan["qsmith_geometry"] == 2:
         return render_spatial_plan(plan, (context or "", instruction or ""), has_reference=has_reference)
     _require(isinstance(plan, dict) and set(plan) == _PLAN_FIELDS
-             and type(plan["mathbank_geometry"]) is int and plan["mathbank_geometry"] == 1
+             and type(plan["qsmith_geometry"]) is int and plan["qsmith_geometry"] == 1
              and type(plan["axes"]) is bool, "几何计划的字段或版本不符。")
     _require(isinstance(plan["points"], list) and 2 <= len(plan["points"]) <= 24
              and isinstance(plan["draw"], list) and 1 <= len(plan["draw"]) <= 48

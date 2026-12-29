@@ -215,7 +215,7 @@ def _source_excerpt(source: str, start: int, end: int) -> str:
     return source[max(0, start - 120):min(len(source), end + 120)].strip()
 
 
-_PAGE_MARKER = re.compile(r"<!--\s*MATHBANK_PDF_PAGE:(\d+)\s*-->")
+_PAGE_MARKER = re.compile(r"<!--\s*QSMITH_PDF_PAGE:(\d+)\s*-->")
 _UNKNOWN_DISTANCE = 10 ** 9
 _CROSS_PAGE_MAX_DISTANCE = 1200
 _TEXT_ANCHOR_MIN = 8

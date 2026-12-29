@@ -73,9 +73,9 @@ def check_directory_access(path: Path, *, label: str, create: bool = True,
             raise NotADirectoryError(errno.ENOTDIR, "Storage directory is unavailable")
         child = None
         if require_subdirectory:
-            child = Path(tempfile.mkdtemp(prefix=".mathbank-write-check-", dir=directory))
+            child = Path(tempfile.mkdtemp(prefix=".qsmith-write-check-", dir=directory))
             owned.append(child)
-        descriptor, name = tempfile.mkstemp(prefix=".mathbank-write-check-", suffix=".tmp", dir=directory)
+        descriptor, name = tempfile.mkstemp(prefix=".qsmith-write-check-", suffix=".tmp", dir=directory)
         source = Path(name)
         owned.append(source)
         marker = b"QSmith Studio disposable write check\n"
@@ -86,7 +86,7 @@ def check_directory_access(path: Path, *, label: str, create: bool = True,
             handle.flush()
             os.fsync(handle.fileno())
         stage = "create"
-        descriptor, name = tempfile.mkstemp(prefix=".mathbank-write-check-", suffix=".tmp", dir=directory)
+        descriptor, name = tempfile.mkstemp(prefix=".qsmith-write-check-", suffix=".tmp", dir=directory)
         destination = Path(name)
         owned.append(destination)
         os.close(descriptor)
@@ -140,7 +140,7 @@ def check_database_write_access(path: Path, *, label: str = "题库数据库") -
 def check_startup_storage(root: Path = PROJECT_ROOT) -> None:
     """Preflight before locks, environment preparation and database startup."""
     root = Path(root)
-    check_database_write_access(root / "math_question_bank.db", label=f"题库数据库（{root / 'math_question_bank.db'}）")
+    check_database_write_access(root / "qsmith.db", label=f"题库数据库（{root / 'qsmith.db'}）")
     for relative, purpose in ((".system_generated", "程序运行目录"),
                               ("static/uploads", "题目图片目录"),
                               ("data_backup", "备份与同步导出目录"),

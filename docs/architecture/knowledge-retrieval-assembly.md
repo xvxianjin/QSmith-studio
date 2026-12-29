@@ -6,7 +6,7 @@
 
 1. **不在查询期硬读原始 LaTeX**：把“理解题目特征”前移到入库/离线索引与可重建派生层；查询与组卷优先走 SQL 覆盖索引、窄表专题、FTS5 与紧凑题卡。
 2. **相对性归蓝图，客观特征归题目**：“省重点高一期末水平”不是单个题目的属性，而是试卷配方（Blueprint / Profile）的属性。题目只保存与学校/学段无关的结构特征与客观来源事实。
-3. **单一事实来源（SSOT）与旧库零破坏**：不修改 `Question.difficulty`、`Question.exam_type`、`Question.source` 的历史契约，不破坏 v1 分享包（`mathbank-library-transfer`）与旧备份读取。派生索引和 FTS5 一律可随时丢弃重建，不进入分享包导出 JSON。
+3. **单一事实来源（SSOT）与契约稳定**：不修改 `Question.difficulty`、`Question.exam_type`、`Question.source` 的既有契约，保持分享包（`qsmith-library-transfer`）结构可用。4.0.0 起使用新的 `qsmith.db`，不读取或迁移旧数据库与旧备份。派生索引和 FTS5 一律可随时丢弃重建，不进入分享包导出 JSON。
 4. **冷启动可用与认识论诚实**：零新标注的历史题库当天就能筛选和组卷；推断值明确标注来源（`provenance_prior` / `legacy_mapped` / `stem_only`），绝不伪造未经实测的学生得分率或通过率。
 
 ## 2. 总体架构
@@ -22,7 +22,7 @@ flowchart LR
 
 ## 3. 权威持久层增量（Schema v20）
 
-在 `questions` 表仅新增 4 个可空/带安全默认值的权威列（随备份与分享包 v1 兼容传递，缺省时保留兼容）：
+在 `questions` 表仅新增 4 个可空/带安全默认值的权威列（随备份与分享包传递，缺省时使用默认值）：
 
 | 列名 | 类型与约束 | 含义 |
 | --- | --- | --- |
@@ -111,11 +111,11 @@ flowchart LR
 | 仅使用 SQLite FTS5 `trigram` | 对 2 字高频中文术语（导数/数列/零点/平抛/动量）返回 0 命中，退化为全表 `LIKE` |
 | 使用 FTS5 `content='', contentless_delete=1` | Windows Python 3.10 自带 SQLite < 3.43，不支持 `contentless_delete=1`，删除更新会报 `OperationalError` |
 
-## 11. 四阶段演进与状态追踪
+## 11. 四阶段演进与阶段目标
 
-| 阶段 | 核心内容 | 状态 | 验收要点 |
-| --- | --- | --- | --- |
-| Phase 1 | Schema v20、4 课静态专题透镜、复杂度与来源纯逻辑、派生表与 CJK-Bigram FTS5、派生题卡、共享 `/inventory` 与 `AgentReader`/CLI 升级 | `completed` | 已验证：新测试 `15 passed`、11 组回归 `728 passed`（仅跳过 1 条需 Windows 管理员权限的 `symlink` 测试）、治理测试 `20 passed`、`governance.check all --strict` 零问题；契约文档已同步 |
-| Phase 2 | 多课程蓝图契约（含数学/国内物理期末与 AP 2027 42 MCQ + 4 FRQ）、分层防归零宽召回、Python MRV/2-opt 全局组合求解器、单次 LLM 题卡仲裁、只读 `POST /api/agent/assemble-candidates` 与前端接线 | `completed` | 按蓝图题型/目标档位分层并从 ID 顺序两端读取紧凑题卡，候选受上限约束；AI 只能在各题位本地解的候选与备选中仲裁一次，返回后再次校验并读取完整题目。测试使用假模型，不触发真实付费调用 |
-| Phase 3 | 数学接入 `QuestionTeachingFacet` + 4 项 `0/1/2` 复杂度 rubric（同请求产出），扩展 `scripts/annotation_batches.py` 渐进回填 | `completed` | 数学分类同一次模型请求返回待建议 facets 与完整 rubric；保存端重算复杂度并保护 `manual`。离线 `--write` 共用服务运行锁，写入前创建并复验完整备份；纯逻辑、合成路由、CLI 回填及手动优先级测试覆盖，不声称标注准确率已达标 |
-| Phase 4 | 复杂度/角色多选筛选、来源显示、带库存计数的可移除筛选芯片、虚/实线推断标识、双模式双向细目表 UI 与自定义配方保存 | `in_progress` | 复杂度/角色筛选、库存计数、可移除条件芯片、来源/档位证据标识及按课程保存在本机浏览器的 T1–T4 细目表已接入。桌面/375px 浏览器专项仍待完成 |
+| 阶段 | 核心内容 | 目标与行为约束 |
+| --- | --- | --- |
+| Phase 1 | Schema v20、4 课静态专题透镜、复杂度与来源纯逻辑、派生表与 CJK-Bigram FTS5、派生题卡、共享 `/inventory` 与 `AgentReader`/CLI 升级 | 派生索引可按需丢弃重建，不进入分享包；四课共用同一派生题卡与库存统计口径，Agent 只读路径不回退到写入或初始化。 |
+| Phase 2 | 多课程蓝图契约（含数学/国内物理期末与 AP 2027 42 MCQ + 4 FRQ）、分层防归零宽召回、Python MRV/2-opt 全局组合求解器、单次 LLM 题卡仲裁、只读 `POST /api/agent/assemble-candidates` 与前端接线 | 按蓝图题型/目标档位分层并从 ID 顺序两端读取紧凑题卡，候选受上限约束；AI 只能在各题位本地解的候选与备选中仲裁一次，返回后再次校验并读取完整题目。 |
+| Phase 3 | 数学接入 `QuestionTeachingFacet` + 4 项 `0/1/2` 复杂度 rubric（同请求产出），支持按批次渐进回填 | 数学分类同一次模型请求返回待建议 facets 与完整 rubric；保存端重算复杂度并保护 `manual`。离线回填共用服务运行锁，写入前创建并复验完整备份。 |
+| Phase 4 | 复杂度/角色多选筛选、来源显示、带库存计数的可移除筛选芯片、虚/实线推断标识、双模式双向细目表 UI 与自定义配方保存 | 提供复杂度/角色多选筛选、库存计数、可移除筛选芯片、来源/档位证据标识，以及按课程保存在本机浏览器的 T1–T4 细目表。 |

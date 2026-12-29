@@ -12,7 +12,7 @@ import sys
 
 from qsmith.storage.database import SessionLocal, Question, QuestionFingerprint
 from qsmith.app import normalize_fillin_macro
-from qsmith.exchange.sync_helper import export_database_to_files
+from qsmith.exchange.question_file_export import export_database_to_files
 
 def migrate_database_fillin():
     print("=" * 65)

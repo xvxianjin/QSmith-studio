@@ -8,7 +8,7 @@ import sys
 
 import pytest
 
-from qsmith.ingestion.pdf.pdf_partial import complete_boundary_drafts, merge_partial_drafts, merge_recovered_questions
+from qsmith.ingestion.pdf.pdf_partial_recovery import complete_boundary_drafts, merge_partial_drafts, merge_recovered_questions
 
 
 PAGE = "1. 第一题的内容，计算$1+1$。\n2. 已知函数$f(x)=x^2$，求$f(2)$。\n3. 第三题起点，计算$3+3$。"
@@ -135,7 +135,7 @@ def split(text, *args, **kwargs):
     split_calls.append(text)
     if split_unknown:
         raise RuntimeError('mock split read result unknown')
-    assert all(f'MATHBANK_PDF_PAGE:{n}' in text for n in [1, 2, 3])
+    assert all(f'QSMITH_PDF_PAGE:{n}' in text for n in [1, 2, 3])
     return [{'content': '首题，计算$1+1$。', 'answer_markdown': ''},
             {'content': '已知函数$f(x)=x^2$，求$f(2)$。', 'answer_markdown': ''},
             {'content': '跨页题起点，求值。\n跨页题续文，补充条件。', 'answer_markdown': ''},
@@ -249,7 +249,7 @@ def test_cloud_partial_failure_explicit_retry_reuses_success_and_preserves_card_
     if (root / "templates").is_dir():
         shutil.copytree(root / "templates", workspace / "templates")
     (workspace / "static").mkdir()
-    runner = workspace / "isolated_pdf_partial.py"
+    runner = workspace / "isolated_pdf_partial_recovery.py"
     runner.write_text(SCENARIO, encoding="utf-8")
     # Strip inherited provider secrets as well as never copying the source .env.
     environment = {key: value for key, value in os.environ.items()

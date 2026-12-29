@@ -50,7 +50,7 @@ with fitz.open(stream=raw,filetype="pdf") as pdf:
 state=prepare_pdf_checkpoint(None,task_id=old_id,document_sha256=project["source_sha256"],
     page_indices=[0,1],strategy="layout_aware",verify_suspicions=False,
     resolve_asset=main._document_project_service().asset_resolver)
-first_page="<!-- MATHBANK_PDF_PAGE:1 -->\n一、解答题\n1. 已知数据$1,2,3$，求极差。"
+first_page="<!-- QSMITH_PDF_PAGE:1 -->\n一、解答题\n1. 已知数据$1,2,3$，求极差。"
 state["pages"]={"0":{"markdown":first_page,"joint":{"markdown":first_page,
     "layout":{"figures":[],"page_complete":True,"ignored_candidates":[],"notes":[]},
     "usage":{},"visual_calls":1}}}

@@ -13,7 +13,7 @@ from sqlalchemy import case, false, func, or_
 from qsmith.storage.question_assets import image_search_spans
 
 
-SQLITE_SEARCH_FUNCTION = "mathbank_search_text"
+SQLITE_SEARCH_FUNCTION = "qsmith_search_text"
 _SEQUENCE = re.compile(r"(?P<exact>#)?(?P<number>[0-9]+)\Z")
 _SQLITE_MAX_INTEGER = (1 << 63) - 1
 MAX_SEARCH_RULES = 8

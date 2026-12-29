@@ -32,9 +32,9 @@ def _figures_result():
 def _paper(tmp_path):
     """按真实顺序造一份「已编号 → 已拆分 → 已还原」的拆题结果。"""
     locked, locks = lock_visible_math(SOURCE, "PDF1")
-    # 模型回抄的是整段 <mathbank-math> 标记，不是裸编号。
+    # 模型回抄的是整段 <qsmith-math> 标记，不是裸编号。
     token = {match.group(1): match.group(0) for match in re.finditer(
-        r"<mathbank-math\b[^>]*>(.*?)</mathbank-math>", locked, re.S)}
+        r"<qsmith-math\b[^>]*>(.*?)</qsmith-math>", locked, re.S)}
     assert len(locks) == 3 and set(token) == {"$v$", "$a$", "$b$"}, (locks, token)
     questions = [
         {"content": "23. A cart moves on a horizontal track.\n\nQuestions 24-25 refer to the "
@@ -55,13 +55,13 @@ def test_group_expansion_survives_locked_formulas(tmp_path):
     assert report["math_locks_missing"] == 0
     assert report["math_locks_duplicated"] == 0
     assert report["math_locks_restored"] == 3
-    assert "<mathbank-math" not in "".join(question["content"] for question in questions)
+    assert "<qsmith-math" not in "".join(question["content"] for question in questions)
 
     expansion = expand_shared_pdf_groups(questions, SOURCE, locks, report["source_matches"])
     assert expansion["questions_updated"] == 2
     joined = "\n".join(question["content"] for question in questions)
     # 三份正文都不带编号标记，共用材料里的公式是可见 LaTeX
-    assert "<mathbank-math" not in joined
+    assert "<qsmith-math" not in joined
     assert joined.count("$v$") == 3
     assert questions[2]["content"].startswith("Questions 24-25")
     assert "A block has speed $v$ at the top of the ramp." in questions[2]["content"]

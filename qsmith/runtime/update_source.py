@@ -5,7 +5,7 @@ import os
 import re
 from collections.abc import Mapping
 
-from qsmith.runtime.env_compat import env_value
+from qsmith.runtime.env_settings import env_value
 
 
 def get_update_source(environ: Mapping[str, str] | None = None,

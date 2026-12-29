@@ -10,7 +10,7 @@ import subprocess
 import pytest
 
 from qsmith.questions.fillin import normalize_fillin_math_wrappers
-from qsmith.rendering.paper_helper import build_latex_document, clean_content_for_latex
+from qsmith.rendering.paper_latex_export import build_latex_document, clean_content_for_latex
 from qsmith.paths import PROJECT_ROOT, TEMPLATES_DIR
 
 
@@ -48,7 +48,7 @@ def test_only_complete_fillin_shells_are_unwrapped_without_changing_arguments(op
     r'<img title="$\fillin$" src="/static/uploads/a.png">',
     r'![图](/static/uploads/$\fillin$.png)', r'[链接](https://example.test/$\fillin$)',
     r'https://example.test/$\fillin$', r'\includegraphics{图$\fillin$.png}',
-    r'<mathbank-math id="MBM_0001">$\fillin$</mathbank-math>',
+    r'<qsmith-math id="QSMITH_0001">$\fillin$</qsmith-math>',
 ])
 def test_mixed_math_malformed_source_and_literal_examples_stay_exact(source):
     assert normalize_fillin_math_wrappers(source) == source

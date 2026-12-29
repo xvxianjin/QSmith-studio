@@ -154,7 +154,7 @@ def test_word_export_reports_damaged_boundaries_and_failed_conversions(client, d
         answer_markdown=(
             r"残缺的 \(x^2=4" "\n\n"
             r"残缺的 \begin{gather*}x=1" "\n\n"
-            r"未知命令 $x+\mathbankUndefinedCommand{2}$。紧随的公式 $y=3$。"
+            r"未知命令 $x+\qsmithUndefinedCommand{2}$。紧随的公式 $y=3$。"
         ),
     )
     db_session.add(question)
@@ -182,7 +182,7 @@ def test_word_export_reports_damaged_boundaries_and_failed_conversions(client, d
     assert len(red) == 3
     assert "缺少闭合定界符" in red[0] and r"\(x^2=4" in red[0]
     assert "公式环境 gather* 未正确闭合" in red[1] and r"\begin{gather*}x=1" in red[1]
-    assert red[2] == r"[公式待核对：x+\mathbankUndefinedCommand{2}]"
+    assert red[2] == r"[公式待核对：x+\qsmithUndefinedCommand{2}]"
     assert "".join(xml.xpath(".//m:oMath//m:t/text()", namespaces=ns)) == "y=3"
 
 

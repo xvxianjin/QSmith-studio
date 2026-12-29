@@ -14,8 +14,8 @@
     <script>
         // Prevent theme and workspace flash
         (function() {
-            const savedTheme = localStorage.getItem('theme-color') || document.documentElement.dataset.defaultTheme;
-            const savedDarkPref = localStorage.getItem('dark-mode');
+            const savedTheme = localStorage.getItem('qsmith_v4_theme_color') || document.documentElement.dataset.defaultTheme;
+            const savedDarkPref = localStorage.getItem('qsmith_v4_dark_mode');
             const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
             const savedDarkMode = savedDarkPref === null ? prefersDark : savedDarkPref === 'true';
             document.documentElement.classList.add(`theme-${savedTheme}`);
@@ -2073,7 +2073,7 @@
                 <div class="bg-amber-50/80 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/20 rounded-lg p-3 flex items-start space-x-2.5">
                     <i class="fa-solid fa-shield-halved text-amber-500 text-sm mt-0.5"></i>
                     <div class="text-xs leading-relaxed text-amber-800 dark:text-amber-200">
-                        <span class="font-semibold">覆盖升级前：</span>先用右上角电源按钮安全关闭题库，确认后台已经停止；解压后只把新版文件夹里的内容合并到原目录，不要删除或用 Finder 整体替换原文件夹。数据库、密钥、备份和上传图片应保留在原目录中。
+                        <span class="font-semibold">升级到 4.0.0：</span>请先保存编辑并安全关闭旧版服务，完整备份旧目录与旧数据库后，把 4.0.0 解压到全新目录安装；不要覆盖旧目录或合并旧数据库，旧库不会自动迁移。4.x 版本之间的一键更新会保留现有 <code>qsmith.db</code>、<code>.env</code>、上传和备份。详见 <code>QSmith Studio 覆盖升级说明.txt</code>。
                     </div>
                 </div>
 

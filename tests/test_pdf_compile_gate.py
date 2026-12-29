@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from qsmith.rendering import paper_helper as paper
+from qsmith.rendering import paper_latex_export as paper
 from qsmith.rendering.latex_diagnostics import build_local_latex_diagnostic
 
 

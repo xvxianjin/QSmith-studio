@@ -13,19 +13,19 @@ def test_pdf_cloud_edits_stay_in_current_page_and_old_pdf_archive_is_not_restore
     assert browser.evaluate('window.__pdfCloudOnly===true')
     browser.evaluate(r"""(()=>{
         const q={content:'旧PDF归档，不能自动恢复。',answer_markdown:'旧原答',question_type:'detailed_answer',difficulty:'normal'};
-        const key='mathbank_document_import_session_v1';
+        const key='qsmith_v4_document_import_session_v1';
         window.__oldCloudArchive=JSON.stringify({version:1,documentType:'pdf',questions:[q],phase:'completed'});
         localStorage.setItem(key,window.__oldCloudArchive);return true;
     })()""")
     browser.command('open',browser.evaluate('location.href'))
     browser.command('wait','--fn',"typeof window.QSmithDocumentImportSession?.begin==='function'")
     assert browser.evaluate('parsedQuestionsData.length===0')
-    assert browser.evaluate("JSON.parse(localStorage.getItem('mathbank_document_import_session_v1')).questions[0].content==='旧PDF归档，不能自动恢复。'")
+    assert browser.evaluate("JSON.parse(localStorage.getItem('qsmith_v4_document_import_session_v1')).questions[0].content==='旧PDF归档，不能自动恢复。'")
     browser.evaluate(r"""(()=>{
         selectWorkspace('import','导入中心');window.__cloudWrites=[];window.__cloudRequests=[];
-        window.__oldCloudArchive=localStorage.getItem('mathbank_document_import_session_v1');
+        window.__oldCloudArchive=localStorage.getItem('qsmith_v4_document_import_session_v1');
         const original=Storage.prototype.setItem;
-        Storage.prototype.setItem=function(key,value){if(key.startsWith('mathbank_document_import_session_v1'))window.__cloudWrites.push(key);return original.call(this,key,value)};
+        Storage.prototype.setItem=function(key,value){if(key.startsWith('qsmith_v4_document_import_session_v1'))window.__cloudWrites.push(key);return original.call(this,key,value)};
         const fetchOriginal=window.fetch;
         window.fetch=(input,options={})=>{const url=String(input?.url||input);
             if(url.includes('/api/document-projects'))window.__cloudRequests.push(url);
@@ -41,7 +41,7 @@ def test_pdf_cloud_edits_stay_in_current_page_and_old_pdf_archive_is_not_restore
     browser.evaluate('new Promise(resolve=>setTimeout(()=>{QSmithDocumentImportSession.flush();resolve(true)},800))')
     assert browser.evaluate("document.querySelector('#parsed-card-0 .card-content-textarea').value==='当前页校对后的题干 $x=3$。'")
     assert browser.evaluate('window.__cloudWrites.length===0&&window.__cloudRequests.length===0')
-    assert browser.evaluate("localStorage.getItem('mathbank_document_import_session_v1')===window.__oldCloudArchive")
+    assert browser.evaluate("localStorage.getItem('qsmith_v4_document_import_session_v1')===window.__oldCloudArchive")
     assert browser.evaluate("(!document.getElementById('documentProjectsPanel')||document.getElementById('documentProjectsPanel').hidden)&&(!document.getElementById('documentImportRecoveryPanel')||document.getElementById('documentImportRecoveryPanel').hidden)")
     browser.command('open',browser.evaluate('location.href'))
     browser.command('wait','--fn',"typeof window.QSmithDocumentImportSession?.begin==='function'")

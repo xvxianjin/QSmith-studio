@@ -1,6 +1,7 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
 chcp 65001 >nul 2>&1
+title QSmith Studio
 cd /d "%~dp0"
 
 if not exist "main.py" goto missing_main
@@ -70,7 +71,6 @@ if errorlevel 1 goto unsupported_source_python
 set "LAUNCHER_EXIT=%ERRORLEVEL%"
 if "%LAUNCHER_EXIT%"=="0" goto launcher_done
 if "%QSMITH_NO_PAUSE%"=="1" goto launcher_done
-if "%MATHBANK_NO_PAUSE%"=="1" goto launcher_done
 pause
 
 :launcher_done
@@ -88,7 +88,7 @@ goto bootstrap_error
 
 :missing_dll
 echo [E_RUNTIME_DLL] Missing python\%MISSING_DLL%.
-echo Copy every file from the complete Windows package over this folder.
+echo Extract the complete Windows package to a new empty folder and run it there.
 goto bootstrap_error
 
 :unsupported_portable_python
@@ -110,6 +110,5 @@ echo Remove the venv folder and run this launcher again to rebuild it.
 
 :bootstrap_error
 if "%QSMITH_NO_PAUSE%"=="1" exit /b 1
-if "%MATHBANK_NO_PAUSE%"=="1" exit /b 1
 pause
 exit /b 1

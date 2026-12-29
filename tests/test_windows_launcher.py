@@ -16,7 +16,7 @@ from scripts import local_launcher as launcher
 
 @pytest.fixture(autouse=True)
 def isolated_launcher_address(monkeypatch, tmp_path):
-    monkeypatch.delenv("MATHBANK_PORT", raising=False)
+    monkeypatch.delenv("QSMITH_PORT", raising=False)
     monkeypatch.setattr(launcher, "ACTIVE_ROOT", tmp_path)
     monkeypatch.setattr(launcher, "PORT", 8000)
     monkeypatch.setattr(launcher, "BASE_URL", "http://127.0.0.1:8000")
@@ -80,7 +80,7 @@ def test_preflight_mode_only_checks_fixed_project_root(tmp_path, monkeypatch):
     monkeypatch.setattr(launcher, "existing_service_ready", lambda: pytest.fail("contacted service"))
     assert launcher.main(["--check-write-access"]) == 0
     assert checked == [root]
-    assert not (root / "math_question_bank.db").exists()
+    assert not (root / "qsmith.db").exists()
     assert not (root / "venv").exists()
 
 
@@ -119,7 +119,7 @@ def test_bootstrap_preflight_runs_without_application_or_database_imports(tmp_pa
         "scripts/local_launcher.py", "scripts/windows_launcher.py",
         "scripts/local_lifecycle.py",
         "qsmith/__init__.py", "qsmith/paths.py",
-        "qsmith/runtime/__init__.py", "qsmith/runtime/env_compat.py",
+        "qsmith/runtime/__init__.py", "qsmith/runtime/env_settings.py",
         "qsmith/storage/__init__.py", "qsmith/storage/storage_access.py",
     ):
         target = root / relative
@@ -132,11 +132,11 @@ def test_bootstrap_preflight_runs_without_application_or_database_imports(tmp_pa
         cwd=root, capture_output=True, text=True, encoding="utf-8", timeout=10,
     )
     assert result.returncode == 0, result.stdout + result.stderr
-    assert not (root / "math_question_bank.db").exists()
+    assert not (root / "qsmith.db").exists()
     assert not (root / "venv").exists()
     assert not (root / ".system_generated" / "launcher.lock").exists()
     assert not (root / ".system_generated" / "server.log").exists()
-    batch = (source_root / "启动题库系统.bat").read_bytes()
+    batch = (source_root / "启动QSmith Studio.bat").read_bytes()
     assert batch.isascii()
     assert b"\n" not in batch.replace(b"\r\n", b"")
     preflight = batch.index(b"%BOOTSTRAP_CMD% -B -m scripts.windows_launcher --check-write-access")
@@ -145,12 +145,12 @@ def test_bootstrap_preflight_runs_without_application_or_database_imports(tmp_pa
 
 
 @pytest.mark.parametrize("ready,repo,expected", [
-    (True, launcher.REPOSITORY, True), (False, launcher.REPOSITORY, False),
+    (True, "", True), (False, "", False),
     # A modern service is identified by project/server IDs, not its optional
     # release repository; a fork may configure a different repo or none.
-    (True, "other/app", True), (True, "", True),
+    (True, "other/app", True), (False, "other/app", False), (True, None, True),
 ])
-def test_existing_service_requires_usable_mathbank_page(monkeypatch, ready, repo, expected):
+def test_existing_service_requires_usable_qsmith_page(monkeypatch, ready, repo, expected):
     identity = {"project_instance_id": launcher.project_instance_id(launcher.ACTIVE_ROOT),
                 "server_instance_id": "synthetic-instance"}
     monkeypatch.setattr(launcher, "read_json", lambda route:
@@ -282,14 +282,14 @@ def test_create_shortcuts_writes_marker_and_respects_force(tmp_path, monkeypatch
     monkeypatch.setattr(launcher.os, "name", "nt")
     monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
     monkeypatch.delenv("QSMITH_NO_SHORTCUT", raising=False)
-    (tmp_path / "启动题库系统.bat").write_text("@echo off\r\n", encoding="ascii")
+    (tmp_path / "启动QSmith Studio.bat").write_text("@echo off\r\n", encoding="ascii")
     calls = []
     def fake_run(cmd, **kwargs):
         calls.append((cmd, kwargs.get("env", {})))
     monkeypatch.setattr(launcher.subprocess, "run", fake_run)
     assert launcher.create_shortcuts(tmp_path) is True
     assert len(calls) == 1
-    assert calls[0][1]["QSMITH_LNK_TARGET"] == str(tmp_path / "启动题库系统.bat")
+    assert calls[0][1]["QSMITH_LNK_TARGET"] == str(tmp_path / "启动QSmith Studio.bat")
     assert calls[0][1]["QSMITH_LNK_WINDOW_STYLE"] == "7"
     assert (tmp_path / ".system_generated" / launcher.SHORTCUT_MARKER).is_file()
     # Second automatic run is a no-op once marker exists
@@ -302,7 +302,7 @@ def test_create_shortcuts_writes_marker_and_respects_force(tmp_path, monkeypatch
 
 
 def _shortcut_environment(tmp_path):
-    (tmp_path / "启动题库系统.bat").write_text("@echo off\r\n", encoding="ascii")
+    (tmp_path / "启动QSmith Studio.bat").write_text("@echo off\r\n", encoding="ascii")
 
 
 def test_create_shortcuts_prefers_root_desktop_executable(tmp_path, monkeypatch):
@@ -351,7 +351,7 @@ def test_legacy_bat_shortcut_marker_migrates_once_when_desktop_executable_appear
     marker.parent.mkdir(parents=True, exist_ok=True)
     marker.write_text(str(tmp_path) + "\n", encoding="utf-8")
     assert launcher.create_shortcuts(tmp_path) is True
-    assert calls[0]["QSMITH_LNK_TARGET"] == str(tmp_path / "启动题库系统.bat")
+    assert calls[0]["QSMITH_LNK_TARGET"] == str(tmp_path / "启动QSmith Studio.bat")
     assert calls[0]["QSMITH_LNK_WINDOW_STYLE"] == "7"
     assert launcher.create_shortcuts(tmp_path) is False
     assert len(calls) == 1

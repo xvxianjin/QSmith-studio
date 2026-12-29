@@ -41,8 +41,8 @@ def test_pdf_inspector_extracts_selected_pages_in_requested_order():
     inspector.extract_pages_markdown.assert_called_once_with(ANY, pages=[1, 3])
     assert result["pdf_type"] == "text_based"
     assert [page["page_index"] for page in result["pages"]] == [1, 3]
-    assert "MATHBANK_PDF_PAGE:2" in result["markdown"]
-    assert "MATHBANK_PDF_PAGE:4" in result["markdown"]
+    assert "QSMITH_PDF_PAGE:2" in result["markdown"]
+    assert "QSMITH_PDF_PAGE:4" in result["markdown"]
 
 
 def test_pdf_inspector_routes_only_unreliable_pages_to_ocr():
@@ -115,10 +115,10 @@ def test_native_engine_rejection_reason_is_preserved(monkeypatch):
 def test_cross_page_text_is_merged_without_question_terminator():
     """分页文本只加入空行，不加入会截断跨页题的结束符。"""
     merged = pdf_inspector_helper.merge_pdf_page_texts([
-        "<!-- MATHBANK_PDF_PAGE:2 -->\n7. 已知函数 f(x)",
-        "<!-- MATHBANK_PDF_PAGE:3 -->\n的图像如下，则",
+        "<!-- QSMITH_PDF_PAGE:2 -->\n7. 已知函数 f(x)",
+        "<!-- QSMITH_PDF_PAGE:3 -->\n的图像如下，则",
     ])
-    assert "f(x)\n\n<!-- MATHBANK_PDF_PAGE:3 -->\n的图像如下" in merged
+    assert "f(x)\n\n<!-- QSMITH_PDF_PAGE:3 -->\n的图像如下" in merged
     assert "7. 已知函数" in merged
 
 
@@ -132,13 +132,13 @@ def test_pdf_parse_system_prompt_includes_formula_and_cross_page_rules():
     assert "\\boldsymbol{a}" in prompt
     assert "\\mathbf{a}" in prompt
     assert "不得重复包裹" in prompt
-    assert "公式锁定 ID `[[MBM_...]]`" in prompt
+    assert "公式锁定 ID `[[QSMITH_...]]`" in prompt
     assert "禁止输出裸露的" in prompt
     assert "仅在答案规则允许提取或生成时" in prompt
     assert "若规则要求空字符串则保持空白" in prompt
     assert "若原试卷无答案，必须将 `answer_markdown` 设为空字符串" in prompt
     assert "若原试卷缺答案，请自动推导生成标准解答步骤" in generated_prompt
-    assert "MATHBANK_PDF_PAGE:N" in prompt
+    assert "QSMITH_PDF_PAGE:N" in prompt
     assert "必须按上下文合并为同一道完整题目" in prompt
 
 

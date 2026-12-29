@@ -22,7 +22,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any, Callable
 
 from qsmith.paths import SYSTEM_GENERATED_DIR
-from qsmith.runtime.env_compat import env_value
+from qsmith.runtime.env_settings import env_value
 from qsmith.runtime.processing_timeouts import (
     RUNTIME_DOWNLOAD_TIMEOUT_SECONDS, RUNTIME_PROBE_TIMEOUT_SECONDS, WORD_CONVERSION_TIMEOUT_SECONDS,
 )
@@ -350,7 +350,7 @@ def _smoke_pandoc(
     _probe_pandoc(binary, strict=True)
     if progress:
         progress(96, "checking_word", None)
-    temp = Path(tempfile.mkdtemp(prefix="mathbank_pandoc_smoke_"))
+    temp = Path(tempfile.mkdtemp(prefix="qsmith_pandoc_smoke_"))
     try:
         source = temp / "formula.md"
         output = temp / "formula.docx"
@@ -516,7 +516,7 @@ class PandocInstallManager:
 
     def __init__(self) -> None:
         self._lock = threading.RLock()
-        self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="mathbank-pandoc")
+        self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="qsmith-pandoc")
         self._state: dict[str, Any] = {
             "task_id": None,
             "status": "idle",

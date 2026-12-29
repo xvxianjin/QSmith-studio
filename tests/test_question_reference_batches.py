@@ -10,7 +10,7 @@ from qsmith.storage.database import Base, Question, QuestionReference, QuestionS
 from qsmith.questions.question_references import (
     reference_payloads, serialize_question_reference_data, text_sha256,
 )
-from qsmith.exchange.sync_helper import serialize_exchange_questions
+from qsmith.exchange.question_file_export import serialize_exchange_questions
 
 
 @pytest.fixture

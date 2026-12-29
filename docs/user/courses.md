@@ -1,6 +1,6 @@
 # 支持的课程与范围
 
-QSmith Studio 支持四门课程。切换课程后，可以录入、编辑、检索和统计题目，也可以查重、备份、分享、使用 AI 分类和解答，或组卷导出。旧版数学题库中的题目迁移后仍归入数学课程。
+QSmith Studio 支持四门课程。切换课程后，可以录入、编辑、检索和统计题目，也可以查重、备份、分享、使用 AI 分类和解答，或组卷导出。
 
 ## 数学
 
@@ -30,8 +30,8 @@ QSmith Studio 支持四门课程。切换课程后，可以录入、编辑、检
 
 单题 OCR 的配图核对失败时，界面会显示原因，可以点“重新核对”，复用原图和当前正文重试；只有核对通过的裁图才会自动放回占位。
 
-正式 Windows 便携包默认检查本项目 GitHub 的最新正式 Release。发现新版后，在桌面窗口或浏览器模式的更新弹窗点“一键更新”，程序会下载、校验、备份并按事务安装，然后自动重启桌面 exe（旧包没有 exe 时回退浏览器启动器）；题库、图片、备份和 `.env` 不受影响，失败会回滚并弹出原生提示，中断后下次启动会恢复旧版本。更新用的 GitHub Release HTTPS、固定仓库和 `.sha256` 只防传输损坏或误配，不是发布者签名。源码运行默认不检查，需配置 `QSMITH_UPDATE_REPO=owner/repo`（旧名 `MATHBANK_UPDATE_REPO` 仍可用），并用 `git pull` 更新。macOS 仍需手动下载覆盖。
+正式 Windows 便携包默认检查本项目 GitHub 的最新正式 Release。在 4.0.0 及之后的 4.x 版本之间，发现新版后可在桌面窗口或浏览器模式的更新弹窗点“一键更新”，程序会下载、校验、备份并按事务安装，然后自动重启桌面 exe（没有 exe 时回退 `启动QSmith Studio.bat`）；现有 `qsmith.db`、图片、备份和 `.env` 保留原位，失败会回滚并弹出原生提示，中断后下次启动会恢复旧版本。从 3.x 升级到 4.0.0 不支持原地一键更新：新版更新器会拒绝旧目录并保持其不变，必须按升级说明把 4.0.0 解压到全新的空目录安装并备份旧目录。更新用的 GitHub Release HTTPS、固定仓库和 `.sha256` 只防传输损坏或误配，不是发布者签名。源码运行默认不检查，需配置 `QSMITH_UPDATE_REPO=owner/repo`，并用 `git pull` 更新；4.0.0 起更新、端口等配置键统一为 `QSMITH_*`，旧前缀环境变量不会读取或回退。macOS 仍需手动下载新包到新目录。
 
-Windows 10/11 便携包优先双击 `QSmith Studio.exe` 打开桌面窗口（使用系统 WebView2 Runtime，不捆绑 Chromium；缺失时提示安装或回退 `启动题库系统.bat` 以浏览器方式打开）。首次启动会在桌面和开始菜单创建指向 `QSmith Studio.exe` 的“QSmith Studio”快捷方式，旧版指向 `.bat` 的快捷方式会自动迁移；如被删除，可运行 `启动题库系统.bat --create-shortcut` 重建，没有 exe 时仍指向 bat。
+Windows 10/11 便携包优先双击 `QSmith Studio.exe` 打开桌面窗口（使用系统 WebView2 Runtime，不捆绑 Chromium；缺失时提示安装或回退 `启动QSmith Studio.bat` 以浏览器方式打开）。首次启动会在桌面和开始菜单创建指向 `QSmith Studio.exe` 的“QSmith Studio”快捷方式；如被删除，可运行 `启动QSmith Studio.bat --create-shortcut` 重建，没有 exe 时仍指向 bat。
 
-桌面窗口使用 `.system_generated/webview2/` 独立配置，不自动继承旧系统浏览器的 localStorage 草稿、选题篮与导入会话；切换前先保存需要保留的工作，原浏览器、原地址中的数据仍保留。`.system_generated/webview2/` 不进入完整备份、恢复、发布包或更新。
+桌面窗口使用 `.system_generated/webview2/` 独立配置，不自动继承旧系统浏览器或旧版本的 localStorage 草稿、选题篮与导入会话；4.0.0 使用新的浏览器存储键，旧数据不会自动读取，切换或升级前先保存需要保留的工作，原浏览器、原地址中的旧数据仍保留。`.system_generated/webview2/` 不进入完整备份、恢复、发布包或更新。

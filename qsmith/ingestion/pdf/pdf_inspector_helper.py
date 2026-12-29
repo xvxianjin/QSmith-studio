@@ -1,4 +1,4 @@
-# mathbank/pdf_inspector_helper.py
+# qsmith/pdf_inspector_helper.py
 # -*- coding: utf-8 -*-
 """pdf-inspector 的逐页 PDF 检查与文本提取适配器。"""
 
@@ -1385,7 +1385,7 @@ def _has_math_formula_loss(
 
 def _page_marker(page_index: int) -> str:
     """生成不会强制中断跨页题目的来源页标记。"""
-    return f"<!-- MATHBANK_PDF_PAGE:{page_index + 1} -->"
+    return f"<!-- QSMITH_PDF_PAGE:{page_index + 1} -->"
 
 
 def _extract_fitz_pages(

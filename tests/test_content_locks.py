@@ -66,9 +66,9 @@ def test_docx_task_restores_formula_before_returning_questions():
     }
 
     def fake_parse(locked_text, _generate_answers, **_kwargs):
-        assert '<mathbank-math id="' in locked_text
+        assert '<qsmith-math id="' in locked_text
         assert r"$f(x)=x^2+1$" in locked_text
-        lock_id = re.search(r'id="(MBM_[^"]+)"', locked_text).group(1)
+        lock_id = re.search(r'id="(QSMITH_[^"]+)"', locked_text).group(1)
         return [{
             "content": f"1. 已知 [[{lock_id}]]，求最小值。",
             "answer_markdown": "",
@@ -177,7 +177,7 @@ def test_reconcile_cross_question_formula_swap_is_flagged(use_ids):
     report = reconcile_visible_math(questions, locks, source)
     assert report['source_review_count'] == 2
     assert report['math_locks_missing'] == 2
-    assert all('MBM_' not in question['content'] for question in questions)
+    assert all('QSMITH_' not in question['content'] for question in questions)
 
 
 def test_reconcile_missing_whole_question_and_non_question_formulas_remain_visible():
@@ -233,7 +233,7 @@ def test_reconcile_duplicate_and_unknown_ids_never_leave_raw_protocol_markers():
     source = '1. 已知 $x$ 与 $y$，求和。'
     _, locks = lock_visible_math(source, 'bad-ids')
     questions = [{'content': f'已知 [[{locks[0].lock_id}]] 与 [[{locks[0].lock_id}]]，求和。',
-                  'answer_markdown': '[[MBM_unknown_0001]]'}]
+                  'answer_markdown': '[[QSMITH_unknown_0001]]'}]
     report = reconcile_visible_math(questions, locks, source)
     assert report['source_review_count'] == report['math_locks_duplicated'] == 1
     items = questions[0]['source_review']['formula_lock_review']['items']
@@ -241,16 +241,16 @@ def test_reconcile_duplicate_and_unknown_ids_never_leave_raw_protocol_markers():
     assert '无法识别' in questions[0]['answer_markdown']
     for item in items:
         del item['lock_id']
-    assert 'MBM_' not in repr(questions)
+    assert 'QSMITH_' not in repr(questions)
 
 
 def test_reconcile_no_locks_still_reports_lost_numbered_questions_and_unknown_ids():
     source = '1. 说明平行线的定义。\n\n2. 说明三角形的定义。'
-    questions = [{'content': '说明平行线的定义。', 'answer_markdown': '[[MBM_unknown_0001]]'}]
+    questions = [{'content': '说明平行线的定义。', 'answer_markdown': '[[QSMITH_unknown_0001]]'}]
     report = reconcile_visible_math(questions, [], source)
     assert len(report['unmatched_source']) == 1
     assert '三角形' in report['unmatched_source'][0]['source_excerpt']
-    assert 'MBM_' not in questions[0]['answer_markdown']
+    assert 'QSMITH_' not in questions[0]['answer_markdown']
 
 
 @pytest.mark.parametrize('content', [
@@ -339,12 +339,12 @@ def test_reconcile_unsegmented_source_is_conservative_if_multiple_questions_cann
     assert report['unmatched_source']
 
 
-@pytest.mark.skipif(not os.getenv('MATHBANK_LOCK_REAL_DOCX'), reason='optional local user-provided Word fixture')
+@pytest.mark.skipif(not os.getenv('QSMITH_LOCK_REAL_DOCX'), reason='optional local user-provided Word fixture')
 def test_reconcile_real_docx_without_ids_with_model_choices_and_no_question_numbers(tmp_path):
     from qsmith.ingestion.word.docx_helper import extract_docx_markdown
     from qsmith.questions.content_locks import _source_parts
 
-    extracted = extract_docx_markdown(Path(os.environ['MATHBANK_LOCK_REAL_DOCX']), output_dir=tmp_path)
+    extracted = extract_docx_markdown(Path(os.environ['QSMITH_LOCK_REAL_DOCX']), output_dir=tmp_path)
     assert extracted['success']
     source = extracted['markdown']
     _, locks = lock_visible_math(source, 'real-word')

@@ -97,7 +97,7 @@ def _parse(client, headers, monkeypatch, source, questions, *, mapping=None,
 
 @pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig", "utf-16", "gb18030"])
 def test_markdown_decoder_preserves_percent_math_and_body(encoding):
-    from qsmith.rendering.markdown_helper import decode_and_prepare_markdown
+    from qsmith.rendering.markdown_exam_import import decode_and_prepare_markdown
 
     source = "# 高二数学试卷\n\n1. 增长率 20%，求 $x+1$。\n![图](figures/curve.png)\n"
     result = decode_and_prepare_markdown(source.encode(encoding))
@@ -114,7 +114,7 @@ def test_markdown_decoder_preserves_percent_math_and_body(encoding):
     ("```md\n# 示例标题\n```\n\n# 正式试卷\n1. 题目", "正式试卷"),
 ])
 def test_markdown_title_uses_first_visible_h1(source, title):
-    from qsmith.rendering.markdown_helper import prepare_markdown_source
+    from qsmith.rendering.markdown_exam_import import prepare_markdown_source
 
     result = prepare_markdown_source(source)
     assert result["title"] == title
@@ -190,7 +190,7 @@ def test_markdown_parse_uses_own_prompt_and_restores_original_formulas(client, h
         assert r"$x \in \mathbb{R}$" in sent_source
 
     def questions(request):
-        lock_ids = re.findall(r'id="(MBM_[^"]+)"', request["messages"][1]["content"])
+        lock_ids = re.findall(r'id="(QSMITH_[^"]+)"', request["messages"][1]["content"])
         assert len(lock_ids) == 2
         return [_question(f"利率 20%，已知 [[{lock_ids[0]}]]，求 [[{lock_ids[1]}]]。")]
 
@@ -207,7 +207,7 @@ def test_markdown_original_answer_is_retained_in_its_own_formula_slots(client, h
     source = "# 原版答案卷\n\n1. 计算 $1+1$。\n\n参考答案：\n\n1. $2$。"
 
     def questions(request):
-        lock_ids = re.findall(r'id="(MBM_[^"]+)"', request["messages"][1]["content"])
+        lock_ids = re.findall(r'id="(QSMITH_[^"]+)"', request["messages"][1]["content"])
         assert len(lock_ids) == 2
         return [_question(f"计算 [[{lock_ids[0]}]]。", f"[EXTRACTED_ORIGINAL] [[{lock_ids[1]}]]。")]
 
@@ -227,7 +227,7 @@ def test_markdown_answer_from_separate_document_section_is_retained(client, head
         sent = request["messages"][1]["content"]
         assert "# 参考答案与解析" in sent
         assert "# 独立答案" in sent
-        lock_ids = re.findall(r'id="(MBM_[^\"]+)"', sent)
+        lock_ids = re.findall(r'id="(QSMITH_[^\"]+)"', sent)
         assert len(lock_ids) == 4
         return [_question(
             f"已知 [[{lock_ids[0]}]]，求 [[{lock_ids[1]}]]。",
@@ -288,7 +288,7 @@ def test_markdown_percent_followed_lock_shells_restore_single_math_delimiters(cl
     source = "1. 增长率为 20%，求 $x$。\n【答案】收益占 50%，结果为 $y$。"
 
     def questions(request):
-        lock_ids = re.findall(r'id="(MBM_[^"]+)"', request["messages"][1]["content"])
+        lock_ids = re.findall(r'id="(QSMITH_[^"]+)"', request["messages"][1]["content"])
         assert len(lock_ids) == 2
         return [_question(
             f"增长率为 20%，求 $[[{lock_ids[0]}]]$。",
@@ -300,7 +300,7 @@ def test_markdown_percent_followed_lock_shells_restore_single_math_delimiters(cl
     assert question["content"] == r"增长率为 20\%，求 $x$。"
     assert question["answer_markdown"] == r"收益占 50\%，结果为 $y$。"
     assert "$$" not in question["content"] + question["answer_markdown"]
-    assert "MBM_" not in question["content"] + question["answer_markdown"]
+    assert "QSMITH_" not in question["content"] + question["answer_markdown"]
     assert data["tex_diagnostics"]["math_locks_restored"] == 2
 
 
@@ -317,7 +317,7 @@ def test_markdown_code_example_formulas_stay_literal_before_real_formula(client,
 
     def questions(request):
         sent_source = request["messages"][1]["content"]
-        lock_ids = re.findall(r'id="(MBM_[^"]+)"', sent_source)
+        lock_ids = re.findall(r'id="(QSMITH_[^"]+)"', sent_source)
         assert len(lock_ids) == 1, "Only the actual question formula may be locked"
         assert examples in sent_source, "Code examples must be sent byte-for-byte"
         return [_question(examples + f"正式题公式为 [[{lock_ids[0]}]]。")]

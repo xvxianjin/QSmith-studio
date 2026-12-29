@@ -19,8 +19,8 @@ def test_current_siliconflow_flash_preset_preserves_saved_and_transit_models():
     script = r"""
 const assert = require('node:assert/strict');
 const storage = new Map([
-  ['custom_models_siliconflow', JSON.stringify(['deepseek-ai/DeepSeek-V4-Flash'])],
-  ['custom_models_zhongzhan_gpt', JSON.stringify(['deepseek-ai/DeepSeek-V4-Flash'])],
+  ['qsmith_v4_custom_models_siliconflow', JSON.stringify(['deepseek-ai/DeepSeek-V4-Flash'])],
+  ['qsmith_v4_custom_models_zhongzhan_gpt', JSON.stringify(['deepseek-ai/DeepSeek-V4-Flash'])],
 ]);
 const beforeStorage = Array.from(storage.entries());
 globalThis.localStorage={getItem:key=>storage.get(key)||null,setItem:()=>{throw Error('unexpected settings write')}};

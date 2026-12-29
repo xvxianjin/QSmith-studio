@@ -34,7 +34,7 @@ from defusedxml import ElementTree as SafeET
 
 from qsmith.ingestion.word.docx_helper import MAX_DOCUMENT_XML, _validate_archive
 from qsmith.paths import SYSTEM_GENERATED_DIR
-from qsmith.runtime.env_compat import env_value
+from qsmith.runtime.env_settings import env_value
 from qsmith.runtime.task_manager import TaskCancelled
 from qsmith.runtime.processing_timeouts import SOURCE_RENDER_TIMEOUT_SECONDS
 

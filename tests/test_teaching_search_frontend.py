@@ -710,7 +710,7 @@ new Function('window', 'document', 'fetch', source)(window, document, fetch);
   await flush();
   const staleSignal = requests.at(-1).options.signal;
   window.QSmithCourse.active = {courseId: 'cn_hs_math', courseName: '高中数学'};
-  document.emit('mathbank:course-changed', {detail: {courseId: 'cn_hs_math'}});
+  document.emit('qsmith:course-changed', {detail: {courseId: 'cn_hs_math'}});
   assert.equal(staleSignal.aborted, true);
   assert.equal(elements.teachingSearchQuery.value, '');
   assert.match(elements.teachingSearchResults.textContent, /课程已切换/);

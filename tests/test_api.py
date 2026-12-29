@@ -59,8 +59,20 @@ def test_shutdown_requires_a_server_instance_header(client):
     assert response.json()["detail"] == "Server instance changed"
 
 
-@pytest.mark.parametrize('launch_header', ['X-QSmith-Launch-ID', 'X-MathBank-Launch-ID'])
-def test_shutdown_accepts_current_instance_and_schedules_daemon_thread(client, launch_header):
+def test_shutdown_rejects_unrelated_launch_header(client):
+    response = client.post(
+        "/api/shutdown",
+        headers={
+            "X-Local-Token": LOCAL_TOKEN,
+            "X-Other-Launch-ID": SERVER_INSTANCE_ID,
+        },
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Server instance changed"
+
+
+def test_shutdown_accepts_current_instance_and_schedules_daemon_thread(client):
     from qsmith.app import _SHUTDOWN_SCHEDULED
 
     _SHUTDOWN_SCHEDULED.clear()
@@ -70,7 +82,7 @@ def test_shutdown_accepts_current_instance_and_schedules_daemon_thread(client, l
                 "/api/shutdown",
                 headers={
                     "X-Local-Token": LOCAL_TOKEN,
-                    launch_header: SERVER_INSTANCE_ID,
+                    "X-QSmith-Launch-ID": SERVER_INSTANCE_ID,
                 },
             )
 
@@ -78,7 +90,7 @@ def test_shutdown_accepts_current_instance_and_schedules_daemon_thread(client, l
                 "/api/shutdown",
                 headers={
                     "X-Local-Token": LOCAL_TOKEN,
-                    launch_header: SERVER_INSTANCE_ID,
+                    "X-QSmith-Launch-ID": SERVER_INSTANCE_ID,
                 },
             )
     finally:
@@ -788,7 +800,7 @@ def test_parse_paper_flows_use_shared_provider_resolution(client):
 
     def provider_response(_url, **kwargs):
         user_content = kwargs["json"]["messages"][1]["content"]
-        lock_ids = re.findall(r'id="(MBM_[^"]+)"', user_content)
+        lock_ids = re.findall(r'id="(QSMITH_[^"]+)"', user_content)
         if not lock_ids:
             return mock_resp
         locked_resp = MagicMock()
@@ -1201,7 +1213,7 @@ def test_question_persists_editable_tikz_assets_and_original_reference(client):
 def test_version_and_update_check_api(client, monkeypatch):
     from unittest.mock import patch, MagicMock
     from qsmith.app import parse_version_tuple
-    monkeypatch.setenv("MATHBANK_UPDATE_REPO", "example/physics-bank")
+    monkeypatch.setenv("QSMITH_UPDATE_REPO", "example/physics-bank")
     
     # 1. Test version tuple parser
     assert parse_version_tuple("v2.0.1") == (2, 0, 1)
@@ -1260,9 +1272,9 @@ def test_version_and_update_check_api(client, monkeypatch):
 @pytest.mark.parametrize("configured", [None, "", "https://invalid.example/private?token=secret"])
 def test_unconfigured_fork_update_never_calls_network(client, monkeypatch, configured):
     if configured is None:
-        monkeypatch.delenv("MATHBANK_UPDATE_REPO", raising=False)
+        monkeypatch.delenv("QSMITH_UPDATE_REPO", raising=False)
     else:
-        monkeypatch.setenv("MATHBANK_UPDATE_REPO", configured)
+        monkeypatch.setenv("QSMITH_UPDATE_REPO", configured)
     with patch("qsmith.ai.ai_http.robust_request_get") as request:
         version = client.get("/api/version").json()
         response = client.get("/api/version/check-update").json()

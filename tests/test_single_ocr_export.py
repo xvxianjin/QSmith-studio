@@ -5,7 +5,7 @@ import shutil
 
 import pytest
 
-from qsmith.rendering.paper_helper import build_latex_document, compile_tex_to_pdf
+from qsmith.rendering.paper_latex_export import build_latex_document, compile_tex_to_pdf
 
 
 COLORS = {
@@ -64,7 +64,7 @@ def test_four_tikz_options_keep_source_order_and_individual_layout(paper_type, c
     assert tex.index(r"\begin{choices}") < positions[0] < positions[-1] < tex.index(r"\end{choices}")
     assert all(tex.count(asset["tikz_code"]) == 1 for asset in ASSETS)
     assert "tikz_option_" not in tex and "reference_" not in tex
-    assert "MATHBANKTIKZ" not in tex
+    assert "QSMITHTIKZ" not in tex
     if custom:
         assert r"\begin{choices}[columns=4" not in tex
         for width, height in [(5.0, 4.2), (8.0, 6.0), (10.5, 7.5), (9.0, 6.0)]:

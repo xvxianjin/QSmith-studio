@@ -23,7 +23,7 @@ from qsmith.storage.asset_security import (
     write_private_text_atomic,
 )
 from qsmith.storage.database import Question
-from qsmith.rendering.paper_helper import compile_tex_to_pdf
+from qsmith.rendering.paper_latex_export import compile_tex_to_pdf
 
 
 def _png_bytes(size=(8, 8)) -> bytes:
@@ -358,7 +358,7 @@ def test_xelatex_commands_disable_shell_escape_and_restrict_kpathsea(tmp_path):
         paper_calls.append((cmd, cwd, kwargs))
         return SimpleNamespace(returncode=1, stdout="failure", stderr="")
 
-    with patch("qsmith.rendering.paper_helper.subprocess.run", side_effect=fail_paper):
+    with patch("qsmith.rendering.paper_latex_export.subprocess.run", side_effect=fail_paper):
         pdf_bytes, _ = compile_tex_to_pdf("unique shell escape security test")
     assert pdf_bytes is None
     paper_cmd, paper_cwd, paper_kwargs = paper_calls[0]

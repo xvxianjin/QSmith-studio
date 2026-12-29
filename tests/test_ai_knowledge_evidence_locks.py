@@ -33,8 +33,8 @@ def test_formula_evidence_uses_the_same_trusted_bytes_as_its_question(mode, kind
     token = f"[[{lock.lock_id}]]"
     reference = {
         "token": token,
-        "tag": f'<mathbank-math id="{lock.lock_id}">{lock.original}</mathbank-math>',
-        "modified_tag": f'<mathbank-math id="{lock.lock_id}">$伪造公式$</mathbank-math>',
+        "tag": f'<qsmith-math id="{lock.lock_id}">{lock.original}</qsmith-math>',
+        "modified_tag": f'<qsmith-math id="{lock.lock_id}">$伪造公式$</qsmith-math>',
         "math_shell": "$" + token + "$",
     }[kind]
     raw_points = [point("已知 " + reference)]
@@ -89,10 +89,10 @@ def test_same_formula_in_wrong_source_field_is_rejected(mode):
 
 @pytest.mark.parametrize("mode", ["strict", "reconcile"])
 @pytest.mark.parametrize("template", [
-    "[[MBM_unknown_0001]]",
-    '<mathbank-math id="MBM_unknown_0001">{id}</mathbank-math>',
-    '<mathbank-math data-id="{id}">$x^2$</mathbank-math>',
-    '<mathbank-math id="{id}" id="MBM_other_0001">$x^2$</mathbank-math>',
+    "[[QSMITH_unknown_0001]]",
+    '<qsmith-math id="QSMITH_unknown_0001">{id}</qsmith-math>',
+    '<qsmith-math data-id="{id}">$x^2$</qsmith-math>',
+    '<qsmith-math id="{id}" id="QSMITH_other_0001">$x^2$</qsmith-math>',
 ])
 def test_unknown_and_forged_tag_id_attributes_cannot_supply_point_evidence(mode, template):
     source = "1. 已知 $x^2$，求值。"
@@ -123,7 +123,7 @@ def test_evidence_code_url_and_tex_literals_are_not_protocol_references(mode, li
 
 @pytest.mark.parametrize("mode", ["strict", "reconcile"])
 def test_unknown_id_quoted_from_actual_literal_source_is_preserved(mode):
-    literal = "`[[MBM_literal_example]]`"
+    literal = "`[[QSMITH_literal_example]]`"
     source = "1. 阅读示例" + literal + "，已知 $x^2$，求值。"
     _, locks = lock_visible_math(source, "literal-source-point")
     q = {"content": "阅读示例" + literal + f"，已知 [[{locks[0].lock_id}]]，求值。",

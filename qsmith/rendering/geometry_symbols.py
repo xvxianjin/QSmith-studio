@@ -15,7 +15,7 @@ from qsmith.rendering.math_markdown import (
     _replace_delimited_math,
     _replace_latex_environments,
 )
-from qsmith.rendering.tex_helper import _balanced_group
+from qsmith.rendering.tex_exam_import import _balanced_group
 from qsmith.questions.content_locks import _reference_literal_ranges
 from qsmith.storage.question_assets import markdown_literal_ranges
 
@@ -23,8 +23,8 @@ from qsmith.storage.question_assets import markdown_literal_ranges
 _PROTECTED = re.compile(
     r"(?m:^[ \t]{0,3}(?P<fence>`{3,}|~{3,})[^\n]*\n)"
     r"[\s\S]*?(?:(?m:^[ \t]{0,3}(?P=fence)[ \t]*(?:\n|$))|\Z)"
-    r"|<mathbank-math\b[^>]*>[\s\S]*?(?:</mathbank-math\s*>|\Z)"
-    r"|\[\[\s*MBM_[A-Za-z0-9_:\-]+\s*\]\]"
+    r"|<qsmith-math\b[^>]*>[\s\S]*?(?:</qsmith-math\s*>|\Z)"
+    r"|\[\[\s*QSMITH_[A-Za-z0-9_:\-]+\s*\]\]"
     r"|<(?:code|pre)\b[^>]*>[\s\S]*?</(?:code|pre)\s*>"
     r"|\\begin\{(?P<environment>tikzpicture|pgfpicture|axis|verbatim\*?|Verbatim|lstlisting|minted)\}"
     r"[\s\S]*?(?:\\end\{(?P=environment)\}|\Z)",
@@ -64,7 +64,7 @@ def _replace_latex_prose_geometry_symbols(source: str, *, in_math: bool = False)
     if not any(char in source for char in _PROSE_GEOMETRY_SYMBOLS):
         return source
 
-    prefix = "\ue000MATHBANKPROSEGEOMETRY"
+    prefix = "\ue000QSMITHPROSEGEOMETRY"
     while prefix in source:
         prefix += "X"
     protected: list[tuple[str, str]] = []

@@ -36,7 +36,7 @@ def _app(tmp_path, **options):
 
 
 def _multipart(data=b"archive", *, filename="QSmith.zip", request_id="intent-123"):
-    boundary = "mathbank-upload-boundary"
+    boundary = "qsmith-upload-boundary"
     body = (f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{filename}"\r\n'
             'Content-Type: application/zip\r\n\r\n').encode() + data
     body += (f'\r\n--{boundary}\r\nContent-Disposition: form-data; name="client_request_id"\r\n\r\n'

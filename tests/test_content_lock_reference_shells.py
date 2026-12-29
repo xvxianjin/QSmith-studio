@@ -27,7 +27,7 @@ def test_sole_known_reference_shell_restores_the_exact_fragment(fragment, shell,
     assert len(locks) == 1
     lock = locks[0]
     reference = (f'[[{lock.lock_id}]]' if kind == 'token' else lock.lock_id if kind == 'bare'
-                 else f'<mathbank-math id="{lock.lock_id}">{lock.original}</mathbank-math>')
+                 else f'<qsmith-math id="{lock.lock_id}">{lock.original}</qsmith-math>')
     model = '已知 ' + shell[0] + ' \t' + reference + '\r\n ' + shell[1] + '，求值。'
     questions = [{'content': model, 'answer_markdown': ''}]
     if kind != 'bare':  # The strict API historically accepts tokens/XML only.
@@ -50,7 +50,7 @@ def test_sole_known_reference_shell_restores_the_exact_fragment(fragment, shell,
 def test_wrapped_modified_xml_keeps_the_existing_overwrite_rule(shell, body):
     source = '1. 已知 $x+1$，求值。'
     _, locks = lock_visible_math(source, 'xml-source')
-    xml = f'<mathbank-math id="{locks[0].lock_id}">{body}</mathbank-math>'
+    xml = f'<qsmith-math id="{locks[0].lock_id}">{body}</qsmith-math>'
     questions = [{'content': '已知 ' + shell[0] + xml + shell[1] + '，求值。', 'answer_markdown': ''}]
     strict = deepcopy(questions)
     assert restore_visible_math(strict, locks)['math_locks_overwritten'] == 1
@@ -146,7 +146,7 @@ def test_later_missing_id_does_not_commit_an_earlier_shell_replacement():
 def test_unknown_shell_id_stays_unverified_and_strict_missing_is_atomic():
     source = '1. 已知 $AB$，求值。'
     _, locks = lock_visible_math(source, 'unknown-shell')
-    questions = [{'content': '已知 $[[MBM_foreign_0001]]$，求值。', 'answer_markdown': ''}]
+    questions = [{'content': '已知 $[[QSMITH_foreign_0001]]$，求值。', 'answer_markdown': ''}]
     before = deepcopy(questions)
     with pytest.raises(ContentLockIntegrityError): restore_visible_math(questions, locks)
     assert questions == before

@@ -100,7 +100,7 @@ https://learn.microsoft.com/en-us/visualstudio/releases/2026/redistribution
 
 ROOT_FILE_ALLOWLIST = (
     "main.py",
-    "覆盖升级说明.txt",
+    "QSmith Studio 覆盖升级说明.txt",
     "requirements.txt",
     "README.md",
     "README_EN.md",
@@ -251,7 +251,7 @@ COURSE_RUNTIME_FILES = frozenset({
     "qsmith/exchange/library_transfer.py",
     "qsmith/exchange/library_transfer_tasks.py",
     "qsmith/exchange/library_transfer_upload.py",
-    "qsmith/exchange/sync_helper.py",
+    "qsmith/exchange/question_file_export.py",
     "qsmith/ai/__init__.py",
     "qsmith/ai/ai_classification.py",
     "qsmith/ai/ai_http.py",
@@ -341,7 +341,7 @@ COURSE_RUNTIME_FILES = frozenset({
     "qsmith/ingestion/pdf/pdf_ocr_protocol_recovery.py",
     "qsmith/ingestion/pdf/pdf_page_fragments.py",
     "qsmith/ingestion/pdf/pdf_page_vision.py",
-    "qsmith/ingestion/pdf/pdf_partial.py",
+    "qsmith/ingestion/pdf/pdf_partial_recovery.py",
     "qsmith/ingestion/pdf/pdf_raster_guard.py",
     "qsmith/ingestion/pdf/pdf_region_vision.py",
     "qsmith/ingestion/pdf/pdf_request_pipeline.py",
@@ -365,14 +365,16 @@ COURSE_RUNTIME_FILES = frozenset({
     "qsmith/papers/paper_standards.py",
     "qsmith/rendering/export_preflight.py",
     "qsmith/rendering/latex_diagnostics.py",
-    "qsmith/rendering/paper_helper.py",
-    "qsmith/rendering/tex_helper.py",
+    "qsmith/rendering/markdown_exam_import.py",
+    "qsmith/rendering/paper_latex_export.py",
+    "qsmith/rendering/tex_exam_import.py",
     "qsmith/rendering/word_export_helper.py",
     "qsmith/rendering/word_lists.py",
     "qsmith/rendering/word_math.py",
     "qsmith/runtime/update_source.py",
     "qsmith/runtime/__init__.py",
-    "qsmith/runtime/env_compat.py",
+    "qsmith/runtime/env_settings.py",
+    "qsmith/runtime/pandoc_runtime.py",
     "qsmith/resources/courses.json",
     "qsmith/resources/knowledge_catalogs.json",
     "qsmith/resources/physics/ap_c_mechanics.json",
@@ -443,7 +445,7 @@ DEPENDENCY_TEST_PATHS = (
 OVERLAY_PROTECTED_PATHS = release_policy.PROTECTED_DATA_PATHS
 OVERLAY_MANAGED_ROOTS = (
     "main.py",
-    "覆盖升级说明.txt",
+    "QSmith Studio 覆盖升级说明.txt",
     "requirements.txt",
     "README.md",
     "README_EN.md",
@@ -455,7 +457,7 @@ OVERLAY_MANAGED_ROOTS = (
     "templates",
     *WINDOWS_DESKTOP_MANAGED_ROOTS,
 )
-WINDOWS_LAUNCHER_NAME = "启动题库系统.bat"
+WINDOWS_LAUNCHER_NAME = "启动QSmith Studio.bat"
 WINDOWS_LAUNCHER_HELPER = "scripts/windows_launcher.py"
 RUNTIME_POLICY_FILES = frozenset({"qsmith/runtime/release_policy.py"})
 RUNTIME_REQUIRED_SCRIPTS = frozenset({
@@ -471,12 +473,12 @@ REQUIRED_FILES = {
         {
             "main.py",
             "requirements.txt",
-            "覆盖升级说明.txt",
+            "QSmith Studio 覆盖升级说明.txt",
             "qsmith/__init__.py",
             *RUNTIME_REQUIRED_SCRIPTS,
             "static/index.html",
             "static/uploads/.gitkeep",
-            "启动题库系统.command",
+            "启动QSmith Studio.command",
             *RUNTIME_POLICY_FILES,
         }
     ),
@@ -484,13 +486,13 @@ REQUIRED_FILES = {
         {
             "main.py",
             "requirements.txt",
-            "覆盖升级说明.txt",
+            "QSmith Studio 覆盖升级说明.txt",
             "qsmith/__init__.py",
             *RUNTIME_REQUIRED_SCRIPTS,
             "scripts/windows_launcher.py",
             "static/index.html",
             "static/uploads/.gitkeep",
-            "启动题库系统.bat",
+            "启动QSmith Studio.bat",
             "python/python.exe",
             "python/python310.zip",
             "python/_sqlite3.pyd",
@@ -972,7 +974,7 @@ _RELEASE_ROOT_FILE_ALLOWLIST = frozenset(
     {
         *ROOT_FILE_ALLOWLIST,
         WINDOWS_LAUNCHER_NAME,
-        "启动题库系统.command",
+        "启动QSmith Studio.command",
         "RELEASE-MANIFEST.json",
         WINDOWS_DESKTOP_EXECUTABLE,
     }
@@ -1046,13 +1048,13 @@ def _overlay_managed_roots(platform_name):
     if platform_name == "windows-x64":
         roots.extend(
             (
-                "启动题库系统.bat",
+                "启动QSmith Studio.bat",
                 "python",
                 *WINDOWS_DESKTOP_MANAGED_ROOTS,
             )
         )
     elif platform_name == "macos":
-        roots.append("启动题库系统.command")
+        roots.append("启动QSmith Studio.command")
     else:
         raise RuntimeError(f"unknown release platform: {platform_name}")
     return roots
@@ -1964,7 +1966,7 @@ def verify_zip_archive(zip_path, required_members):
                 )
 
         if platform_name == "macos":
-            launcher_info = file_infos.get("启动题库系统.command")
+            launcher_info = file_infos.get("启动QSmith Studio.command")
             if launcher_info is None:
                 raise RuntimeError("finished macOS release has no launcher")
             unix_mode = launcher_info.external_attr >> 16
@@ -2141,7 +2143,7 @@ def _build_archive(staging_root, archive_stem, platform_name, launcher_name):
             "RELEASE-MANIFEST.json",
             "main.py",
             launcher_name,
-            "覆盖升级说明.txt",
+            "QSmith Studio 覆盖升级说明.txt",
         }
         required_members.update(RUNTIME_REQUIRED_SCRIPTS)
         required_members.update(COURSE_RUNTIME_FILES)
@@ -2185,15 +2187,15 @@ def zip_release():
 def zip_macos_release():
     print("[build] Zipping macOS release package...")
     macos_build_dir = MACOS_BUILD_DIR
-    copy_app_files(macos_build_dir, "启动题库系统.command")
-    launcher_path = os.path.join(macos_build_dir, "启动题库系统.command")
+    copy_app_files(macos_build_dir, "启动QSmith Studio.command")
+    launcher_path = os.path.join(macos_build_dir, "启动QSmith Studio.command")
     os.chmod(launcher_path, 0o755)
     try:
         return _build_archive(
             macos_build_dir,
             os.path.join(DIST_DIR, "QSmith-Studio-macOS"),
             "macos",
-            "启动题库系统.command",
+            "启动QSmith Studio.command",
         )
     finally:
         shutil.rmtree(macos_build_dir, ignore_errors=True)
@@ -2218,7 +2220,7 @@ def main():
         download_and_extract_msvc_runtime()
         configure_python_path()
         download_and_extract_wheels()
-        copy_app_files(BUILD_DIR, "启动题库系统.bat", True)
+        copy_app_files(BUILD_DIR, "启动QSmith Studio.bat", True)
         create_launcher()
         zip_release()
         zip_macos_release()

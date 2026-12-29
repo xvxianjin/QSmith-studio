@@ -26,10 +26,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
-REPOSITORY = "JudgePeach/math-question-bank"
 STATE_DIR_NAME = ".system_generated"
 DESKTOP_EXE_NAME = "QSmith Studio.exe"
-WINDOWS_LAUNCHER_NAME = "启动题库系统.bat"
+WINDOWS_LAUNCHER_NAME = "启动QSmith Studio.bat"
 DEFAULT_PORT = 8000
 MAX_PORT_ATTEMPTS = 20
 DEFAULT_WAIT_TIMEOUT = 60.0
@@ -109,10 +108,6 @@ def _env_value(
     environment = os.environ if environ is None else environ
     if name in environment:
         return environment[name]
-    if name.startswith("QSMITH_"):
-        legacy = "MATHBANK_" + name[len("QSMITH_"):]
-        if legacy in environment:
-            return environment[legacy]
     return default
 
 
@@ -157,7 +152,7 @@ def configured_port(root: Path, *, warn: Callable[[str], Any] = print) -> tuple[
     except FileNotFoundError:
         return DEFAULT_PORT, False
     except (OSError, ValueError):
-        warn("启动端口记忆不可用，将从 8000 开始检查；原有题库和浏览器数据保持不变。")
+        warn("启动端口记忆不可用，将从 8000 开始检查；原有 QSmith Studio 数据和浏览器数据保持不变。")
         return DEFAULT_PORT, False
 
 
@@ -169,7 +164,7 @@ def remember_port(
         path = Path(root) / STATE_DIR_NAME / LAUNCHER_SETTINGS_NAME
         temporary = path.parent / f"launcher-settings-{uuid.uuid4().hex}.tmp"
     except (OSError, TypeError):
-        warn("题库已可用，但未能记住端口；请保留当前访问地址并检查程序目录的写入权限。")
+        warn("QSmith Studio 已可用，但未能记住端口；请保留当前访问地址并检查程序目录的写入权限。")
         return False
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -181,7 +176,7 @@ def remember_port(
         os.replace(temporary, path)
         return True
     except OSError:
-        warn("题库已可用，但未能记住端口；请保留当前访问地址并检查程序目录的写入权限。")
+        warn("QSmith Studio 已可用，但未能记住端口；请保留当前访问地址并检查程序目录的写入权限。")
         return False
     finally:
         with contextlib.suppress(OSError):
@@ -297,7 +292,7 @@ def runtime_lock(root: Path, *, timeout: float = 0, poll_interval: float = 0.05)
     with _exclusive_lock(
         _state_dir(root) / "runtime.lock",
         timeout=timeout,
-        message="本目录的题库服务仍在运行或启动，请先正常关闭服务后再试。",
+        message="本目录的 QSmith Studio 服务仍在运行或启动，请先正常关闭服务后再试。",
         error_class=RuntimeLockError,
         poll_interval=poll_interval,
     ):
@@ -804,7 +799,7 @@ def recover_pending_update(
     state, reason = _read_update_recovery_state(root)
     if state is None and reason == "unreadable":
         raise UpdateRecoveryError(
-            "检测到损坏或无法读取的更新状态，已拒绝启动题库服务，"
+            "检测到损坏或无法读取的更新状态，已拒绝启动 QSmith Studio 服务，"
             f"以免运行半更新版本。请根据更新日志处理后重试。详细日志：{log_path}"
         )
     if not _update_state_active(state):
@@ -827,7 +822,7 @@ def recover_pending_update(
     selection = _select_update_recovery(root, python)
     if selection is None:
         raise UpdateRecoveryError(
-            "检测到未完成的更新事务，但找不到可用的更新恢复程序，已拒绝启动题库服务。"
+            "检测到未完成的更新事务，但找不到可用的更新恢复程序，已拒绝启动 QSmith Studio 服务。"
             f"请重新安装 QSmith Studio。详细日志：{log_path}"
         )
     source, interpreter, script = selection
@@ -871,7 +866,7 @@ def recover_pending_update(
 
     def timeout_error() -> UpdateRecoveryError:
         return UpdateRecoveryError(
-            f"更新恢复超时（超过 {int(timeout)} 秒），已停止等待且未启动题库服务。"
+            f"更新恢复超时（超过 {int(timeout)} 秒），已停止等待且未启动 QSmith Studio 服务。"
             f"请根据更新日志手动处理后重试。详细日志：{log_path}"
         )
 
@@ -884,30 +879,30 @@ def recover_pending_update(
         raise timeout_error() from exc
     except (OSError, subprocess.SubprocessError) as exc:
         raise UpdateRecoveryError(
-            "无法启动更新恢复程序，已停止启动题库服务。请重新安装 QSmith Studio。"
+            "无法启动更新恢复程序，已停止启动 QSmith Studio 服务。请重新安装 QSmith Studio。"
             f"详细日志：{log_path}"
         ) from exc
     returncode = getattr(completed, "returncode", None)
     if returncode != 0:
         code_text = f"（退出码 {returncode}）" if isinstance(returncode, int) else ""
         raise UpdateRecoveryError(
-            f"旧版本恢复失败，已拒绝启动题库服务{code_text}。"
+            f"旧版本恢复失败，已拒绝启动 QSmith Studio 服务{code_text}。"
             f"请根据更新日志处理后重试。详细日志：{log_path}"
         )
     post_state, post_reason = _read_update_recovery_state(root)
     if post_reason == "unreadable":
         raise UpdateRecoveryError(
-            "更新恢复程序已退出，但更新状态文件损坏或无法读取，已拒绝启动题库服务。"
+            "更新恢复程序已退出，但更新状态文件损坏或无法读取，已拒绝启动 QSmith Studio 服务。"
             f"请根据更新日志处理后重试。详细日志：{log_path}"
         )
     if _update_state_active(post_state):
         raise UpdateRecoveryError(
-            "更新恢复程序已退出，但更新事务仍未恢复完成，已拒绝启动题库服务。"
+            "更新恢复程序已退出，但更新事务仍未恢复完成，已拒绝启动 QSmith Studio 服务。"
             f"请根据更新日志处理后重试。详细日志：{log_path}"
         )
     if log is not None:
         with contextlib.suppress(Exception):
-            log("旧版本已恢复，继续启动题库服务。")
+            log("旧版本已恢复，继续启动 QSmith Studio 服务。")
     return {
         "status": "recovered",
         "recovered": True,
@@ -1129,7 +1124,7 @@ def choose_available_port(
         if not is_busy(port):
             if confirm is not None and previous is not None:
                 if not confirm(previous, port):
-                    raise LauncherError("已取消换端口，未启动新的题库服务。")
+                    raise LauncherError("已取消换端口，未启动新的 QSmith Studio 服务。")
             return port
         blocked.add(port)
     if exhaustion_message is None:
@@ -1399,10 +1394,6 @@ def probe_service(
         result.owned = True
     else:
         result.legacy = True
-        if version.get("repo") != REPOSITORY:
-            result.foreign = True
-            result.ownership = "foreign"
-            return result
         if not _legacy_service_matches(
             root,
             port,
@@ -1413,7 +1404,7 @@ def probe_service(
         ):
             result.unverified = True
             result.ownership = "unverified"
-            result.error = "无法确认旧版服务归属。"
+            result.error = "无法确认旧版 QSmith Studio 服务归属。"
             result.error_code = "unverified"
             return result
         result.owned = True
@@ -1559,7 +1550,6 @@ def build_server_command(
     command = [str(python), "-u", "-m", "uvicorn", "main:app"]
     environment = dict(os.environ if environ is None else environ)
     environment["QSMITH_LAUNCH_ID"] = launch_id
-    environment["MATHBANK_LAUNCH_ID"] = launch_id
     creationflags = 0
     start_new_session = False
     if os.name == "nt":
@@ -1639,7 +1629,7 @@ def start_service(
         with log_path.open("wb") as output:
             child = spawn(config.command, stdout=output, stderr=output, **options)
     except OSError as exc:
-        raise LauncherError("无法启动题库服务进程，请检查 Python 环境和程序目录。") from exc
+        raise LauncherError("无法启动 QSmith Studio 服务进程，请检查 Python 环境和程序目录。") from exc
     # Optional support information only; never read or use it to control a PID.
     with contextlib.suppress(OSError, TypeError, AttributeError):
         (_state_dir(root) / SERVER_STATE_NAME).write_text(
@@ -1690,7 +1680,7 @@ def wait_until_ready(
                 _store_remembered_port(root, handle.port)
             return ReadyResult(True, "ready", probe=probe)
         if probe.ready and probe.server_instance_id != handle.launch_id:
-            detail = "端口上已有另一份题库服务"
+            detail = "端口上已有另一份 QSmith Studio 服务"
         elif probe.error:
             detail = probe.error
         elif probe.starting:
@@ -1739,7 +1729,7 @@ def request_shutdown(
     *,
     opener: Any | None = None,
 ) -> ShutdownResult:
-    """POST ``/api/shutdown`` with the in-memory token and both launch headers."""
+    """POST ``/api/shutdown`` with the in-memory token and the QSmith launch header."""
     root = Path(root)
     token = _read_local_token(root)
     if token is None:
@@ -1750,7 +1740,6 @@ def request_shutdown(
     headers = {
         "X-Local-Token": token,
         "X-QSmith-Launch-ID": launch_id,
-        "X-MathBank-Launch-ID": launch_id,
     }
     try:
         status, body = fetch_local(

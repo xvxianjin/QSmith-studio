@@ -13,7 +13,7 @@ from qsmith.storage.database import (
 from qsmith.questions.question_references import (
     serialize_question_reference_data, sync_question_references, sync_question_source_labels,
 )
-from qsmith.exchange.sync_helper import serialize_exchange_questions
+from qsmith.exchange.question_file_export import serialize_exchange_questions
 
 
 @pytest.fixture
@@ -123,15 +123,15 @@ def test_export_catalog_is_serialized_once_and_metadata_remains_per_question(cat
 
 
 def test_shared_catalog_survives_the_real_json_and_markdown_export(catalog_library, tmp_path, monkeypatch):
-    from qsmith.exchange import sync_helper
+    from qsmith.exchange import question_file_export
 
     db, questions, _ = catalog_library
     expected, _ = serialize_exchange_questions(db, questions, "A")
-    monkeypatch.setattr(sync_helper, "BACKUP_DIR", str(tmp_path))
-    monkeypatch.setattr(sync_helper, "JSON_BACKUP_PATH", str(tmp_path / "questions.json"))
-    monkeypatch.setattr(sync_helper, "MD_BACKUP_PATH", str(tmp_path / "questions.md"))
-    monkeypatch.setattr(sync_helper, "resolve_active_version", lambda: "A")
-    report = sync_helper.export_database_to_files(db, quiet=True)
+    monkeypatch.setattr(question_file_export, "BACKUP_DIR", str(tmp_path))
+    monkeypatch.setattr(question_file_export, "JSON_BACKUP_PATH", str(tmp_path / "questions.json"))
+    monkeypatch.setattr(question_file_export, "MD_BACKUP_PATH", str(tmp_path / "questions.md"))
+    monkeypatch.setattr(question_file_export, "resolve_active_version", lambda: "A")
+    report = question_file_export.export_database_to_files(db, quiet=True)
     assert report["question_count"] == 3
     assert json.loads((tmp_path / "questions.json").read_text(encoding="utf-8")) == expected
     markdown = (tmp_path / "questions.md").read_text(encoding="utf-8")

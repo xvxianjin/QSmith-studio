@@ -50,10 +50,10 @@ def extract(blob):
 
 def source_state(result,*,origins=None):
     pages=[{'page_number':p['page_index']+1,'origin':(origins or {}).get(p['page_index'],'native'),
-            'markdown':f"<!-- MATHBANK_PDF_PAGE:{p['page_index']+1} -->\n"+p['markdown'],'figures':[]} for p in result['pages']]
+            'markdown':f"<!-- QSMITH_PDF_PAGE:{p['page_index']+1} -->\n"+p['markdown'],'figures':[]} for p in result['pages']]
     # This is the exact current production operation, retaining the newline
     # left by a stripped page comment, including three newlines between pages.
-    source=re.sub(r'<!-- MATHBANK_PDF_PAGE:\d+ -->','',merge_pdf_page_texts([p['markdown'] for p in pages]))
+    source=re.sub(r'<!-- QSMITH_PDF_PAGE:\d+ -->','',merge_pdf_page_texts([p['markdown'] for p in pages]))
     return source,pages
 
 
@@ -169,7 +169,7 @@ def test_bound_visual_crop_asset_is_rechecked_even_though_visual_page_is_not_nat
     result=extract(positive_pdf);source,pages=source_state(result,origins={0:'joint_vision'})
     image=tmp_path/'crop.png';png=BytesIO();Image.new('RGB',(8,8),'red').save(png,format='PNG');image.write_bytes(png.getvalue())
     url='/static/test_uploads/research/crop.png';pages[0]['markdown']+='\n![插图]('+url+')';pages[0]['figures']=[{'id':'f1','image_path':url,'bbox':[1,2,3,4]}]
-    source=re.sub(r'<!-- MATHBANK_PDF_PAGE:\d+ -->','',pages[0]['markdown'].strip())
+    source=re.sub(r'<!-- QSMITH_PDF_PAGE:\d+ -->','',pages[0]['markdown'].strip())
     source,pages,evidence,proof=bind(positive_pdf,result,source=source,pages=pages,asset_paths={url:image})
     assert proof['status']=='ready' and proof['asset_count']==1 and not proof['pages'][0]['reliable']
     if mutation=='replace':image.write_bytes(b'changed')
@@ -190,10 +190,10 @@ def test_public_json_or_changed_private_signature_does_not_authorize_native_trus
 def test_missing_selected_page_and_foreign_page_marker_are_global_uncertainty():
     blob=make_pdf(pages=2);result=extract(blob);source,pages=source_state(result)
     bad=deepcopy(pages);bad[0]['markdown']=bad[0]['markdown'].replace('PAGE:1','PAGE:2')
-    wrong_source=re.sub(r'<!-- MATHBANK_PDF_PAGE:\d+ -->','',merge_pdf_page_texts([r['markdown'] for r in bad]))
+    wrong_source=re.sub(r'<!-- QSMITH_PDF_PAGE:\d+ -->','',merge_pdf_page_texts([r['markdown'] for r in bad]))
     proof=bind(blob,result,source=wrong_source,pages=bad)[3]
     assert proof['status']=='uncertain' and 'source_page_marker_identity_unproved' in proof['global_reasons']
-    short_source=re.sub(r'<!-- MATHBANK_PDF_PAGE:\d+ -->','',pages[0]['markdown'].strip())
+    short_source=re.sub(r'<!-- QSMITH_PDF_PAGE:\d+ -->','',pages[0]['markdown'].strip())
     assert bind(blob,result,source=short_source,pages=pages[:1])[3]['status']=='uncertain'
 
 

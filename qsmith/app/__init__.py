@@ -142,13 +142,13 @@ from qsmith.questions.question_duplicate_service import (
     visible_image_signatures as build_visible_image_signatures,
 )
 from qsmith.rendering.export_preflight import ExportPreflightError, preflight_paper_export, read_export_preflight
-from qsmith.rendering.paper_helper import build_latex_document, build_answer_sheet_latex, compile_tex_to_pdf, create_tex_zip_package, create_full_bundle_zip_package, collect_referenced_images, build_restricted_tex_environment
+from qsmith.rendering.paper_latex_export import build_latex_document, build_answer_sheet_latex, compile_tex_to_pdf, create_tex_zip_package, create_full_bundle_zip_package, collect_referenced_images, build_restricted_tex_environment
 from qsmith.rendering.word_export_helper import build_word_document, create_word_bundle_zip
-from qsmith.runtime.runtime_components import (
+from qsmith.runtime.pandoc_runtime import (
     PANDOC_INSTALL_MANAGER,
     pandoc_status,
 )
-from qsmith.exchange.sync_helper import export_database_to_files
+from qsmith.exchange.question_file_export import export_database_to_files
 from qsmith.exchange.background_export import DatabaseExportQueue
 from qsmith.storage.backup import (
     acquire_runtime_lock, backup_asset_warnings, create_full_backup, create_full_backup_if_due,
@@ -193,14 +193,14 @@ from qsmith.ingestion.paper_parse import (
 )
 from qsmith.rendering.math_markdown import normalize_question_math_markdown, normalize_table_math_wrappers
 from qsmith.questions.fraction_style import normalize_fraction_style
-from qsmith.rendering.tex_helper import (
+from qsmith.rendering.tex_exam_import import (
     MAX_TEX_BYTES,
     decode_and_prepare_tex,
     prepare_tex_source,
     tex_asset_basename,
     tex_asset_references_match,
 )
-from qsmith.rendering.markdown_helper import (
+from qsmith.rendering.markdown_exam_import import (
     MAX_MARKDOWN_BYTES,
     decode_and_prepare_markdown,
     prepare_markdown_source,
@@ -355,7 +355,7 @@ from qsmith.storage.asset_lifecycle import (
     serialize_asset_lifecycle,
 )
 from qsmith.paths import RETAINED_UPLOADS_DIR
-from qsmith.runtime.env_compat import env_value
+from qsmith.runtime.env_settings import env_value
 from qsmith.storage.question_assets import (
     embedded_question_assets,
     markdown_literal_ranges,
@@ -660,10 +660,10 @@ async def app_lifespan(_app: FastAPI):
             copy.deepcopy(get_current_curriculum()), migrated_curriculum,
         )
         _DOCUMENT_PROJECT_STOP.clear()
-        threading.Thread(target=_maintain_document_projects, name="mathbank-project-cleanup", daemon=True).start()
+        threading.Thread(target=_maintain_document_projects, name="qsmith-project-cleanup", daemon=True).start()
     threading.Thread(
         target=start_startup_cleanup,
-        name="mathbank-post-startup-maintenance",
+        name="qsmith-post-startup-maintenance",
         daemon=True,
     ).start()
     try:
@@ -739,7 +739,7 @@ def watchdog_loop():
         time.sleep(15) # 每 15 秒轻量巡检一次
         elapsed = time.time() - LAST_ACTIVE_TIME
         if elapsed > TIMEOUT_LIMIT:
-            print(f"[Watchdog] 检测到网页已关闭且超过 1 小时无任何动作 (已静默 {int(elapsed)} 秒)，正在自动安全关闭题库程序...")
+            print(f"[Watchdog] 检测到网页已关闭且超过 1 小时无任何动作 (已静默 {int(elapsed)} 秒)，正在自动安全关闭 QSmith Studio...")
             # 进程内触发 SIGINT，让 uvicorn 执行正常 lifespan 关闭。
             signal.raise_signal(signal.SIGINT)
             break
@@ -2155,7 +2155,7 @@ def normalize_fillin_macro(text: str) -> str:
 
     # Code/HTML literals, links, URLs and asset paths cannot supply blank lines.
     literal = re.compile(
-        r"<(?P<literal_tag>code|pre|mathbank-math)\b[^>]*>[\s\S]*?</(?P=literal_tag)\s*>|<!--[\s\S]*?(?:-->|\Z)|"
+        r"<(?P<literal_tag>code|pre|qsmith-math)\b[^>]*>[\s\S]*?</(?P=literal_tag)\s*>|<!--[\s\S]*?(?:-->|\Z)|"
         r"!?\[[^\]\n]*\]\([^\n)]*\)|(?:https?|ftp)://[^\s<>\"']+|"
         r"</?[A-Za-z][A-Za-z0-9:_-]*(?:\s+[^<>]*|/?)>", re.IGNORECASE)
     spans.extend((m.start(), m.end(), None) for m in literal.finditer(text))
@@ -4573,7 +4573,7 @@ def post_process_pdf_parsed_questions(parsed_questions: list, paper_title: str, 
 
 
 def _can_resume_cloud_pdf_partial(task_id, task):
-    from qsmith.ingestion.pdf.pdf_partial import resumable_checkpoint
+    from qsmith.ingestion.pdf.pdf_partial_recovery import resumable_checkpoint
     return (PDF_CLOUD_ONLY and task.get("status") in {"completed", "error", "interrupted"}
             and resumable_checkpoint({**task, "task_id": task_id}))
 
@@ -4593,7 +4593,7 @@ def _restart_cloud_pdf_partial(task_id):
 
 
 def _can_retry_pdf_split(task_id, task):
-    from qsmith.ingestion.pdf.pdf_partial import source_binding
+    from qsmith.ingestion.pdf.pdf_partial_recovery import source_binding
 
     state = task.get("pdf_split_resume_state")
     return bool(PDF_CLOUD_ONLY and task.get("document_type") == "pdf"
@@ -4646,7 +4646,7 @@ def run_pdf_parsing_task(
     from qsmith.ingestion.pdf.mineru_api import mineru_api_token, mineru_pdf_figures_enabled
     from qsmith.ingestion.pdf.pdf_request_pipeline import iter_pdf_page_requests
     from qsmith.ingestion.pdf.pdf_vision_request import PDFVisionRequestError
-    from qsmith.ingestion.pdf.pdf_partial import (SCHEMA as PDF_PARTIAL_SCHEMA, source_binding,
+    from qsmith.ingestion.pdf.pdf_partial_recovery import (SCHEMA as PDF_PARTIAL_SCHEMA, source_binding,
         checkpoint_summary, complete_boundary_drafts, merge_partial_drafts,
         merge_recovered_questions)
 
@@ -4873,7 +4873,7 @@ def run_pdf_parsing_task(
             native_text = str((page_info or {}).get("markdown") or "").strip()
             if page_info and not page_info.get("needs_ocr") and native_text:
                 ocr_results[local_idx] = (
-                    f"<!-- MATHBANK_PDF_PAGE:{page_num + 1} -->\n{native_text}"
+                    f"<!-- QSMITH_PDF_PAGE:{page_num + 1} -->\n{native_text}"
                 )
                 native_page_count += 1
             else:
@@ -4894,7 +4894,7 @@ def run_pdf_parsing_task(
                         number = target_page_indices[index]
                         if is_confirmed_number_only_page(document[number]):
                             furniture_pages.add(index)
-                            ocr_results[index] = f"<!-- MATHBANK_PDF_PAGE:{number + 1} -->\n"
+                            ocr_results[index] = f"<!-- QSMITH_PDF_PAGE:{number + 1} -->\n"
             pages_requiring_ocr = [index for index in pages_requiring_ocr if index not in furniture_pages]
         all_ocr_indices = set(pages_requiring_ocr)
         if recovery is not None:
@@ -5238,7 +5238,7 @@ def run_pdf_parsing_task(
                         if joint is not None:
                             joint_page_results[real_page_num - 1] = joint
                         ocr_results[local_idx] = (
-                            f"<!-- MATHBANK_PDF_PAGE:{real_page_num} -->\n"
+                            f"<!-- QSMITH_PDF_PAGE:{real_page_num} -->\n"
                             f"{processed_text.strip()}"
                         )
                     completed += 1
@@ -5608,7 +5608,7 @@ def run_pdf_parsing_task(
         paper_title = str(options.get("paper_title") or "").strip()
         if not paper_title:
             paper_title = extract_title_from_latex(full_latex_content) or os.path.splitext(filename)[0]
-        source_content = (re.sub(r"<!-- MATHBANK_PDF_PAGE:\d+ -->", "", full_latex_content)
+        source_content = (re.sub(r"<!-- QSMITH_PDF_PAGE:\d+ -->", "", full_latex_content)
                           if layout_result is not None else full_latex_content)
         locked_source, math_locks = (
             lock_visible_math(source_content, task_id.replace("-", "")[:16])

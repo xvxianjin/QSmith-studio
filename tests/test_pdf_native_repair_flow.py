@@ -148,7 +148,7 @@ def test_repaired_native_page_skips_all_visual_calls_and_shares_one_split(monkey
             main._delete_task_temp_assets(removed.get('temp_assets', []))
 
 
-@pytest.mark.skipif(os.environ.get('MATHBANK_LIVE_NATIVE_REPAIR') != '1',
+@pytest.mark.skipif(os.environ.get('QSMITH_LIVE_NATIVE_REPAIR') != '1',
                     reason='Explicit opt-in: one configured text-model request in an isolated database')
 def test_real_repaired_pdf_splits_once_without_vision(db_session, monkeypatch):
     import hashlib
@@ -161,7 +161,7 @@ def test_real_repaired_pdf_splits_once_without_vision(db_session, monkeypatch):
     from qsmith.paths import SYSTEM_GENERATED_DIR
 
     assert str(main.engine.url) == 'sqlite:///:memory:', 'Live audit must use the test database'
-    path = Path(os.environ['MATHBANK_NATIVE_REPAIR_PDF'])
+    path = Path(os.environ['QSMITH_NATIVE_REPAIR_PDF'])
     data = path.read_bytes()
     original_hash = hashlib.sha256(data).hexdigest()
     output = SYSTEM_GENERATED_DIR / 'pdf-structure-repair'

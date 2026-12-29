@@ -56,7 +56,7 @@ def test_saved_env_is_loaded_before_business_timeout_aliases(tmp_path):
     for name in ("qsmith", "static", "templates", "scripts"):
         shutil.copytree(root / name, app / name,
             ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "uploads", "test_uploads", ".env"))
-    (app / ".env").write_text("MATHBANK_AI_REQUEST_TIMEOUT_SECONDS=1200\nMATHBANK_DOCUMENT_AI_TIMEOUT_SECONDS=2400\n")
+    (app / ".env").write_text("QSMITH_AI_REQUEST_TIMEOUT_SECONDS=1200\nQSMITH_DOCUMENT_AI_TIMEOUT_SECONDS=2400\n")
     script = """
 import pytest, json
 import qsmith.app as main

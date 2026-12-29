@@ -35,7 +35,7 @@ def test_find_explicit_outer_circle_in_latex_and_leave_other_circles_unbound():
 
 def test_planar_renderer_constructs_circumcenter_and_rejects_different_render_radius():
     plan = {
-        "mathbank_geometry": 1, "axes": True,
+        "qsmith_geometry": 1, "axes": True,
         "points": [
             ["A", "below left", "xy", -4, 0],
             ["B", "below right", "xy", 4, 0],

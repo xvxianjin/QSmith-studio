@@ -11,7 +11,7 @@ import zipfile
 from docx import Document
 import pytest
 
-from qsmith.rendering.paper_helper import build_latex_document, compile_tex_to_pdf
+from qsmith.rendering.paper_latex_export import build_latex_document, compile_tex_to_pdf
 from qsmith.questions.question_types import normalize_section_order, paper_type_order
 from qsmith.rendering.word_export_helper import build_word_document
 from qsmith.papers.paper_exam_profile import normalize_custom_sections
@@ -57,7 +57,7 @@ def test_custom_questions_labels_order_scores_and_answers(paper_type, mixed, ans
         if paper_type == "exam":
             assert "共 12 分" in output
     assert r"\begin{problem}[points = 7]" in tex
-    assert (r"\mathbanksolutionspace{1.5cm}" in tex) is (not answers)
+    assert (r"\qsmithsolutionspace{1.5cm}" in tex) is (not answers)
     assert [int(n) for n in re.findall(r"^(\d+)\. STEM", text, re.M)] == list(range(1, len(data) + 1))
     assert diagnostics["failed_formulas"] == 0
     assert any(not p.text and p.paragraph_format.line_spacing

@@ -25,11 +25,11 @@ def test_concurrency_config_has_safe_bounded_default(value, expected):
 
 
 def test_concurrency_config_reads_environment(monkeypatch):
-    monkeypatch.delenv("PDF_OCR_CONCURRENCY", raising=False)
+    monkeypatch.delenv("QSMITH_PDF_OCR_CONCURRENCY", raising=False)
     assert configured_pdf_ocr_concurrency() == DEFAULT_PDF_OCR_CONCURRENCY
-    monkeypatch.setenv("PDF_OCR_CONCURRENCY", "12")
+    monkeypatch.setenv("QSMITH_PDF_OCR_CONCURRENCY", "12")
     assert configured_pdf_ocr_concurrency() == MAX_PDF_OCR_CONCURRENCY
-    monkeypatch.setenv("PDF_OCR_CONCURRENCY", "not an integer")
+    monkeypatch.setenv("QSMITH_PDF_OCR_CONCURRENCY", "not an integer")
     assert configured_pdf_ocr_concurrency() == DEFAULT_PDF_OCR_CONCURRENCY
 
 

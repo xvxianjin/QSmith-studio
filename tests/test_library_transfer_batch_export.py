@@ -15,7 +15,7 @@ from qsmith.storage.database import (
     QuestionKnowledgePoint,
 )
 from qsmith.questions.question_references import sync_question_references, sync_question_source_labels
-from qsmith.exchange.sync_helper import serialize_exchange_questions
+from qsmith.exchange.question_file_export import serialize_exchange_questions
 
 
 @pytest.fixture
@@ -221,7 +221,7 @@ def test_late_batch_failure_keeps_the_previous_zip_and_cleans_temporary_files(ex
             transfer.export_library_zip(db, output, uploads_dir=uploads)
     assert calls == [128, 128]
     assert output.read_bytes() == b"previous valid output"
-    assert list(tmp_path.glob(".mathbank-share-*")) == []
+    assert list(tmp_path.glob(".qsmith-share-*")) == []
     with Session(engine) as db:
         assert db.query(Question).count() == 257
 

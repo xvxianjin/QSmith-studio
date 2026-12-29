@@ -26,7 +26,7 @@ def test_removes_only_complete_table_outer_math_shell(opening, closing, environm
     r"\verb|$$TABLE$$|", r"\Verb|$$TABLE$$|", r"\lstinline[language=TeX]|$$TABLE$$|",
     r"\lstinline{$$TABLE$$}", r"\mintinline{tex}|$$TABLE$$|", r"\mintinline{tex}{$$TABLE$$}",
     r"\detokenize{$$TABLE$$}", r"\url{$$TABLE$$}", r"\path{$$TABLE$$}",
-    r"<mathbank-math id='MBM_A_1'>$$TABLE$$</mathbank-math>",
+    r"<qsmith-math id='QSMITH_A_1'>$$TABLE$$</qsmith-math>",
     '<span data-example="$$TABLE$$">literal attribute</span>',
     '<code>$$TABLE$$</code>', '<pre class="example">$$TABLE$$</pre>',
     '<CODE class="example">$$TABLE$$</code>', '<pre>$$TABLE$$',

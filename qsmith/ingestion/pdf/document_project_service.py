@@ -14,7 +14,7 @@ from qsmith.ingestion.pdf.document_projects import DocumentProjectError, Project
 
 _CARD_ID = re.compile(r"^[A-Za-z0-9_-]{1,160}$")
 _INITIAL_REVISION_STAGE = "initial-machine-draft-revision"
-_INITIAL_REVISION_SCHEMA = "mathbank.document-project-initial-revision.v1"
+_INITIAL_REVISION_SCHEMA = "qsmith.document-project-initial-revision.v1"
 
 
 def _draft_sha256(payload):

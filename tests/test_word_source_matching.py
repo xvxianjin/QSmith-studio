@@ -381,9 +381,9 @@ def test_word_one_cell_answer_table_containing_another_stem_keeps_its_wrapper():
     assert _answer_table_comparison_layout(source) == source
 
 
-@pytest.mark.skipif(not os.environ.get('MATHBANK_WORD_SOURCE_AUDIT'), reason='local Word audit fixture is opt-in')
+@pytest.mark.skipif(not os.environ.get('QSMITH_WORD_SOURCE_AUDIT'), reason='local Word audit fixture is opt-in')
 def test_word_xuejun_full_cached_result_replay_keeps_unproven_changes():
-    base = Path(os.environ['MATHBANK_WORD_SOURCE_AUDIT'])
+    base = Path(os.environ['QSMITH_WORD_SOURCE_AUDIT'])
     extracted = json.loads((base / 'native-extract.json').read_text())
     task = json.loads((base / 'task.json').read_text())
     source = extracted['markdown']
@@ -408,11 +408,11 @@ def test_word_xuejun_full_cached_result_replay_keeps_unproven_changes():
     ('task.json', [1, 3, 5, 8, 10, 14, 15, 17, 18]),
     ('6fc9bbd2-ac99-4267-b588-be1f6c95cfe5.json', [3, 5, 8, 10, 14, 15, 17, 18]),
 ])
-@pytest.mark.skipif(not (os.environ.get('MATHBANK_WORD_SOURCE_AUDIT') and os.environ.get('MATHBANK_WORD_RECHECK_AUDIT')),
+@pytest.mark.skipif(not (os.environ.get('QSMITH_WORD_SOURCE_AUDIT') and os.environ.get('QSMITH_WORD_RECHECK_AUDIT')),
                     reason='both local Word audit fixtures are opt-in')
 def test_word_new_cached_result_uses_hash_bound_assets_and_retains_actual_edits(task_name, remaining):
-    native = Path(os.environ['MATHBANK_WORD_SOURCE_AUDIT'])
-    latest = Path(os.environ['MATHBANK_WORD_RECHECK_AUDIT'])
+    native = Path(os.environ['QSMITH_WORD_SOURCE_AUDIT'])
+    latest = Path(os.environ['QSMITH_WORD_RECHECK_AUDIT'])
     extracted = json.loads((native / 'native-extract.json').read_text())
     task = json.loads((latest / task_name).read_text())
     identities = {}

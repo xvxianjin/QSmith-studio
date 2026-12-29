@@ -14,7 +14,7 @@ from fastapi import HTTPException
 from starlette.responses import JSONResponse, Response
 from PIL import Image
 
-from qsmith.rendering import export_preflight as preflight, paper_helper as paper
+from qsmith.rendering import export_preflight as preflight, paper_latex_export as paper
 
 
 class _CoreProxy:

@@ -14,7 +14,7 @@ from qsmith.rendering.export_preflight import (
     preflight_paper_export,
     tex_image_references,
 )
-from qsmith.rendering.paper_helper import build_latex_document, clean_content_for_latex, compile_tex_to_pdf
+from qsmith.rendering.paper_latex_export import build_latex_document, clean_content_for_latex, compile_tex_to_pdf
 
 
 IMAGE_FORMS = [

@@ -1,6 +1,6 @@
 import re
 from qsmith.storage.database import Question, QuestionFingerprint, SessionLocal
-from qsmith.exchange.sync_helper import export_database_to_files
+from qsmith.exchange.question_file_export import export_database_to_files
 
 def clean_choice_stem_parentheses(text: str) -> str:
     """清理选择题题干末尾供填答用的全角/半角空括号并保证 $ 闭合"""

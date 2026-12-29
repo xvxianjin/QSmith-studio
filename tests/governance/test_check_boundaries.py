@@ -41,7 +41,7 @@ def test_cycle_between_modules_is_high(tmp_path: Path) -> None:
     assert all(f.severity == "high" for f in cycles)
 
 
-def test_mathbank_importing_main_is_forbidden(tmp_path: Path) -> None:
+def test_qsmith_importing_main_is_forbidden(tmp_path: Path) -> None:
     _write(tmp_path, "main.py", "app = object()\n")
     _write(tmp_path, "qsmith/__init__.py", '"""包。"""\n')
     _write(tmp_path, "qsmith/x.py", '"""x。"""\n\nfrom main import app\n')

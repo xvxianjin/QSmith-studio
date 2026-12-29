@@ -38,9 +38,9 @@ from qsmith.paths import PROJECT_ROOT, project_instance_id
 from scripts.local_launcher import launcher_lock
 
 STATE = PROJECT_ROOT / ".system_generated"
-INSTANCE = os.environ["MATHBANK_LAUNCH_ID"]
+INSTANCE = os.environ["QSMITH_LAUNCH_ID"]
 TOKEN = "integration-only-synthetic-token-12345678"
-LEGACY = os.environ.get("MATHBANK_SYNTHETIC_LEGACY") == "1"
+LEGACY = os.environ.get("QSMITH_SYNTHETIC_LEGACY") == "1"
 
 
 @asynccontextmanager
@@ -63,8 +63,6 @@ def identity():
 
 @app.get("/api/version")
 def version():
-    if LEGACY:
-        return {"repo": "JudgePeach/math-question-bank", **identity()}
     return {"repo": "", "project_repo": PROJECT_REPOSITORY, **identity()}
 
 
@@ -99,7 +97,7 @@ def _disposable_source(root):
         "scripts/local_lifecycle.py",
         "qsmith/__init__.py", "qsmith/paths.py", "qsmith/storage/__init__.py",
         "qsmith/storage/storage_access.py",
-        "qsmith/runtime/__init__.py", "qsmith/runtime/env_compat.py",
+        "qsmith/runtime/__init__.py", "qsmith/runtime/env_settings.py",
     ):
         target = root / relative
         target.parent.mkdir(exist_ok=True)
@@ -125,10 +123,14 @@ def _free_port():
 
 
 @contextlib.contextmanager
-def _unrelated_application():
+def _other_project_service():
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
-            body = b'{"repo":"synthetic-unrelated-app","still_running":true}'
+            body = json.dumps({
+                "server_instance_id": "other-service",
+                "project_instance_id": "f" * 64,
+                "still_running": True,
+            }).encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
@@ -155,8 +157,8 @@ def test_real_confirmed_port_start_memory_reuse_and_cooperative_shutdown(
     pytest.importorskip("uvicorn")
     root = tmp_path / "中文 空格题库"
     _disposable_source(root)
-    monkeypatch.delenv("MATHBANK_PORT", raising=False)
-    monkeypatch.setenv("MATHBANK_SYNTHETIC_LEGACY", "1" if legacy else "0")
+    monkeypatch.delenv("QSMITH_PORT", raising=False)
+    monkeypatch.setenv("QSMITH_SYNTHETIC_LEGACY", "1" if legacy else "0")
     monkeypatch.setattr(launcher, "ACTIVE_ROOT", root)
     monkeypatch.setattr(launcher, "PORT", 8000)
     monkeypatch.setattr(launcher, "BASE_URL", "http://127.0.0.1:8000")
@@ -180,7 +182,7 @@ def test_real_confirmed_port_start_memory_reuse_and_cooperative_shutdown(
     monkeypatch.setattr(launcher.subprocess, "Popen", owned_spawn)
     port = _free_port()
     try:
-        with _unrelated_application() as occupied:
+        with _other_project_service() as occupied:
             launcher._set_port(occupied)
             assert launcher.port_in_use()
             state = root / ".system_generated"
@@ -241,7 +243,7 @@ def test_real_confirmed_port_start_memory_reuse_and_cooperative_shutdown(
             assert not launcher.runtime_is_busy(root)
             assert not launcher.port_in_use()
             assert _json_request(occupied, "/api/version")["still_running"] is True
-            assert not (root / "math_question_bank.db").exists()
+            assert not (root / "qsmith.db").exists()
     finally:
         # Every handle below came from owned_spawn in this test. Prefer the
         # synthetic app's cooperative HTTP exit; signal only this known child

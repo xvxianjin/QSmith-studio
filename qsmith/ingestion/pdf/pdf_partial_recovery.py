@@ -54,7 +54,7 @@ def complete_boundary_drafts(pages, *, source_sha256, paper_title):
         if not text:
             isolated.append({"pages": [number], "reason": "page_not_transcribed"})
             continue
-        _, locks = lock_visible_math(text, "pdf_partial")
+        _, locks = lock_visible_math(text, "pdf_partial_recovery")
         parts = [part for part in _source_parts(text, locks) if part.field == "content"]
         shared = re.search(r"共用|共同题干|本题组|(?:完成|回答).{0,12}(?:小题|各题|题组)", text)
         accepted = []
@@ -121,7 +121,7 @@ def merge_recovered_questions(previous, incoming, source, *, source_sha256):
     # Navigation markers are server metadata, not part of a question.  Use
     # this projection only to establish identity; all delivered fields remain
     # the original parser or exact frozen draft values.
-    source = re.sub(r"<!-- MATHBANK_PDF_PAGE:\d+ -->", "", source)
+    source = re.sub(r"<!-- QSMITH_PDF_PAGE:\d+ -->", "", source)
     _, locks = lock_visible_math(source, "pdf_partial_recovered")
     checked = deepcopy(incoming)
     report = reconcile_visible_math(checked, locks, source)

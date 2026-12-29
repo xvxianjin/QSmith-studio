@@ -153,7 +153,7 @@ def test_native_pdf_import_visually_checks_only_real_formula_spelling_difference
         main.run_pdf_parsing_task(task_id, file_bytes, 'formula-spelling.pdf', pdf_strategy='layout_aware')
         task = main.DOCUMENT_TASKS.snapshot(task_id)
         assert task['status'] == 'completed', task.get('error')
-        assert len(split_inputs) == 1 and '<mathbank-math ' in split_inputs[0]
+        assert len(split_inputs) == 1 and '<qsmith-math ' in split_inputs[0]
         assert task['pdf_source_pages'][0]['origin'] == 'native'
         preserved_formula = original if locally_equivalent else returned
         assert task['data'][0]['content'] == '已知 $' + preserved_formula + '$，求值。'

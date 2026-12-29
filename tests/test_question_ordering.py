@@ -88,12 +88,12 @@ def test_api_lists_detail_and_sequence_lookup_use_same_custom_order(client, db_s
 
 def test_sync_export_keeps_display_order_within_batches(ordered_db, tmp_path, monkeypatch):
     import json
-    from qsmith.exchange import sync_helper
+    from qsmith.exchange import question_file_export
     db=ordered_db;reorder(db)
-    monkeypatch.setattr(sync_helper,'BACKUP_DIR',str(tmp_path))
-    monkeypatch.setattr(sync_helper,'JSON_BACKUP_PATH',str(tmp_path/'questions.json'))
-    monkeypatch.setattr(sync_helper,'MD_BACKUP_PATH',str(tmp_path/'questions.md'))
-    sync_helper.export_database_to_files(db,quiet=True)
+    monkeypatch.setattr(question_file_export,'BACKUP_DIR',str(tmp_path))
+    monkeypatch.setattr(question_file_export,'JSON_BACKUP_PATH',str(tmp_path/'questions.json'))
+    monkeypatch.setattr(question_file_export,'MD_BACKUP_PATH',str(tmp_path/'questions.md'))
+    question_file_export.export_database_to_files(db,quiet=True)
     payload=json.loads((tmp_path/'questions.json').read_text())
     assert [q['id']for q in payload]==[3,8,21,15]
     text=(tmp_path/'questions.md').read_text()

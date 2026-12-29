@@ -37,7 +37,7 @@ from qsmith.storage.database import SessionLocal, Question, DocumentImportReceip
 
 ROOT = Path.cwd().resolve()
 assert Path(main.PROJECT_ROOT).resolve() == ROOT
-assert Path(engine.url.database).resolve() == ROOT / "math_question_bank.db"
+assert Path(engine.url.database).resolve() == ROOT / "qsmith.db"
 assert not (ROOT / ".env").exists()
 now = [time.time()]
 main.DOCUMENT_PROJECTS = DocumentProjectStore(ROOT / ".system_generated" / "document_projects", clock=lambda: now[0])

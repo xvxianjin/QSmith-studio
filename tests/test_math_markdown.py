@@ -60,7 +60,7 @@ def test_preserves_existing_math_images_locks_and_structural_commands():
         "\\item x = 1\n"
         "\\item \\frac{1}{2}\n"
         "\\end{choices}\n"
-        "[[MBM_SCOPE_0001]] ![图](/static/uploads/a_1.png) \\fillin"
+        "[[QSMITH_SCOPE_0001]] ![图](/static/uploads/a_1.png) \\fillin"
     )
 
     normalized = normalize_question_math_markdown(source)
@@ -71,7 +71,7 @@ def test_preserves_existing_math_images_locks_and_structural_commands():
     assert "\\item $x = 1$" in normalized
     assert "\\item $\\frac{1}{2}$" in normalized
     assert "\\end{choices}" in normalized
-    assert "[[MBM_SCOPE_0001]]" in normalized
+    assert "[[QSMITH_SCOPE_0001]]" in normalized
     assert "![图](/static/uploads/a_1.png)" in normalized
     assert "\\fillin" in normalized
 
@@ -141,7 +141,7 @@ def test_escaped_dollars_do_not_change_the_neighboring_math_boundaries():
     reason="Set QSMITH_TEST_MATH_NATIVE=1 with XeLaTeX installed",
 )
 def test_normalized_standalone_environments_compile_after_export_cleanup(tmp_path):
-    from qsmith.rendering.paper_helper import clean_content_for_latex
+    from qsmith.rendering.paper_latex_export import clean_content_for_latex
 
     sources = [
         r"\begin{equation}x=1\end{equation}",

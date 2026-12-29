@@ -228,7 +228,7 @@ def _runaway_question_scope(log_text: str, tex_content: str, error: str) -> dict
             continue
         following = next((line.strip() for line in lines[runtime_start + 1:runtime_finish]
                           if line.strip() and not line.strip().startswith("%")
-                          and line.strip() != r"\mathbankbeginquestionbody"), "")
+                          and line.strip() != r"\qsmithbeginquestionbody"), "")
         if not re.match(r"\\begin\{" + environment + r"\}(?:\[|$)", following):
             continue
         field_end = next((index for index in range(runtime_start + 1, runtime_finish)

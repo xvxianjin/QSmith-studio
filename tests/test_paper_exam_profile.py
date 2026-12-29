@@ -7,7 +7,7 @@ from io import BytesIO
 from qsmith.curriculum.courses import get_course
 from qsmith.app import LOCAL_TOKEN
 from qsmith.papers.paper_exam_profile import PaperStructureError, validate_paper_structure
-from qsmith.rendering.paper_helper import build_latex_document
+from qsmith.rendering.paper_latex_export import build_latex_document
 from qsmith.questions.question_types import PAPER_TYPE_ORDER, paper_type_order
 from qsmith.rendering.word_export_helper import build_word_document
 from qsmith.storage.database import Question

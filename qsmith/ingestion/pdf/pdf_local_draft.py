@@ -17,7 +17,7 @@ from qsmith.storage.question_assets import _mask_literals, markdown_literal_rang
 
 SCHEMA = "qsmith.pdf-local-draft.v1"
 RULES_VERSION = "pdf-local-draft.rules.v3"
-_MARKER = re.compile(r"<!-- MATHBANK_PDF_PAGE:\d+ -->")
+_MARKER = re.compile(r"<!-- QSMITH_PDF_PAGE:\d+ -->")
 _NUMBER = re.compile(r"(?:^[ \t]{0,3}|(?<=[。；;])[ \t]*)(?:#{1,6}[ \t]+)?(?:\*\*|__)?([1-9][0-9]{0,2})(?:\\?[.．、])(?:\*\*|__)?(?![0-9])",re.MULTILINE)
 _SECTION = re.compile(r"^[一二三四五六七八九十]+[、.．](单项选择题|多项选择题|单选题|多选题|选择题|填空题|解答题|证明题)(.*)$")
 _ANSWER = {"答案","参考答案","参考答案与解析","参考答案及解析","答案与解析","答案及解析",

@@ -33,7 +33,7 @@ def test_ocr_prompt_compactly_preserves_tables_and_multi_figure_anchors():
     assert "仅当全图恰有一幅且位于表格外的独立几何/函数图时" in prompt
     assert "多图或无图时绝不输出该标记" in prompt
     assert "已有定界符不得重复包裹" in prompt
-    assert "[[MBM_...]]" in prompt
+    assert "[[QSMITH_...]]" in prompt
     assert "明确的粗体正体保留 `\\mathbf`" in prompt
     assert r"完整 `\begin{choices}...\end{choices}`" in prompt
     assert "去掉原 A/B/C/D 标号" in prompt

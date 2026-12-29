@@ -53,7 +53,7 @@ for (const unknown of [String.raw`\iux`, String.raw`\upix`, String.raw`\eux`, St
 }
 const protectedSource = '`$\\iu$ \\eu`\n\n'
     + String.raw`\begin{tikzpicture}\node {$\upi+\upe$};\end{tikzpicture}`
-    + String.raw` ![常数](/static/uploads/iu_eu.png) [[MBM_iu_eu]] https://example.test/iu_eu`;
+    + String.raw` ![常数](/static/uploads/iu_eu.png) [[QSMITH_iu_eu]] https://example.test/iu_eu`;
 assert.equal(normalizeNakedMathForPreview(protectedSource), protectedSource);
 const source = protectedSource + '\n\n' + String.raw`真公式 $\eu^{\iu\pi}+1=0$。`;
 assert.deepEqual(parsedFormulas(preprocessFormulaForKaTeX(source)), [String.raw`\eu^{\iu\pi}+1=0`]);

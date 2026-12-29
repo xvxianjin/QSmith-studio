@@ -14,6 +14,7 @@
 | `build_release.py` | 源码专用 Release 构建器：固定运行时校验、显式白名单复制、发布策略与最终 ZIP/清单/校验和验证；Windows 包含桌面宿主，macOS 不包含；不进入便携包。 |
 | `apply_update.py`、`release_overlay.py` | 便携包更新器与覆盖层校验：使用共享 `release_policy` 与 `local_lifecycle`，执行事务备份、原子替换、失败回滚和中断恢复；更新器运行时从独立扁平目录加载这些模块。 |
 | `build_tailwind.py`、`governance/` | 源码维护与治理检查工具，不进入便携包。 |
+| `annotation_batches.py` | 公开的离线教学标注批处理 CLI（导出、预检、校验、复核绑定与应用），写入前创建并验证完整备份；属于正式功能，随源码跟踪并进入便携包脚本清单。 |
 
 ## 入口
 
@@ -21,7 +22,7 @@
 
 ## 依赖
 
-构建和发布脚本依赖项目 Python 环境与 `qsmith` 包；`local_lifecycle.py`、`desktop_service.py` 以及更新器运行所需模块只依赖标准库。本机批处理工具按 `.gitignore` 精确路径保留，不随公开仓库或便携包分发。
+构建和发布脚本依赖项目 Python 环境与 `qsmith` 包；`local_lifecycle.py`、`desktop_service.py` 以及更新器运行所需模块只依赖标准库。`.gitignore` 中精确列出的本机批处理工具只保留在本机，不随公开仓库或便携包分发；`annotation_batches.py` 是公开的正式 CLI，随源码和便携包脚本清单发布。
 
 ## 验证
 
@@ -36,9 +37,6 @@ python -m scripts.governance.check all
 `--check` 与真实宿主编译需要 Windows、.NET Framework 4.8 编译器和已校验的 WebView2 SDK 缓存；其他平台只运行适用的标准库测试。治理与发布守卫命令不在此复制完整清单。
 
 ## 验证与执行约束
-
-<!-- S5 id=9 source=AGENTS.md L11 owner=scripts:release action=检 type=脚本化 -->
-### L11 · 脚本化
 
 - 发布暂存树与最终 ZIP 必须包含课程注册、课程目录树、物理目录加载、物理省份组、卷结构校验、更新源模块、前端课程切换脚本、课程资源、AP 2027 物理目录、国内物理省份组资源及六套数学目录；由 `scripts.build_release.COURSE_RUNTIME_FILES` 统一声明并使用现有清单哈希验证。更新源专项为 `tests/test_update_source.py`，物理目录专项为 `tests/test_physics_curriculums.py`，省份组专项为 `tests/test_physics_groups.py`，发布专项为 `tests/test_release_hardening.py`。
 

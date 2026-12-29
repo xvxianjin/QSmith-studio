@@ -9,7 +9,7 @@ from docx import Document
 from qsmith.questions.content_locks import lock_visible_math, reconcile_visible_math
 from qsmith.ingestion.word.docx_helper import extract_docx_markdown
 from qsmith.questions.fillin_placeholders import normalize_fillin_placeholder_clusters
-from qsmith.rendering.paper_helper import clean_content_for_latex
+from qsmith.rendering.paper_latex_export import clean_content_for_latex
 from qsmith.paths import PROJECT_ROOT
 from qsmith.ingestion.word.source_metadata import normalize_source_fillin
 from qsmith.rendering.word_export_helper import BlankToken, tokenize_mixed_content

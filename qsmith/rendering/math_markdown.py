@@ -168,7 +168,7 @@ def _protect_non_candidates(value: str) -> tuple[str, Callable[[str], str]]:
     )
     protected = _replace_with_placeholders(
         protected,
-        re.compile(r"\[\[MBM_[A-Za-z0-9_:-]+\]\]"),
+        re.compile(r"\[\[QSMITH_[A-Za-z0-9_:-]+\]\]"),
         placeholders,
     )
     protected = _replace_with_placeholders(
@@ -275,7 +275,7 @@ def normalize_table_math_wrappers(value: str) -> str:
     for pattern in (
         r"```[\s\S]*?(?:```|$)", r"~~~[\s\S]*?(?:~~~|$)", r"`[^`\n]*`",
         r"\\begin\{(?P<literal_env>tikzpicture|verbatim\*?|Verbatim\*?|lstlisting|minted|comment)\}[\s\S]*?(?:\\end\{(?P=literal_env)\}|$)",
-        r"<mathbank-math\b[^>]*>[\s\S]*?</mathbank-math>",
+        r"<qsmith-math\b[^>]*>[\s\S]*?</qsmith-math>",
         r"(?i)<(?P<html_literal>code|pre)\b[^>]*>[\s\S]*?(?:</(?P=html_literal)\s*>|$)",
         r"<[!/]?[A-Za-z][^>\n]*>",
         r"!?\[[^\[\]\n]*\]\([^\n)]*\)", r"https?://[^\s<>]+",
